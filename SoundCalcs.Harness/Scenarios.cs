@@ -119,6 +119,7 @@ namespace SoundCalcs.Harness
                 WallMaterials(),
                 ScreenDiffraction(),
                 TwoRooms(),
+                SelectedRoom(),
                 DirectivityData(),
                 ReverberantRoom(),
                 RoomShape(),
@@ -857,6 +858,84 @@ namespace SoundCalcs.Harness
                     ctx.Assert("longer auto RT60 (bare concrete) raises the large room's reverberant level",
                         bigRoom.RT60ByBand[2] > 0.8 && splAuto > far.SplDb,
                         $"{CheckContext.F(far.SplDb)} → {CheckContext.F(splAuto)} dB");
+                }
+            };
+        }
+
+        // -----------------------------------------------------------------
+        // 5e2. Calculating one picked room of the layout
+        // -----------------------------------------------------------------
+        static Scenario SelectedRoom()
+        {
+            Scenario whole = TwoRooms();
+            var spec = whole.Spec.Clone();
+            spec.Name = "selected_room";
+            spec.Description = "The two_rooms plan with the small 48 m² room picked (a point inside it): only its " +
+                               "listener points are calculated, and each must equal the whole-boundary run at the same " +
+                               "point (the large room's reverberant sound through the partition included). Picking the " +
+                               "large room, and a Revit room outline (finish faces), limit the points the same way.";
+            spec.PickRoomX = 13;
+            spec.PickRoomY = 4;
+
+            return new Scenario
+            {
+                Spec = spec,
+                ViewerModes = new[] { VisualizationMode.SPL },
+                Checks = (run, ctx) =>
+                {
+                    var wholeSpec = run.Spec.Clone("_whole");
+                    wholeSpec.PickRoomX = wholeSpec.PickRoomY = null;
+                    var all = ScenarioRun.Execute(wholeSpec);
+
+                    var pts = run.Input.Receivers;
+                    int outside = pts.Count(r => r.Position.X < 10);
+                    int expected = all.Input.Receivers.Count(r => r.Position.X > 10);
+                    ctx.Assert("only the picked room's points are calculated",
+                        outside == 0 && pts.Count == expected && pts.Count > 0,
+                        $"{pts.Count} points ({outside} outside the room), whole run has {expected} in it of {all.Input.Receivers.Count}");
+                    ctx.Assert("points renumbered from 0", pts.Select((r, i) => r.Index == i).All(b => b), "");
+                    ctx.Assert("the layout's rooms all stay in the calculation",
+                        run.Input.Rooms.Count == all.Input.Rooms.Count, $"{run.Input.Rooms.Count} vs {all.Input.Rooms.Count}");
+                    ctx.Assert("the room the points stand in takes the picked room's name",
+                        pts.All(r => run.Input.Rooms[r.RoomIndex].Name.StartsWith("Picked room")),
+                        string.Join(", ", run.Input.Rooms.Select(r => r.Name)));
+
+                    double worstSpl = 0, worstSti = 0;
+                    foreach (ReceiverResult r in run.Output.Results)
+                    {
+                        ReceiverResult w = all.Nearest(r.Position.X, r.Position.Y);
+                        worstSpl = Math.Max(worstSpl, Math.Abs(r.SplDb - w.SplDb));
+                        worstSti = Math.Max(worstSti, Math.Abs(r.Sti - w.Sti));
+                    }
+                    ctx.Near("levels equal the whole-boundary run at the same points (largest SPL difference)", worstSpl, 0, 0.01, " dB");
+                    ctx.Near("STI equals the whole-boundary run at the same points (largest difference)", worstSti, 0, 0.001, "");
+
+                    var bigSpec = run.Spec.Clone("_large");
+                    bigSpec.PickRoomX = 5;
+                    var big = ScenarioRun.Execute(bigSpec);
+                    ctx.Assert("picking the large room calculates only its points",
+                        big.Input.Receivers.All(r => r.Position.X < 10) &&
+                        big.Input.Receivers.Count == all.Input.Receivers.Count(r => r.Position.X < 10),
+                        $"{big.Input.Receivers.Count} points");
+
+                    var revitSpec = run.Spec.Clone("_revit_room");
+                    revitSpec.PickedRoomOutline = ScenarioSpec.Rectangle(10.1, 0.1, 15.9, 7.9);
+                    var revit = ScenarioRun.Execute(revitSpec);
+                    ctx.Assert("a Revit room outline (finish faces) limits the points to inside its walls",
+                        revit.Input.Receivers.Count > 0 && revit.Input.Receivers.All(r =>
+                            r.Position.X > 10.1 && r.Position.X < 15.9 && r.Position.Y > 0.1 && r.Position.Y < 7.9),
+                        $"{revit.Input.Receivers.Count} points");
+
+                    var pre = RunPreflight.Check(new PreflightInput
+                    {
+                        Boundary = new List<RoomPolygon> { new RoomPolygon { Vertices = ScenarioSpec.Rectangle(0, 0, 16, 8) } },
+                        WallLineStyleCount = 1,
+                        CalculationRoom = run.Spec.PickedRoom(run.Spec.WallSegments()),
+                        Speakers = new List<SpeakerInstance> { new SpeakerInstance { Position = new Vec3(5, 4, 3) } },
+                        IncludedSpeakers = new List<SpeakerInstance> { new SpeakerInstance { Position = new Vec3(5, 4, 3) } }
+                    });
+                    ctx.Assert("the Run checklist says one room is calculated", pre.Any(i => i.IsOk && i.Title == "Calculating one room"),
+                        string.Join("; ", pre.Select(i => i.Title)));
                 }
             };
         }

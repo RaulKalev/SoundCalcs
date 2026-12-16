@@ -387,6 +387,7 @@ namespace SoundCalcs.UI.ViewModels
             area.BoundaryRooms = DetectedRooms.ToList();
             area.BoundaryLineIds = _boundaryLineIds.ToList();
             area.WallsDetected = _wallsDetected;
+            area.SelectedRoom = _selectedRoom?.Clone();
             foreach (SpeakerGroupViewModel g in SpeakerGroups) g.GetMapping();   // stamps the type key on the mapping
             area.SpeakerGroups = SpeakerGroups.Select(vm => vm.GetGroup()).ToList();
             area.SpeakerLineFilter = _speakerLineFilter;
@@ -445,6 +446,7 @@ namespace SoundCalcs.UI.ViewModels
                 foreach (RoomPolygon room in a.BoundaryRooms) DetectedRooms.Add(room);
                 _boundaryLineIds = a.BoundaryLineIds ?? new List<int>();
                 _wallsDetected = a.WallsDetected;
+                SetSelectedRoom(a.SelectedRoom);
 
                 // The area's last results, if their files are still there
                 var (_, output) = JobSerializer.TryLoad(area.LastJobId);
@@ -720,6 +722,7 @@ namespace SoundCalcs.UI.ViewModels
             var items = RunPreflight.Check(new PreflightInput
             {
                 Boundary = DetectedRooms.ToList(),
+                CalculationRoom = _selectedRoom,
                 WallLineStyleCount = WallLineGroups.Count,
                 Speakers = all,
                 IncludedSpeakers = included,
@@ -1136,13 +1139,14 @@ namespace SoundCalcs.UI.ViewModels
             _wallsDetected = false;
             ApplyBoundaryLines(groups, lineZ, found, replaceWalls: true);
             MarkLayoutFromCurrentProject();
+            string roomNote = RefreshSelectedRoom(doc, wallsChangedOnly: true);
 
             // Auto-persist so walls survive window close/reopen
             SaveSettingsCore();
             RefreshPreflight();
             RoomPolygon boundary = DetectedRooms[0];
             StatusMessage = $"Boundary selected: {boundary.Area:F0} m², {WallLineGroups.Count} line style(s), " +
-                $"{groups.Sum(g => g.SegmentCount)} segments.";
+                $"{groups.Sum(g => g.SegmentCount)} segments." + (roomNote != null ? " " + roomNote + "." : "");
         }
 
         /// <summary>
@@ -1215,6 +1219,7 @@ namespace SoundCalcs.UI.ViewModels
             _wallsDetected = true;
             bool boundaryFromWalls = ApplyWallBoundary(allGroups);
             MarkLayoutFromCurrentProject();
+            string roomNote = RefreshSelectedRoom(doc, wallsChangedOnly: true);
 
             int totalSegs = allGroups.Sum(g => g.SegmentCount);
             FileLogger.Log($"AutoDetectWalls: {WallLineGroups.Count} types, {totalSegs} segments{WallFloorNote()}");
@@ -1225,6 +1230,7 @@ namespace SoundCalcs.UI.ViewModels
             StatusMessage = $"Detected {WallLineGroups.Count} wall type(s), {totalSegs} segment(s){WallFloorNote()}" +
                 (_lastIfcReport != null ? $" ({_lastIfcReport})" : "") +
                 (boundaryFromWalls ? $"; boundary {DetectedRooms[0].Area:F0} m² from the walls" : "") +
+                (roomNote != null ? "; " + roomNote : "") +
                 ". Check the wall types in the table.";
         }
 
@@ -1275,6 +1281,7 @@ namespace SoundCalcs.UI.ViewModels
             var rooms = DetectedRooms.ToList();
             var lineIds = _boundaryLineIds.ToList();
             bool detected = _wallsDetected;
+            RoomSelection pickedRoom = _selectedRoom?.Clone();
             var previous = walls.Select(w => w.GetGroup()).ToList();
             var parts = new List<string>();
 
@@ -1315,6 +1322,9 @@ namespace SoundCalcs.UI.ViewModels
                 if (ApplyWallBoundary(groups)) parts.Add($"boundary {DetectedRooms[0].Area:F0} m² from the walls");
             }
 
+            string roomNote = RefreshSelectedRoom(doc, wallsChangedOnly: false);
+            if (roomNote != null) parts.Add(roomNote);
+
             SaveSettingsCore();
             RefreshPreflight();
             OfferUndo("Refreshed from the model: " + string.Join("; ", parts) + ". Wall types kept.", "Undo", () =>
@@ -1325,6 +1335,7 @@ namespace SoundCalcs.UI.ViewModels
                 foreach (var r in rooms) DetectedRooms.Add(r);
                 _boundaryLineIds = lineIds;
                 _wallsDetected = detected;
+                SetSelectedRoom(pickedRoom);
                 SaveSettingsCore();
                 RefreshPreflight();
                 StatusMessage = "Boundary and walls restored.";
@@ -1355,12 +1366,14 @@ namespace SoundCalcs.UI.ViewModels
             var rooms = DetectedRooms.ToList();
             var lineIds = _boundaryLineIds;
             bool detected = _wallsDetected;
+            RoomSelection pickedRoom = _selectedRoom;
             string key = _layoutProjectKey, name = _layoutProjectName;
 
             WallLineGroups.Clear();
             DetectedRooms.Clear();
             _boundaryLineIds = new List<int>();
             _wallsDetected = false;
+            SetSelectedRoom(null);
             _layoutProjectKey = _layoutProjectName = null;
             SaveSettingsCore();
             RefreshPreflight();
@@ -1371,12 +1384,178 @@ namespace SoundCalcs.UI.ViewModels
                 foreach (var r in rooms) DetectedRooms.Add(r);
                 _boundaryLineIds = lineIds;
                 _wallsDetected = detected;
+                SetSelectedRoom(pickedRoom);
                 _layoutProjectKey = key;
                 _layoutProjectName = name;
                 SaveSettingsCore();
                 RefreshPreflight();
                 StatusMessage = "Boundary and walls restored.";
             });
+        }
+
+        // ========================= CALCULATION ROOM =========================
+
+        // The room the calculation is limited to (null = the whole boundary)
+        private RoomSelection _selectedRoom;
+
+        /// <summary>True when the calculation is limited to one picked room.</summary>
+        public bool HasSelectedRoom => _selectedRoom != null;
+
+        /// <summary>"101 Office, 24 m²" or "Whole boundary", for the Model page.</summary>
+        public string SelectedRoomSummary =>
+            _selectedRoom == null ? "Whole boundary" : _selectedRoom.Summary;
+
+        private void SetSelectedRoom(RoomSelection room)
+        {
+            _selectedRoom = room;
+            OnPropertyChanged(nameof(HasSelectedRoom));
+            OnPropertyChanged(nameof(SelectedRoomSummary));
+        }
+
+        /// <summary>
+        /// Lets the user click inside a room in the plan; the calculation is then limited to that room's listener
+        /// points. The room is the Revit Room there (host model, then the linked Revit model), else the room the
+        /// walls enclose around the point. Without a boundary yet, the room becomes the boundary as well.
+        /// </summary>
+        public void PickCalculationRoom(Action hideWindow, Action showWindow)
+        {
+            UIDocument uidoc = _uiApp.ActiveUIDocument;
+            Document doc = uidoc?.Document;
+            if (doc == null) { StatusMessage = "No active document."; return; }
+
+            XYZ picked;
+            try
+            {
+                hideWindow();
+                picked = uidoc.Selection.PickPoint(Autodesk.Revit.UI.Selection.ObjectSnapTypes.None,
+                    "Click inside the room to calculate. Press Esc to cancel.");
+            }
+            catch (Autodesk.Revit.Exceptions.OperationCanceledException)
+            {
+                showWindow();
+                StatusMessage = "Room selection cancelled.";
+                return;
+            }
+            catch (Exception ex)
+            {
+                showWindow();
+                StatusMessage = "Open a floor plan to pick the room in" + (ex is Autodesk.Revit.Exceptions.InvalidOperationException ? "." : $" ({ex.Message}).");
+                return;
+            }
+            showWindow();
+
+            var point = new Vec2(UnitConversion.FtToM(picked.X), UnitConversion.FtToM(picked.Y));
+            double floorM = RevitDataCollector.TryGetPlanCut(uidoc.ActiveView, out _, out double levelM, out _)
+                ? levelM
+                : DetectedRooms.Count > 0 ? DetectedRooms[0].FloorElevationM : UnitConversion.FtToM(picked.Z);
+
+            RoomSelection room = FindRoomAt(doc, point, floorM);
+            if (room == null)
+            {
+                StatusMessage = WallLineGroups.Count == 0
+                    ? "No room there. Place Revit rooms in the model, or detect the walls first so the room can be found from them."
+                    : "No room there: the point is in no Revit room and the walls don't close around it.";
+                return;
+            }
+
+            RoomSelection previous = _selectedRoom;
+            bool boundaryAdded = false;
+            if (DetectedRooms.Count == 0)
+            {
+                // No boundary yet: the room is the whole layout
+                RoomPolygon boundary = room.Polygon.Clone();
+                boundary.Name = "Boundary";
+                DetectedRooms.Add(boundary);
+                boundaryAdded = true;
+            }
+            MarkLayoutFromCurrentProject();
+            SetSelectedRoom(room);
+            SaveSettingsCore();
+            RefreshPreflight();
+            FileLogger.Log($"Calculation room: '{room.Name}' ({room.Source}, id {room.ElementId}, link {room.LinkInstanceId}), " +
+                $"{room.Polygon.Area:F1} m², picked at ({point.X:F2}, {point.Y:F2})");
+
+            OfferUndo($"Calculating only in {room.Summary}" +
+                (room.Source == RoomSelectionSource.Walls ? " (found from the walls)" : "") +
+                (boundaryAdded ? "; it is also the boundary" : "") + ".", "Undo", () =>
+            {
+                if (boundaryAdded) DetectedRooms.Clear();
+                SetSelectedRoom(previous);
+                SaveSettingsCore();
+                RefreshPreflight();
+                StatusMessage = previous == null ? "Calculating the whole boundary again." : $"Calculating only in {previous.Summary}.";
+            });
+        }
+
+        /// <summary>Drops the picked room: the whole boundary is calculated again.</summary>
+        public void CalculateWholeBoundary()
+        {
+            if (_selectedRoom == null) return;
+            RoomSelection previous = _selectedRoom;
+            SetSelectedRoom(null);
+            SaveSettingsCore();
+            RefreshPreflight();
+            OfferUndo("Calculating the whole boundary.", "Undo", () =>
+            {
+                SetSelectedRoom(previous);
+                SaveSettingsCore();
+                RefreshPreflight();
+                StatusMessage = $"Calculating only in {previous.Summary}.";
+            });
+        }
+
+        /// <summary>The Revit Room at <paramref name="point"/>, else the room the enclosing walls form around it.</summary>
+        private RoomSelection FindRoomAt(Document doc, Vec2 point, double floorM)
+        {
+            int linkId = SelectedLink != null && SelectedLink.IsValid && !SelectedLink.IsIfc ? SelectedLink.LinkInstanceId : 0;
+            // Rooms are looked up a metre above their floor: inside the room's height, clear of the floor slab
+            RoomSelection room = new RevitDataCollector(doc).FindRevitRoomAt(point, floorM + 1.0, linkId);
+            if (room == null)
+            {
+                RoomPolygon walled = JobInputBuilder.RoomAtPoint(EnclosingSegments(), point, floorM);
+                if (walled != null)
+                {
+                    walled.Name = $"Room at {point.X:F1}, {point.Y:F1}";
+                    room = new RoomSelection { Name = walled.Name, Source = RoomSelectionSource.Walls, Polygon = walled };
+                }
+            }
+            if (room != null)
+            {
+                room.PickX = point.X;
+                room.PickY = point.Y;
+            }
+            return room;
+        }
+
+        /// <summary>The wall segments that close off rooms (as the calculation splits the boundary with).</summary>
+        private List<WallSegment2D> EnclosingSegments() =>
+            WallLineGroups.Select(w => w.GetGroup()).Where(g => JobInputBuilder.IsEnclosing(g)).SelectMany(g => g.Segments).ToList();
+
+        /// <summary>
+        /// Reads the picked room again after the walls or the model changed: a Revit room by its id (else at the
+        /// picked point), a wall room from the current walls. With <paramref name="wallsChangedOnly"/>, a Revit
+        /// room is left as it is. Returns a note for the status line, or null when nothing was picked. A room that
+        /// is no longer found keeps its last outline.
+        /// </summary>
+        private string RefreshSelectedRoom(Document doc, bool wallsChangedOnly)
+        {
+            RoomSelection old = _selectedRoom;
+            if (old == null) return null;
+            if (wallsChangedOnly && old.Source == RoomSelectionSource.RevitRoom) return null;
+
+            double floorM = old.Polygon?.FloorElevationM ?? (DetectedRooms.Count > 0 ? DetectedRooms[0].FloorElevationM : 0);
+            RoomSelection fresh = null;
+            if (old.Source == RoomSelectionSource.RevitRoom && old.ElementId != 0)
+                fresh = new RevitDataCollector(doc).ReadRevitRoom(old.ElementId, old.LinkInstanceId);
+            if (fresh == null)
+                fresh = FindRoomAt(doc, old.PickPoint, floorM);
+            if (fresh == null)
+                return $"{old.Name} not found any more (last outline kept; pick the room again)";
+
+            fresh.PickX = old.PickX;
+            fresh.PickY = old.PickY;
+            SetSelectedRoom(fresh);
+            return $"room {fresh.Summary}";
         }
 
         /// <summary>
@@ -2259,7 +2438,9 @@ namespace SoundCalcs.UI.ViewModels
                 // Split the boundary into the rooms its walls form (plus the open remainder),
                 // each with its own volume and reverberant field; receivers cover the boundary.
                 StatusMessage = $"Generating grid in boundary with {sources.Count} speakers...";
-                var built = JobInputBuilder.BuildRoomsAndReceivers(DetectedRooms.ToList(), allWallSegs, analysisSettings);
+                // With a picked room, the whole layout is still calculated as one acoustic system, but only that
+                // room's listener points: the slow part, so a room of a large floor takes a fraction of the time
+                var built = JobInputBuilder.BuildRoomsAndReceivers(DetectedRooms.ToList(), allWallSegs, analysisSettings, _selectedRoom);
                 analysisRooms = built.Rooms;
                 receivers = built.Receivers;
                 globalIndex = receivers.Count;
@@ -2294,7 +2475,9 @@ namespace SoundCalcs.UI.ViewModels
 
                 if (receivers.Count == 0)
                 {
-                    StatusMessage = "No receiver points generated. Check grid settings.";
+                    StatusMessage = _selectedRoom != null
+                        ? $"No listener points in {_selectedRoom.Name}: it is outside the boundary or smaller than the grid spacing."
+                        : "No receiver points generated. Check grid settings.";
                     IsRunning = false;
                     return;
                 }

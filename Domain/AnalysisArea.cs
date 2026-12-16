@@ -28,6 +28,9 @@ namespace SoundCalcs.Domain
         public List<int> BoundaryLineIds { get; set; } = new List<int>();
         public bool WallsDetected { get; set; }
 
+        /// <summary>The room the calculation is limited to; null = the whole boundary.</summary>
+        public RoomSelection SelectedRoom { get; set; }
+
         public List<SpeakerTypeGroup> SpeakerGroups { get; set; } = new List<SpeakerTypeGroup>();
         public SpeakerLineFilterType SpeakerLineFilter { get; set; } = SpeakerLineFilterType.Both;
 
@@ -74,6 +77,7 @@ namespace SoundCalcs.Domain
             c.WallGroups = (WallGroups ?? new List<WallLineGroup>()).Select(g => g.Clone()).ToList();
             c.BoundaryRooms = (BoundaryRooms ?? new List<RoomPolygon>()).Select(r => r.Clone()).ToList();
             c.BoundaryLineIds = new List<int>(BoundaryLineIds ?? new List<int>());
+            c.SelectedRoom = SelectedRoom?.Clone();
             c.SpeakerGroups = (SpeakerGroups ?? new List<SpeakerTypeGroup>()).Select(g => g.Clone()).ToList();
             return c;
         }
@@ -165,6 +169,14 @@ namespace SoundCalcs.Domain
             foreach (RoomPolygon r in a.BoundaryRooms ?? new List<RoomPolygon>())
             {
                 sb.Append("R:"); N(r.FloorElevationM);
+                foreach (Vec2 v in r.Vertices) P(v);
+                foreach (List<Vec2> h in r.Holes ?? new List<List<Vec2>>()) { sb.Append('h'); foreach (Vec2 v in h) P(v); }
+            }
+            // Only when a room is picked, so areas saved before rooms could be picked keep their fingerprint
+            if (a.SelectedRoom != null && a.SelectedRoom.IsValid)
+            {
+                RoomPolygon r = a.SelectedRoom.Polygon;
+                sb.Append("C:");
                 foreach (Vec2 v in r.Vertices) P(v);
                 foreach (List<Vec2> h in r.Holes ?? new List<List<Vec2>>()) { sb.Append('h'); foreach (Vec2 v in h) P(v); }
             }

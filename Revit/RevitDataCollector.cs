@@ -190,6 +190,108 @@ namespace SoundCalcs.Revit
         }
 
         // -----------------------------------------------------------------
+        // Rooms
+        // -----------------------------------------------------------------
+
+        /// <summary>
+        /// The Revit Room at a plan point (metres, host coordinates) at <paramref name="elevationM"/>: first the
+        /// host model's, then the given linked Revit model's (0 = none). Its outline is the rooms' finish-face
+        /// boundary in host coordinates, the largest loop the outline and the rest holes. Null when no placed,
+        /// bounded room is there.
+        /// </summary>
+        public RoomSelection FindRevitRoomAt(Vec2 pointM, double elevationM, int linkInstanceId)
+        {
+            XYZ p = new XYZ(UnitConversion.MToFt(pointM.X), UnitConversion.MToFt(pointM.Y), UnitConversion.MToFt(elevationM));
+
+            RoomSelection found = RoomAt(_doc, Transform.Identity, p, 0);
+            if (found != null || linkInstanceId == 0) return found;
+
+            RevitLinkInstance link = _doc.GetElement(RevitCompat.ToElementId(linkInstanceId)) as RevitLinkInstance;
+            Document linkDoc = link?.GetLinkDocument();
+            if (linkDoc == null) return null;
+            Transform xform = link.GetTotalTransform();
+            return RoomAt(linkDoc, xform, xform.Inverse.OfPoint(p), linkInstanceId);
+        }
+
+        /// <summary>The Revit Room <paramref name="roomId"/> of the host (link 0) or a linked model, read again; null when gone.</summary>
+        public RoomSelection ReadRevitRoom(int roomId, int linkInstanceId)
+        {
+            Document doc = _doc;
+            Transform xform = Transform.Identity;
+            if (linkInstanceId != 0)
+            {
+                RevitLinkInstance link = _doc.GetElement(RevitCompat.ToElementId(linkInstanceId)) as RevitLinkInstance;
+                doc = link?.GetLinkDocument();
+                if (doc == null) return null;
+                xform = link.GetTotalTransform();
+            }
+            return ToSelection(doc.GetElement(RevitCompat.ToElementId(roomId)) as Room, xform, linkInstanceId);
+        }
+
+        private static RoomSelection RoomAt(Document doc, Transform xform, XYZ p, int linkInstanceId)
+        {
+            Room room = null;
+            try { room = doc.GetRoomAtPoint(p); }
+            catch (Exception ex) { Debug.WriteLine($"[SoundCalcs] GetRoomAtPoint failed: {ex.Message}"); }
+            return ToSelection(room, xform, linkInstanceId);
+        }
+
+        private static RoomSelection ToSelection(Room room, Transform xform, int linkInstanceId)
+        {
+            if (room == null || room.Location == null || room.Area <= 0) return null;
+
+            IList<IList<BoundarySegment>> segments;
+            try
+            {
+                segments = room.GetBoundarySegments(new SpatialElementBoundaryOptions
+                {
+                    SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish
+                });
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[SoundCalcs] Boundary of room {room.Id} unreadable: {ex.Message}");
+                return null;
+            }
+            if (segments == null || segments.Count == 0) return null;
+
+            var loops = new List<List<Vec2>>();
+            double floorM = double.NaN;
+            foreach (IList<BoundarySegment> loop in segments)
+            {
+                var pts = new List<Vec2>();
+                foreach (BoundarySegment seg in loop)
+                {
+                    Curve c = seg.GetCurve();
+                    if (c == null) continue;
+                    foreach (XYZ q in c.Tessellate())
+                    {
+                        XYZ t = xform.OfPoint(q);
+                        if (double.IsNaN(floorM)) floorM = UnitConversion.FtToM(t.Z);
+                        pts.Add(new Vec2(UnitConversion.FtToM(t.X), UnitConversion.FtToM(t.Y)));
+                    }
+                }
+                loops.Add(pts);
+            }
+
+            string number = room.Number ?? "";
+            string name = room.get_Parameter(BuiltInParameter.ROOM_NAME)?.AsString() ?? "";
+            string label = (number + " " + name).Trim();
+            RoomPolygon polygon = RoomSelection.PolygonFromLoops(loops, double.IsNaN(floorM) ? 0 : floorM,
+                label.Length > 0 ? label : "Room");
+            if (polygon == null) return null;
+
+            return new RoomSelection
+            {
+                Name = polygon.Name,
+                Source = RoomSelectionSource.RevitRoom,
+                ElementId = RevitCompat.GetIdValue(room.Id),
+                LinkInstanceId = linkInstanceId,
+                Polygon = polygon
+            };
+        }
+
+        // -----------------------------------------------------------------
         // Linked Models
         // -----------------------------------------------------------------
 
