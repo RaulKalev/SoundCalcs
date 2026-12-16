@@ -76,6 +76,17 @@ namespace SoundCalcs.Harness
         /// </summary>
         public List<Vec2> Boundary { get; set; }
 
+        /// <summary>
+        /// As the plugin's "Pick room": a point in the plan; the calculation is limited to the room the enclosing
+        /// walls form around it (<see cref="PickedRoomOutline"/> instead, when set, as a Revit room's outline).
+        /// Null = the whole boundary.
+        /// </summary>
+        public double? PickRoomX { get; set; }
+        public double? PickRoomY { get; set; }
+
+        /// <summary>A Revit room's boundary loop (finish faces), used with <see cref="PickRoomX"/>.</summary>
+        public List<Vec2> PickedRoomOutline { get; set; }
+
         public double LevelElevationM { get; set; }
         public double GridSpacingM { get; set; } = 0.5;
         public double ReceiverHeightM { get; set; } = 1.2;
@@ -178,7 +189,7 @@ namespace SoundCalcs.Harness
                 ReceiverHeightM = ReceiverHeightM,
                 BoundaryOffsetM = BoundaryOffsetM
             };
-            var built = JobInputBuilder.BuildRoomsAndReceivers(rooms, enclosingSegs, settings);
+            var built = JobInputBuilder.BuildRoomsAndReceivers(rooms, enclosingSegs, settings, PickedRoom(enclosingSegs));
             rooms = built.Rooms;
             var receivers = built.Receivers;
             RoomDetector.ComputeEnclosureRatios(rooms, enclosingSegs);
@@ -233,6 +244,25 @@ namespace SoundCalcs.Harness
                 Walls = walls,
                 Quality = Quality,
                 Environment = Environment
+            };
+        }
+
+        /// <summary>The room picked to calculate in (MainViewModel.PickCalculationRoom), or null for the whole boundary.</summary>
+        public RoomSelection PickedRoom(List<WallSegment2D> enclosingSegs)
+        {
+            if (PickRoomX == null || PickRoomY == null) return null;
+            var p = new Vec2(PickRoomX.Value, PickRoomY.Value);
+            RoomPolygon polygon = PickedRoomOutline != null
+                ? RoomSelection.PolygonFromLoops(new[] { PickedRoomOutline }, LevelElevationM, "Picked room")
+                : JobInputBuilder.RoomAtPoint(enclosingSegs, p, LevelElevationM);
+            if (polygon == null)
+                throw new InvalidOperationException($"Scenario '{Name}': no room around the picked point ({p.X}, {p.Y}).");
+            return new RoomSelection
+            {
+                Name = "Picked room",
+                Source = PickedRoomOutline != null ? RoomSelectionSource.RevitRoom : RoomSelectionSource.Walls,
+                PickX = p.X, PickY = p.Y,
+                Polygon = polygon
             };
         }
 

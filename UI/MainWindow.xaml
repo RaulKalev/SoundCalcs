@@ -680,6 +680,42 @@
                             </StackPanel>
                         </Border>
 
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Calculate in" />
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Type.Secondary}" Text="Calculate the whole boundary, or click inside one room in the plan to calculate only there. The room is the Revit room at that point, else the room its walls enclose. The rest of the layout still counts: walls, the other rooms and every speaker." TextWrapping="Wrap" />
+                                <DockPanel Margin="0,12,0,0">
+                                    <WrapPanel DockPanel.Dock="Right">
+                                        <Button
+                                            Margin="8,0,0,0"
+                                            Click="PickCalculationRoom_Click"
+                                            Style="{StaticResource Button.Secondary}"
+                                            ToolTip="Click inside a room in the plan view (this window hides while you pick)">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="FloorPlan" Style="{StaticResource ButtonIconLabel}" />
+                                                <TextBlock Text="Pick room" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button
+                                            Height="28"
+                                            Margin="8,0,0,0"
+                                            AutomationProperties.Name="Calculate the whole boundary"
+                                            Click="CalculateWholeBoundary_Click"
+                                            Style="{StaticResource Button.Plain}"
+                                            ToolTip="Calculate every room of the boundary again"
+                                            Visibility="{Binding HasSelectedRoom, Converter={StaticResource BoolToVis}}">
+                                            Whole boundary
+                                        </Button>
+                                    </WrapPanel>
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource Type.Body}"
+                                        Text="{Binding SelectedRoomSummary}"
+                                        TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
                         <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Walls" />
                         <Border
                             Height="280"

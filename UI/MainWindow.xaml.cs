@@ -302,6 +302,18 @@ namespace SoundCalcs.UI
                 showWindow: () => { this.Show(); this.Activate(); });
         }
 
+        private void PickCalculationRoom_Click(object sender, RoutedEventArgs e)
+        {
+            _vm.PickCalculationRoom(
+                hideWindow: () => this.Hide(),
+                showWindow: () => { this.Show(); this.Activate(); });
+        }
+
+        private void CalculateWholeBoundary_Click(object sender, RoutedEventArgs e)
+        {
+            _vm.CalculateWholeBoundary();
+        }
+
         private void AutoDetectWalls_Click(object sender, RoutedEventArgs e)
         {
             _vm.AutoDetectWalls();

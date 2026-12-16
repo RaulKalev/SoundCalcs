@@ -27,6 +27,9 @@ namespace SoundCalcs.Domain
         public List<RoomPolygon> Boundary { get; set; } = new List<RoomPolygon>();
         public int WallLineStyleCount { get; set; }
 
+        /// <summary>The room the run is limited to, or null for the whole boundary.</summary>
+        public RoomSelection CalculationRoom { get; set; }
+
         /// <summary>All picked speakers.</summary>
         public List<SpeakerInstance> Speakers { get; set; } = new List<SpeakerInstance>();
 
@@ -59,6 +62,18 @@ namespace SoundCalcs.Domain
         /// <summary>Speakers this close to the boundary outline count as inside (wall-mounted speakers sit on it).</summary>
         public const double EdgeToleranceM = 0.5;
 
+        /// <summary>Whether <paramref name="room"/> and the boundary share some floor (a vertex of one inside the other).</summary>
+        private static bool Overlaps(List<RoomPolygon> boundary, RoomPolygon room)
+        {
+            foreach (RoomPolygon b in boundary.Where(r => r.Vertices.Count >= 3))
+            {
+                if (room.Vertices.Any(v => b.ContainsPoint(v)) || b.Vertices.Any(v => room.ContainsPoint(v))) return true;
+                Vec2 c = new Vec2(room.Vertices.Average(v => v.X), room.Vertices.Average(v => v.Y));
+                if (b.ContainsPoint(c)) return true;
+            }
+            return false;
+        }
+
         public static List<PreflightItem> Check(PreflightInput input)
         {
             var items = new List<PreflightItem>();
@@ -82,6 +97,20 @@ namespace SoundCalcs.Domain
                 if (Differs(input.LayoutProjectKey, input.ProjectKey))
                     items.Add(Warning("Boundary is from another project",
                         $"It was selected in {Name(input.LayoutProjectName)}. Select it again in this project.", "Model"));
+
+                RoomSelection room = input.CalculationRoom;
+                if (room != null)
+                {
+                    if (!room.IsValid)
+                        items.Add(Blocker("Selected room has no outline",
+                            "Pick the room again, or calculate the whole boundary.", "Model"));
+                    else if (!Overlaps(input.Boundary, room.Polygon))
+                        items.Add(Blocker("Selected room is outside the boundary",
+                            $"{room.Name} does not overlap the boundary, so it would get no listener points. Pick the room again, or calculate the whole boundary.",
+                            "Model"));
+                    else
+                        items.Add(Ok("Calculating one room", $"{room.Summary}. The rest of the layout still counts."));
+                }
             }
 
             // ── Speakers ──
