@@ -186,6 +186,54 @@ namespace SoundCalcs.Domain
         /// the open area so point-in-room lookups find the enclosed room first. A boundary that
         /// is one room (or has none) stays as it is.
         /// </summary>
+        /// <remarks>
+        /// With <paramref name="onlyIn"/> (a room picked to calculate in), the rooms are the same but only the
+        /// receivers inside that room are kept (renumbered from 0), so its levels equal those of a whole-boundary run.
+        /// </remarks>
+        public static (List<RoomPolygon> Rooms, List<ReceiverPoint> Receivers) BuildRoomsAndReceivers(
+            IList<RoomPolygon> boundaries, List<WallSegment2D> enclosingSegments, AnalysisSettings settings,
+            RoomSelection onlyIn)
+        {
+            var built = BuildRoomsAndReceivers(boundaries, enclosingSegments, settings);
+            if (onlyIn == null || !onlyIn.IsValid) return built;
+            return (built.Rooms, LimitToRoom(built.Rooms, built.Receivers, onlyIn));
+        }
+
+        /// <summary>
+        /// The receivers standing in the picked room, renumbered from 0. When they all fall in one of the job's rooms,
+        /// that room takes the picked room's name, so the report names the room the user picked.
+        /// </summary>
+        public static List<ReceiverPoint> LimitToRoom(List<RoomPolygon> rooms, List<ReceiverPoint> receivers, RoomSelection room)
+        {
+            var kept = receivers.Where(r => room.Polygon.ContainsPoint(new Vec2(r.Position.X, r.Position.Y))).ToList();
+            for (int i = 0; i < kept.Count; i++) kept[i].Index = i;
+
+            var roomIndices = kept.Select(r => r.RoomIndex).Distinct().ToList();
+            if (roomIndices.Count == 1 && roomIndices[0] >= 0 && roomIndices[0] < rooms.Count && !string.IsNullOrWhiteSpace(room.Name))
+            {
+                // A copy: the room can be the boundary the Model page shows
+                RoomPolygon named = rooms[roomIndices[0]].Clone();
+                named.Name = room.Name;
+                rooms[roomIndices[0]] = named;
+            }
+            return kept;
+        }
+
+        /// <summary>
+        /// The smallest room the enclosing walls form around <paramref name="p"/> (holes excluded), or null when
+        /// the point is in no closed room. Used to pick a room where the model has no Revit rooms (IFC links,
+        /// detail lines).
+        /// </summary>
+        public static RoomPolygon RoomAtPoint(List<WallSegment2D> enclosingSegments, Vec2 p, double floorElevationM)
+        {
+            if (enclosingSegments == null || enclosingSegments.Count < 3) return null;
+            return RoomDetector.DetectRooms(enclosingSegments, floorElevationM)
+                .Where(r => r.Area >= 1.0 && r.ContainsPoint(p))
+                .OrderBy(r => r.Area)
+                .FirstOrDefault();
+        }
+
+        /// <summary>The rooms and receivers of the whole boundary (see the overload with a picked room).</summary>
         public static (List<RoomPolygon> Rooms, List<ReceiverPoint> Receivers) BuildRoomsAndReceivers(
             IList<RoomPolygon> boundaries, List<WallSegment2D> enclosingSegments, AnalysisSettings settings)
         {
