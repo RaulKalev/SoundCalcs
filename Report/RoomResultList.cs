@@ -30,6 +30,12 @@ namespace SoundCalcs.Report
         public bool Failed => Outcome == RoomOutcome.Fail;
 
         public List<RoomResultValue> Values { get; set; } = new List<RoomResultValue>();
+
+        /// <summary>"Suggested: 3 × 2 speakers, 3.2 × 3.0 m apart"; empty when the room's speakers are not a suggestion.</summary>
+        public string Suggestion { get; set; } = "";
+
+        /// <summary>What keeps the suggestion from the targets, or what else would do.</summary>
+        public string SuggestionNote { get; set; } = "";
     }
 
     /// <summary>
@@ -51,13 +57,30 @@ namespace SoundCalcs.Report
         /// <summary>The rooms as they were judged, for the plan.</summary>
         public List<RoomAssessment> Assessments { get; private set; } = new List<RoomAssessment>();
 
+        /// <summary>Said once above the rooms when some of the speakers are suggested ones; else empty.</summary>
+        public string SuggestionLine { get; private set; } = "";
+
         /// <summary>Null without results, or when the job's inputs are gone (speakers and noise would be unknown).</summary>
-        public static RoomResultList Build(AcousticJobInput input, AcousticJobOutput output, ReportCriteria criteria)
+        /// <param name="suggested">The area's <see cref="AnalysisArea.SuggestedRooms"/>.</param>
+        public static RoomResultList Build(AcousticJobInput input, AcousticJobOutput output, ReportCriteria criteria,
+            IEnumerable<SuggestedRoom> suggested = null)
         {
             if (input == null || output?.Results == null || output.Results.Count == 0) return null;
             var t = new ReportText(ReportLanguage.English);
             ReportCriteria c = criteria ?? new ReportCriteria();
             List<RoomAssessment> rooms = CriteriaEvaluator.AssessRooms(input, output, c, t);
+            var rowOf = rooms.ToDictionary(r => r, r => Row(r, t));
+            int suggestedCount = input.Sources.Count(s => s.ElementId < 0);
+            if (suggestedCount > 0)
+                foreach (SuggestedRoom s in suggested ?? Enumerable.Empty<SuggestedRoom>())
+                {
+                    int i = (output.Rooms ?? input.Rooms).FindIndex(r => r.ContainsPoint(new Vec2(s.AnchorX, s.AnchorY)));
+                    RoomAssessment room = rooms.FirstOrDefault(r => r.Room.RoomIndex == i);
+                    // Speakers added or taken away since: the room is no longer what was suggested
+                    if (i < 0 || room == null || room.Room.SpeakerCount != s.SpeakerCount) continue;
+                    rowOf[room].Suggestion = s.Layout.Length > 0 ? "Suggested: " + s.Layout : "No layout found";
+                    rowOf[room].SuggestionNote = s.Note;
+                }
             int passed = rooms.Count(r => r.Outcome == RoomOutcome.Pass), failed = rooms.Count(r => r.Outcome == RoomOutcome.Fail);
             return new RoomResultList
             {
@@ -65,7 +88,9 @@ namespace SoundCalcs.Report
                 CriteriaLine = CriteriaText(c, t),
                 Assessments = rooms,
                 Rows = rooms.OrderBy(r => r.Outcome == RoomOutcome.Fail ? 0 : r.Outcome == RoomOutcome.Pass ? 1 : 2)
-                    .Select(r => Row(r, t)).ToList()
+                    .Select(r => rowOf[r]).ToList(),
+                SuggestionLine = suggestedCount == 0 ? "" : suggestedCount == 1 ? "1 speaker is suggested and is not in the Revit model."
+                    : suggestedCount.ToString(Inv) + " speakers are suggested and are not in the Revit model."
             };
         }
 

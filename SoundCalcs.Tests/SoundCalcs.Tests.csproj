@@ -55,6 +55,8 @@
     <Compile Include="../Compute/RoomAcoustics.cs" />
     <Compile Include="../Compute/PolarTableProvider.cs" />
     <Compile Include="../Compute/ShoeboxLattice.cs" />
+    <Compile Include="../Compute/JobRunner.cs" />
+    <Compile Include="../Compute/LayoutSuggester.cs" />
 
     <!-- Heatmap colour mapping / grid geometry shared by the viewer and Revit renderer -->
     <Compile Include="../Visualization/HeatmapMath.cs" />
@@ -67,6 +69,11 @@
 
     <!-- Report content (statistics, builder, criteria); the Skia painter in Report/Pdf is not included here -->
     <Compile Include="../Report/*.cs" />
+
+    <!-- The Run page's layout card and what it reads (no WPF imports) -->
+    <Compile Include="../UI/ViewModels/LayoutOptionsViewModel.cs" />
+    <Compile Include="../UI/ViewModels/RoomRowViewModel.cs" />
+    <Compile Include="../UI/ViewModels/BandFields.cs" />
   </ItemGroup>
 
 </Project>

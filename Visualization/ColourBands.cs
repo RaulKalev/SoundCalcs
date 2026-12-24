@@ -45,6 +45,8 @@ namespace SoundCalcs.Visualization
         double[] _finer;
         double[] _strong = new double[0];
         string _format, _unit;
+        /// <summary>Limits are changes with a sign, on both sides of "under one step".</summary>
+        bool _isDifference;
 
         ColourBands() { }
 
@@ -75,6 +77,37 @@ namespace SoundCalcs.Visualization
             };
         }
 
+        // Two hues that stay apart for colour-blind eyes, neither of them a colour of the results (red, yellow, green) or of the
+        // speakers (blue). They say lower and higher, not worse and better: a lower level can be what was wanted.
+        static readonly Rgba Lower = new Rgba(0xE8, 0x71, 0x0A), Higher = new Rgba(0x0E, 0x9F, 0x9A), NoChange = new Rgba(0xEA, 0xEA, 0xED);
+
+        /// <summary>Limits on each side of "no change" in the scale of a difference.</summary>
+        public const int DifferenceSteps = 4;
+
+        /// <summary>
+        /// The scale for the change from one layout to another: grey below one step, then stronger with every step
+        /// (<see cref="HeatmapMath.DifferenceStep"/>), orange where the values are lower and teal where they are higher.
+        /// </summary>
+        public static ColourBands OfDifference(VisualizationMode mode, double[] differences)
+        {
+            double step = HeatmapMath.DifferenceStep(differences, mode);
+            List<int> steps = Enumerable.Range(-DifferenceSteps, 2 * DifferenceSteps + 1).ToList();
+            return new ColourBands
+            {
+                Limits = steps.Where(k => k != 0).Select(k => Math.Round(k * step, 6)).ToArray(),
+                // It grows fastest at first, so the first step already stands out from no change
+                Colours = steps.Select(k => Blend(NoChange, k < 0 ? Lower : Higher, Math.Pow(Math.Abs(k) / (double)DifferenceSteps, 0.7))).ToArray(),
+                Step = step, _finer = new double[0], _format = mode == VisualizationMode.STI ? "0.00" : "0.#", _unit = mode == VisualizationMode.STI ? "" : " dB",
+                _isDifference = true
+            };
+        }
+
+        static Rgba Blend(Rgba a, Rgba b, double t)
+        {
+            byte Mix(byte p, byte q) => (byte)Math.Round(p + (q - p) * t);
+            return new Rgba(Mix(a.R, b.R), Mix(a.G, b.G), Mix(a.B, b.B));
+        }
+
         /// <summary>A scale with limits of its own, for pictures of something other than a result (points that miss a target).</summary>
         public static ColourBands Custom(double[] limits, Rgba[] colours) => new ColourBands
         {
@@ -97,10 +130,7 @@ namespace SoundCalcs.Visualization
             {
                 double at = 1 + (Ramp.Length - 3) * (double)i / (n - 1);
                 int lo = Math.Min(Ramp.Length - 2, (int)at);
-                double t = at - lo;
-                Rgba a = Ramp[lo], b = Ramp[lo + 1];
-                byte Mix(byte p, byte q) => (byte)Math.Round(p + (q - p) * t);
-                return new Rgba(Mix(a.R, b.R), Mix(a.G, b.G), Mix(a.B, b.B));
+                return Blend(Ramp[lo], Ramp[lo + 1], at - lo);
             }).ToArray();
         }
 
@@ -121,10 +151,14 @@ namespace SoundCalcs.Visualization
 
         // ------------------------------------------------------------------ text
 
-        /// <summary>"70 – 72 dB", "&lt; 60 dB", "≥ 90 dB".</summary>
+        /// <summary>"70 – 72 dB", "&lt; 60 dB", "≥ 90 dB"; of a difference "+2 to +3 dB", "under 1 dB".</summary>
         public string Label(int band)
         {
-            string T(double v) => v.ToString(_format, Inv);
+            string T(double v) => LineLabel(v);
+            if (_isDifference)
+                return (band == DifferenceSteps ? "under " + Step.ToString(_format, Inv)
+                    : band == 0 ? "≤ " + T(Limits[0]) : band == Limits.Length ? "≥ " + T(Limits[band - 1])
+                    : band < DifferenceSteps ? T(Limits[band]) + " to " + T(Limits[band - 1]) : T(Limits[band - 1]) + " to " + T(Limits[band])) + _unit;
             return (band == 0 ? "< " + T(Limits[0]) : band == Limits.Length ? "≥ " + T(Limits[band - 1])
                 : T(Limits[band - 1]) + " – " + T(Limits[band])) + _unit;
         }
@@ -141,7 +175,8 @@ namespace SoundCalcs.Visualization
             return prefix + range + " #" + (band + 1).ToString(Inv) + " of " + Colours.Length.ToString(Inv);
         }
 
-        public string LineLabel(double level) => level.ToString(_format, Inv);
+        /// <summary>"72"; of a difference "+2", "−2".</summary>
+        public string LineLabel(double level) => !_isDifference ? level.ToString(_format, Inv) : (level < 0 ? "−" : "+") + Math.Abs(level).ToString(_format, Inv);
 
         /// <summary>
         /// The colours that are in the picture, highest first. For STI <paramref name="category"/> names what a value means.
@@ -168,7 +203,8 @@ namespace SoundCalcs.Visualization
         {
             if (!(max > min) || double.IsInfinity(Step)) return new List<double>();
             List<double> lines = Limits.Where(l => l > min + 1e-9 && l < max - 1e-9).ToList();
-            if (lines.Count >= 2) return lines;
+            // Less than a step is no real change, so there is nothing finer to show
+            if (lines.Count >= 2 || _isDifference) return lines;
             // Also a room that lies outside of the area's range
             List<double> own = LimitsBetween(min, max, Step);
             foreach (double s in _finer)

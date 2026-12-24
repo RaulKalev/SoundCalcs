@@ -46,54 +46,71 @@ namespace SoundCalcs.UI.ViewModels
         {
             try
             {
-                RoomResults = RoomResultList.Build(_lastInput, _lastOutput, _project?.Criteria);
+                RoomResults = RoomResultList.Build(_lastInput, _lastOutput, _project?.Criteria, _project?.ActiveArea?.SuggestedRooms);
             }
             catch (Exception ex)
             {
                 FileLogger.Log($"The rooms could not be judged: {ex}");
                 RoomResults = null;
             }
+            RefreshComparison(true);
             ShowPicture();
         }
 
         // ------------------------------------------------------------------ the picture
 
-        private PlanPicture _picture;
-        private bool _pictureIsCurrent;
+        private (PlanPicture This, PlanPicture Other) _pictures;
+        private bool _picturesAreCurrent;
 
-        /// <summary>What the plan shows of the results; null without results. Made when it is asked for.</summary>
-        public PlanPicture Picture
+        /// <summary>What the plan shows, this area's results or the difference from another's; null without results.</summary>
+        public PlanPicture Picture => Pictures().This;
+
+        /// <summary>The other layout's results when both are shown side by side, else null.</summary>
+        public PlanPicture OtherPicture => Pictures().Other;
+
+        // Made when they are asked for
+        private (PlanPicture This, PlanPicture Other) Pictures()
         {
-            get
+            if (_picturesAreCurrent) return _pictures;
+            _pictures = (null, null);
+            try
             {
-                if (_pictureIsCurrent) return _picture;
-                try
-                {
-                    _picture = HasResults ? MakePicture(EnglishTexts) : null;
-                }
-                catch (Exception ex)
-                {
-                    FileLogger.Log($"The plan's picture could not be made: {ex}");
-                    _picture = null;
-                }
-                _pictureIsCurrent = true;
-                return _picture;
+                PlanView view = CompareView;
+                if (HasResults)
+                    _pictures = view == PlanView.Difference ? (PlanPicture.OfDifference(_lastInput, _comparison, _selectedVisualizationMode), null)
+                        : view == PlanView.ThisArea ? (MakePicture(EnglishTexts), null)
+                        : ShowsCriteria ? PlanPicture.CriteriaSideBySide(_lastInput, _comparison, _roomResults.Assessments, _project?.Criteria, EnglishTexts)
+                        : PlanPicture.SideBySide(_lastInput, _comparison, _selectedVisualizationMode, SplThreshold, EnglishTexts);
             }
+            catch (Exception ex)
+            {
+                FileLogger.Log($"The plan's picture could not be made: {ex}");
+            }
+            _picturesAreCurrent = true;
+            return _pictures;
         }
 
         private static readonly ReportText EnglishTexts = new ReportText(ReportLanguage.English);
 
-        private PlanPicture MakePicture(ReportText text) => ShowsCriteria
+        private double? SplThreshold => UseMinSplThreshold ? MinSplThreshold : (double?)null;
+
+        /// <summary>This area's own results, as they go into Revit.</summary>
+        private PlanPicture MakePicture(ReportText text) => _selectedDisplay == PlanDisplay.Criteria && HasRoomResults
             ? PlanPicture.OfCriteria(_lastInput, _lastOutput, _roomResults.Assessments, _project?.Criteria, text)
-            : PlanPicture.Of(_lastInput, _lastOutput, _selectedVisualizationMode, null, UseMinSplThreshold ? MinSplThreshold : (double?)null, text);
+            : PlanPicture.Of(_lastInput, _lastOutput, _selectedVisualizationMode, null, SplThreshold, text);
 
-        private bool ShowsCriteria => _selectedDisplay == PlanDisplay.Criteria && HasRoomResults;
+        /// <summary>A difference has no pass or fail, so the plan does not show the criteria then.</summary>
+        public bool CanShowCriteria => HasRoomResults && CompareView != PlanView.Difference;
 
-        /// <summary>The results, the quantity or the criteria are others: the plan and its legend follow.</summary>
+        private bool ShowsCriteria => _selectedDisplay == PlanDisplay.Criteria && CanShowCriteria;
+
+        /// <summary>The results, the quantity, the criteria or the comparison are others: the plan and its legend follow.</summary>
         private void ShowPicture()
         {
-            _pictureIsCurrent = false;
+            _picturesAreCurrent = false;
+            OnPropertyChanged(nameof(CanShowCriteria));
             OnPropertyChanged(nameof(Picture));
+            OnPropertyChanged(nameof(OtherPicture));
             OnPropertyChanged(nameof(LegendItems));
             OnPropertyChanged(nameof(VisualizationModeTitle));
             OnPropertyChanged(nameof(VisualizationModeDescription));
@@ -146,13 +163,14 @@ namespace SoundCalcs.UI.ViewModels
             }
             var text = new ReportText(_project?.ReportOptions?.Language ?? ReportLanguage.English);
             string area = _project?.ActiveArea?.Name ?? "";
-            string what = ShowsCriteria ? text.CriteriaPicture : ReportText.ModeShort(_selectedVisualizationMode);
+            PlanPicture picture = MakePicture(text);
+            string what = picture.IsCriteria ? text.CriteriaPicture : ReportText.ModeShort(_selectedVisualizationMode);
             var drawing = new PlanDrawing
             {
-                Picture = MakePicture(text), Display = _selectedDisplay, Title = what,
+                Picture = picture, Display = _selectedDisplay, Title = what,
                 Notes = new List<string> { area, string.Format(text.PointsEvery, Picture.Spacing) },
                 Speakers = SpeakerGroups.SelectMany(g => g.GetGroup().Instances).Select(s => new Vec2(s.Position.X, s.Position.Y)).ToList(),
-                Output = _lastOutput, Mode = _selectedVisualizationMode, MinSplThreshold = UseMinSplThreshold ? MinSplThreshold : (double?)null
+                Output = _lastOutput, Mode = _selectedVisualizationMode, MinSplThreshold = SplThreshold
             };
             StatusMessage = "Drawing in Revit...";
 

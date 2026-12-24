@@ -72,6 +72,18 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   one is red and says what it needs (*STI 0.42, needs ≥ 0.50*). Rooms that fail come first, rooms without speakers last.
   The headline counts them, and *Criteria…* opens the report dialog at its criteria. The list and the PDF use the same
   `Report/CriteriaEvaluator.cs`, so they always agree.
+- **Compare layouts**, above the rooms: *Compare with* lists the project's other calculated areas (a duplicated area starts
+  with the one it was copied from), and with nothing to compare the card says how to get there. The headline counts the
+  rooms that got better or worse; under it are the rooms that meet the criteria in each layout, what was changed (*2
+  speakers moved, 1 removed*), the change of the quantity on the plan, and warnings when more than the speakers differs.
+  Rooms that changed are listed with both values (*Variation 6.0 → 3.8 dB better*), worse ones first; the others share one
+  line. Everything reads from the other layout to this one. A change below 0.03 STI or 1 dB is *no real change*, and a level
+  or signal to noise that already meets its target is not better for being higher. Logic: `Report/AreaComparison.cs`.
+- The plan shows *This area*, *Side by side* or *Difference* (segmented). Side by side has one colour range and one legend
+  for both; the plans pan, zoom and show pinned points together, and are placed beside or above each other, whichever makes
+  them larger. The difference map is teal for higher and orange for lower with a grey middle, never the heatmap's
+  red to green: higher is not always better. It has steps and isolines like the other pictures (`PlanPicture.OfDifference`). Hollow rings with a dashed line show where moved or removed speakers stood. A
+  caption at the bottom right names the layout.
 - The results summary shows ranges (min – max) for SPL, dBA and STI.
 - The Model page ends with **Areas in the Revit model**: *Store in model* (secondary) writes a copy of every area and
   the report settings to a DataStorage element in one transaction; *Load from model* (plain) replaces the areas with
@@ -83,6 +95,10 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   project file and no areas stored in a model use, and that are not their area's newest result.
 - The Run page offers *Run all areas* (secondary) when the project has more than one area; the line under the
   buttons shows *Area 2 of 5* while it runs.
+- **Suggest a speaker layout** (Run page) edits the project's criteria in place: a second set of targets would let the
+  suggestion and the Results page disagree. Its button is secondary, Run analysis stays the page's one primary action.
+  The result is always a new area, so nothing has to be confirmed or undone; Results says under each room what was
+  suggested and what is in the way of the targets, and once above the rooms that these speakers are not in the model.
 - **Report dialog** (Results → *Create report…*, a window of its own with the same palette and styles): areas and
   their rooms on the left as a checklist (an area's glyph and caption say whether its results are current; areas
   without results cannot be ticked; each room shows its area, mean STI and pass/fail in the status colours), with

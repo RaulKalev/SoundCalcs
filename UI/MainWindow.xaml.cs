@@ -51,6 +51,7 @@ namespace SoundCalcs.UI
             {
                 if (e.PropertyName == nameof(MainViewModel.ProjectName)) UpdateDocumentTitle();
             };
+            _vm.LayoutSuggested += () => ShowPage(SoundCalcsPage.Results);
             // Revit may have another document active when the window comes back: open that project's areas. Links may
             // have been added or removed meanwhile.
             Activated += (s, e) =>
@@ -437,6 +438,12 @@ namespace SoundCalcs.UI
             _vm.CancelJob();
         }
 
+        private void SuggestLayout_Click(object sender, RoutedEventArgs e) => _vm.SuggestLayout();
+
+        private void TickAllRooms_Click(object sender, RoutedEventArgs e) => _vm.LayoutOptions.TickAll(true);
+
+        private void TickNoRooms_Click(object sender, RoutedEventArgs e) => _vm.LayoutOptions.TickAll(false);
+
         // ============ Results page ============
 
         private void Visualize_Click(object sender, RoutedEventArgs e)
@@ -473,6 +480,7 @@ namespace SoundCalcs.UI
         {
             new ReportWindow(_vm, showCriteria) { Owner = this }.ShowDialog();
             _vm.RefreshRoomResults();
+            _vm.RefreshPreflight();   // the layout targets on the Run page are the same criteria
         }
 
         // ============ Areas ============

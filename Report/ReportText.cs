@@ -138,6 +138,9 @@ namespace SoundCalcs.Report
             SpeakerTableNote = et
                 ? "X ja Y on projekti koordinaadid meetrites; kõrgus on korruse kohal. Suund 0° = +X, vastupäeva."
                 : "X and Y are project coordinates in metres; height is above the level. Aim 0° = +X, counter-clockwise.";
+            SuggestedSpeakersNote = et
+                ? "Ilma ID-ta kõlarid on tarkvara pakutud asukohad; Reviti mudelis neid ei ole."
+                : "Speakers without an ID are positions suggested by the software; they are not in the Revit model.";
             NoSpeakers = et ? "Kõlareid pole." : "No speakers.";
 
             RoomResults = et ? "Ruumide tulemused" : "Room results";
@@ -241,7 +244,7 @@ namespace SoundCalcs.Report
         public readonly string Walls, LineStyle, WallType, Stc, OwnInsulation, InsulationCaption, Surface, Height, Segments, Length, FullHeight, Obstacle, NoWalls;
         public readonly string SpeakerTypes, SpeakerPositions, FamilyType, Count, Profile, OnAxisLevel, Coverage, Response,
             ProfileOmni, ProfileCone, ProfileWall, ProfileGll, ProfilePolar, Datasheet, Id, Type, Aim, Down, Up, Line,
-            SpeakerTableNote, NoSpeakers;
+            SpeakerTableNote, SuggestedSpeakersNote, NoSpeakers;
         public readonly string RoomResults, Ceiling, NoiseUsed, WholeArea, Enclosure, Rt60Used, Estimated, Entered, Quantity, StiDistribution,
             CriteriaHeading, Criterion, Target, Value, ValueChart, ValueChartCaption, ValueChartCaptionAll, Contributions,
             ContributionsIntro, ContributionsSkipped, Share, Speaker, Distance;

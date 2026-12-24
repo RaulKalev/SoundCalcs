@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SkiaSharp;
 using SoundCalcs.Domain;
 using SoundCalcs.Report;
 using SoundCalcs.UI.ViewModels;
@@ -93,6 +94,48 @@ namespace SoundCalcs.Harness
                 revitFailures.Count == 0, string.Join("; ", revitFailures.Take(6)));
             ctx.Assert("legend: round limits without gaps, a colour for every value, STI categories per IEC (all modes)",
                 legendFailures.Count == 0, string.Join("; ", legendFailures.Take(6)));
+            var (edge, wrong) = EdgeColours(input, output);
+            ctx.Assert("picture: no other colour shows at a room's edge", wrong <= edge * 0.1, $"{wrong} of {edge} edge pixels");
+        }
+
+        /// <summary>
+        /// Rooms are painted colour over colour, so the lower ones must not show at the smoothed edge. Returns how many edge pixels
+        /// were looked at and how many are not a mix of the paper and the one colour beside them.
+        /// </summary>
+        static (int Edge, int Wrong) EdgeColours(AcousticJobInput input, AcousticJobOutput output)
+        {
+            const int size = 420;
+            PlanPicture picture = PlanPicture.Of(input, output, VisualizationMode.SPL);
+            var pure = new HashSet<SKColor>(picture.Colours.Colours.Select(PlanPainter.Sk));
+            using (var bitmap = new SKBitmap(size, size))
+            using (var painter = new PlanPainter(picture) { ShowsLines = false })
+            {
+                using (var canvas = new SKCanvas(bitmap))
+                {
+                    canvas.Clear(SKColors.White);
+                    // Points this close to each other are not dots yet
+                    painter.DrawSurfaces(canvas, Pictures.Fit(Pictures.ContentPoints(input, output), new SKRect(20.3f, 20.3f, size - 20.3f, size - 20.3f)), PlanDisplay.Colours, 100);
+                }
+                SKColor[] px = bitmap.Pixels;
+                int edge = 0, wrong = 0;
+                for (int y = 1; y < size - 1; y++)
+                    for (int x = 1; x < size - 1; x++)
+                    {
+                        SKColor c = px[y * size + x];
+                        if (c == SKColors.White || pure.Contains(c)) continue;
+                        var around = new HashSet<SKColor>();
+                        for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) if (dx != 0 || dy != 0) around.Add(px[(y + dy) * size + x + dx]);
+                        List<SKColor> beside = around.Where(pure.Contains).ToList();
+                        if (!around.Contains(SKColors.White) || beside.Count != 1) continue;
+                        edge++;
+                        // As much of the colour in each channel
+                        SKColor b = beside[0];
+                        double t = (765.0 - c.Red - c.Green - c.Blue) / (765.0 - b.Red - b.Green - b.Blue);
+                        double Off(byte has, byte full) => Math.Abs(255 - (255 - full) * t - has);
+                        if (new[] { Off(c.Red, b.Red), Off(c.Green, b.Green), Off(c.Blue, b.Blue) }.Max() > 8) wrong++;
+                    }
+                return (edge, wrong);
+            }
         }
 
         static void CheckPicture(AcousticJobInput input, AcousticJobOutput output, double[] vals, VisualizationMode mode, List<string> failures, List<string> legendFailures)

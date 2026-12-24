@@ -111,13 +111,15 @@ namespace SoundCalcs.Visualization
         /// <paramref name="input"/> (null = unknown) gives the walls that values do not blend through. Colours are those of
         /// the whole area either way. Points below <paramref name="minSpl"/> (dB SPL) are left out of a picture of levels.
         /// </summary>
-        public static PlanPicture Of(AcousticJobInput input, AcousticJobOutput output, VisualizationMode mode, int? room = null, double? minSpl = null, ReportText text = null)
+        public static PlanPicture Of(AcousticJobInput input, AcousticJobOutput output, VisualizationMode mode, int? room = null, double? minSpl = null, ReportText text = null) =>
+            Of(input, output, mode, room, minSpl, text ?? new ReportText(ReportLanguage.English), ColourBands.Of(mode, ValuesOf(output?.Results, mode)));
+
+        static PlanPicture Of(AcousticJobInput input, AcousticJobOutput output, VisualizationMode mode, int? room, double? minSpl, ReportText text, ColourBands colours)
         {
             double[] values = ValuesOf(output?.Results, mode);
             bool hides = minSpl.HasValue && (mode == VisualizationMode.SPL || mode == VisualizationMode.SPL_A);
             double[] shown = hides ? values.Select((v, i) => output.Results[i].SplDb >= minSpl.Value ? v : double.NaN).ToArray() : values;
-            text = text ?? new ReportText(ReportLanguage.English);
-            var p = new PlanPicture { Mode = mode, Colours = ColourBands.Of(mode, values), Title = ReportText.ModeShort(mode) };
+            var p = new PlanPicture { Mode = mode, Colours = colours, Title = ReportText.ModeShort(mode) };
             p.Add(input, output, shown, p.Colours, room, v => ReportText.Format(mode, v));
             foreach (PlanSurface s in p.Surfaces)
             {
@@ -125,10 +127,13 @@ namespace SoundCalcs.Visualization
                 s.Notes.Add(low == high ? low : low + " – " + high);
             }
             p.Paint(s => p.Colours);
-            p.Legend = p.Colours.Legend(p.Surfaces.SelectMany(s => s.Values).Where(v => v.Text.Length > 0).Select(v => v.Value),
-                mode == VisualizationMode.STI ? text.StiCategory : (Func<double, string>)null);
+            p.Legend = LegendOf(p.Colours, p.Surfaces, mode, text);
             return p;
         }
+
+        static List<LegendEntry> LegendOf(ColourBands colours, IEnumerable<PlanSurface> surfaces, VisualizationMode mode, ReportText text) =>
+            colours.Legend(surfaces.SelectMany(s => s.Values).Where(v => v.Text.Length > 0).Select(v => v.Value),
+                mode == VisualizationMode.STI ? text.StiCategory : (Func<double, string>)null);
 
         /// <summary>A result's values; NaN for a point without one (octave bands missing in an old file).</summary>
         public static double[] ValuesOf(IEnumerable<ReceiverResult> results, VisualizationMode mode)
@@ -136,6 +141,49 @@ namespace SoundCalcs.Visualization
             int band = HeatmapMath.GetOctaveBandIndex(mode);
             return (results ?? Enumerable.Empty<ReceiverResult>()).Select(r =>
                 band >= 0 && (r.SplDbByBand == null || r.SplDbByBand.Length <= band) ? double.NaN : HeatmapMath.GetValue(r, mode)).ToArray();
+        }
+
+        // ------------------------------------------------------------------ two layouts
+
+        /// <summary>Both layouts of a comparison in the same colours, with one legend for the two.</summary>
+        public static (PlanPicture This, PlanPicture Other) SideBySide(AcousticJobInput input, AreaComparison c, VisualizationMode mode, double? minSpl = null, ReportText text = null)
+        {
+            text = text ?? new ReportText(ReportLanguage.English);
+            ColourBands colours = ColourBands.Of(mode, ValuesOf(c.Output.Results, mode).Concat(ValuesOf(c.OtherOutput.Results, mode)));
+            PlanPicture now = Of(input, c.Output, mode, null, minSpl, text, colours), other = Of(c.OtherInput, c.OtherOutput, mode, null, minSpl, text, colours);
+            now.Legend = other.Legend = LegendOf(colours, now.Surfaces.Concat(other.Surfaces), mode, text);
+            return (now, other);
+        }
+
+        /// <summary>Which rooms meet the criteria in each layout of a comparison, with one legend for the two.</summary>
+        public static (PlanPicture This, PlanPicture Other) CriteriaSideBySide(AcousticJobInput input, AreaComparison c, List<RoomAssessment> rooms, ReportCriteria criteria, ReportText text = null)
+        {
+            text = text ?? new ReportText(ReportLanguage.English);
+            PlanPicture now = OfCriteria(input, c.Output, rooms, criteria, text),
+                other = OfCriteria(c.OtherInput, c.OtherOutput, CriteriaEvaluator.AssessRooms(c.OtherInput, c.OtherOutput, criteria ?? new ReportCriteria(), text), criteria, text);
+            now.Legend = other.Legend = CriteriaLegend(now.Surfaces.Concat(other.Surfaces).ToList(), text);
+            return (now, other);
+        }
+
+        /// <summary>
+        /// What changed from the other layout to this one, at this one's points; nothing is drawn where the other has no value. In
+        /// English, like the window it is for.
+        /// </summary>
+        public static PlanPicture OfDifference(AcousticJobInput input, AreaComparison c, VisualizationMode mode)
+        {
+            double[] differences = c.Differences(mode);
+            var p = new PlanPicture { Mode = mode, Colours = ColourBands.OfDifference(mode, differences), Title = "Change, " + ReportText.ModeShort(mode) };
+            string Signed(double v) => HeatmapMath.SignedLabel(v, mode).Replace(" dB", "");
+            p.Add(input, c.Output, differences, p.Colours, null, Signed);
+            foreach (PlanSurface s in p.Surfaces)
+            {
+                string low = Signed(s.Min), high = HeatmapMath.SignedLabel(s.Max, mode);
+                s.Notes.Add(low == Signed(s.Max) ? high : low + " to " + high);
+            }
+            p.Paint(s => p.Colours);
+            // Also grey, so it is said what counts as no change
+            p.Legend = p.Colours.Legend(p.Surfaces.SelectMany(s => s.Values).Select(v => v.Value).Concat(new[] { 0.0 }));
+            return p;
         }
 
         // ------------------------------------------------------------------ criteria
@@ -175,15 +223,21 @@ namespace SoundCalcs.Visualization
                     s.Notes.AddRange(a.Results.Where(r => !r.Passed).Select(r => string.Format(text.NeedsFormat, r.ShortName, r.Value, r.Target)));
             }
             p.Paint(s => Bands(s.Outcome));
-
-            void Entry(Rgba colour, string label, bool on) { if (on) p.Legend.Add(new LegendEntry { Color = colour, Label = label }); }
-            bool Has(RoomOutcome o) => p.Surfaces.Any(s => s.Outcome == o);
-            Entry(PassColour, text.LegendPass, Has(RoomOutcome.Pass));
-            Entry(AllowedMissColour, text.LegendAllowedMiss, p.Surfaces.Any(s => s.Outcome == RoomOutcome.Pass && s.Min < 0));
-            Entry(FailColour, text.LegendFail, Has(RoomOutcome.Fail));
-            Entry(MissColour, text.LegendMiss, p.Surfaces.Any(s => s.Outcome == RoomOutcome.Fail && s.Min < 0));
-            Entry(NotAssessedColour, text.LegendNotAssessed, Has(RoomOutcome.NotAssessed));
+            p.Legend = CriteriaLegend(p.Surfaces, text);
             return p;
+        }
+
+        static List<LegendEntry> CriteriaLegend(List<PlanSurface> surfaces, ReportText text)
+        {
+            var legend = new List<LegendEntry>();
+            void Entry(Rgba colour, string label, bool on) { if (on) legend.Add(new LegendEntry { Color = colour, Label = label }); }
+            bool Has(RoomOutcome o) => surfaces.Any(s => s.Outcome == o);
+            Entry(PassColour, text.LegendPass, Has(RoomOutcome.Pass));
+            Entry(AllowedMissColour, text.LegendAllowedMiss, surfaces.Any(s => s.Outcome == RoomOutcome.Pass && s.Min < 0));
+            Entry(FailColour, text.LegendFail, Has(RoomOutcome.Fail));
+            Entry(MissColour, text.LegendMiss, surfaces.Any(s => s.Outcome == RoomOutcome.Fail && s.Min < 0));
+            Entry(NotAssessedColour, text.LegendNotAssessed, Has(RoomOutcome.NotAssessed));
+            return legend;
         }
 
         // ------------------------------------------------------------------ the rooms

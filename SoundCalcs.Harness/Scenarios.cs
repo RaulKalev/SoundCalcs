@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using SoundCalcs.Compute;
 using SoundCalcs.Domain;
+using SoundCalcs.Report;
 using SoundCalcs.UI.ViewModels;
 using SoundCalcs.Visualization;
 
@@ -22,15 +23,31 @@ namespace SoundCalcs.Harness
 
         public VisualizationMode[] RevitModes { get; set; } = { VisualizationMode.SPL };
 
+        /// <summary>Another layout of the same place to compare this one with (side by side and as a difference map); null = none.</summary>
+        public ScenarioSpec Before { get; set; }
+
         /// <summary>False for scenarios that only exercise calculators directly.</summary>
         public bool HasScene { get; set; } = true;
+
+        /// <summary>Makes the run whose images and report are written; null = calculate <see cref="Spec"/> as it is.</summary>
+        public Func<ScenarioRun> Execute { get; set; }
     }
 
     public class ScenarioRun
     {
+        /// <summary>The area the run belongs to when it is not the spec's own (a suggested layout).</summary>
+        public AnalysisArea Area { get; set; }
+
         public ScenarioSpec Spec { get; set; }
         public AcousticJobInput Input { get; set; }
         public AcousticJobOutput Output { get; set; }
+
+        /// <summary>The run of <see cref="Scenario.Before"/>, when there is one.</summary>
+        public ScenarioRun Before { get; set; }
+
+        /// <summary>This run against <paramref name="before"/>, judged by the default criteria.</summary>
+        public AreaComparison CompareWith(ScenarioRun before) =>
+            AreaComparison.Build(Spec.Name, Input, Output, before.Spec.Name, before.Input, before.Output, new ReportCriteria());
 
         public static ScenarioRun Execute(ScenarioSpec spec)
         {
@@ -126,8 +143,10 @@ namespace SoundCalcs.Harness
                 WallInsulationPerBand(),
                 SelectedRoom(),
                 RoomHeightAndNoise(),
+                LayoutScenarios.SuggestedLayout(),
                 OpenOutline(),
                 WideOpening(),
+                CompareLayouts(),
                 DirectivityData(),
                 ReverberantRoom(),
                 RoomShape(),
@@ -1106,6 +1125,96 @@ namespace SoundCalcs.Harness
                     ctx.Assert("NC-60 lowers STI in the plant room",
                         Mean(run, plantIdx, r => r.Sti) < Mean(quiet, plantIdx, r => r.Sti) - 0.02,
                         $"{CheckContext.F(Mean(quiet, plantIdx, r => r.Sti))} → {CheckContext.F(Mean(run, plantIdx, r => r.Sti))}");
+                }
+            };
+        }
+
+        static Scenario CompareLayouts()
+        {
+            var walls = ScenarioSpec.RectangleWalls(0, 0, 20, 11, 45, "brick_100");
+            walls.Add(new WallSpec { X1 = 0, Y1 = 8, X2 = 20, Y2 = 8, WallType = "brick_100" });
+            walls.Add(new WallSpec { X1 = 12, Y1 = 0, X2 = 12, Y2 = 8, WallType = "brick_100" });
+            SpeakerSpec Speaker(double x, double y) => new SpeakerSpec { X = x, Y = y, HeightM = 3.0, Profile = ScenarioSpec.Cone(90, 60, -12) };
+            var before = new ScenarioSpec
+            {
+                Name = "before",
+                Walls = walls,
+                GridSpacingM = 0.5,
+                Quality = CalculationQuality.Full,
+                Environment = new EnvironmentSettings { RT60ByBand = IecReference.Fill(0.6) },
+                // The large room's two speakers stand together at one end; the small room has two, the corridor one
+                Speakers = { Speaker(1, 4), Speaker(2.5, 4), Speaker(14, 4), Speaker(10, 9.5), Speaker(18, 4) }
+            };
+            ScenarioSpec spec = before.Clone();
+            spec.Name = "compare_layouts";
+            spec.Description = "One floor with two speaker layouts, compared as on the Results page: the large room's two speakers " +
+                               "are spread out, the small room loses one of its two, the corridor stays. The difference must be " +
+                               "the plain difference of the two runs, positive where a speaker came closer, and the rooms " +
+                               "must read better, worse and unchanged. Another grid step may only cost a small interpolation error.";
+            spec.Speakers[0].X = 4;
+            spec.Speakers[1].X = 9;
+            spec.Speakers.RemoveAt(4);
+
+            return new Scenario
+            {
+                Spec = spec,
+                Before = before,
+                ViewerModes = new[] { VisualizationMode.SPL, VisualizationMode.STI },
+                Checks = (run, ctx) =>
+                {
+                    AreaComparison c = run.CompareWith(run.Before);
+                    ctx.Assert("a copy of an area has the same grid: every point has its pair",
+                        c.CommonPoints == run.Output.Results.Count && c.Notes.Count == 0, $"{c.CommonPoints} of {run.Output.Results.Count}; {string.Join(" ", c.Notes)}");
+
+                    // The difference, worked out from the two result lists by position
+                    var old = run.Before.Output.Results.ToDictionary(r => (Math.Round(r.Position.X, 4), Math.Round(r.Position.Y, 4)));
+                    double worst = 0;
+                    foreach (VisualizationMode m in RoomStatisticsCalculator.SummaryModes)
+                    {
+                        double[] d = c.Differences(m);
+                        for (int i = 0; i < d.Length; i++)
+                        {
+                            ReceiverResult r = run.Output.Results[i];
+                            double expected = HeatmapMath.GetValue(r, m) - HeatmapMath.GetValue(old[(Math.Round(r.Position.X, 4), Math.Round(r.Position.Y, 4))], m);
+                            worst = Math.Max(worst, Math.Abs(d[i] - expected));
+                        }
+                    }
+                    ctx.Near("the difference is this run minus the other at the same point, for every quantity", worst, 0, 1e-9);
+
+                    double[] spl = c.Differences(VisualizationMode.SPL);
+                    double At(double x, double y) => spl[Enumerable.Range(0, spl.Length).OrderBy(i =>
+                        Math.Pow(run.Output.Results[i].Position.X - x, 2) + Math.Pow(run.Output.Results[i].Position.Y - y, 2)).First()];
+                    ctx.Assert("higher where a speaker came to, lower where one left", At(9, 4) > 3 && At(1, 4) < -2 && At(18, 4) < -5,
+                        $"{CheckContext.F(At(9, 4))} dB at the new place, {CheckContext.F(At(1, 4))} dB at the old one, {CheckContext.F(At(18, 4))} dB under the removed speaker");
+                    ctx.Assert("the corridor barely changes", Math.Abs(At(10, 9.5)) < 0.1, $"{CheckContext.F(At(10, 9.5))} dB");
+
+                    ctx.Assert("what was changed is named", c.Changes.SpeakerText == "2 speakers moved, 1 removed" && c.Changes.OtherInputs.Count == 0,
+                        $"{c.Changes.SpeakerText}; {string.Join(", ", c.Changes.OtherInputs)}");
+                    string Changes() => string.Join(", ", c.Rows.Select(r => $"{r.Name}: {r.ChangeText} ({r.Facts}; {string.Join("; ", r.Values.Select(v => v.Text + (v.ChangeText == "" ? "" : ", " + v.ChangeText)))})"));
+                    ctx.Assert("the large room is better, the small one worse, the corridor the same",
+                        c.Rows.Count == 3 && c.Rows[0].Change == ChangeKind.Worse && c.Rows[1].Change == ChangeKind.Better && c.Rows[2].Change == ChangeKind.Same
+                        && c.Headline == "Better in 1 room, worse in 1, no real change in 1", $"{c.Headline}: {Changes()}");
+
+                    AreaComparison back = run.Before.CompareWith(run);
+                    double asym = c.Differences(VisualizationMode.STI).Zip(back.Differences(VisualizationMode.STI), (a, b) => Math.Abs(a + b)).Max();
+                    ctx.Near("compared the other way round, every sign turns", asym, 0, 1e-9);
+
+                    AreaComparison self = run.CompareWith(run);
+                    ctx.Assert("a layout compared with itself shows no change", self.Differences(VisualizationMode.SPL).All(d => d == 0)
+                        && self.Rows.All(r => r.Change == ChangeKind.Same), self.Headline);
+
+                    // The same layout on another grid: what is left is the error of reading between points
+                    var fineSpec = run.Spec.Clone("_other_grid");
+                    fineSpec.GridSpacingM = 0.4;
+                    AreaComparison grid = run.CompareWith(ScenarioRun.Execute(fineSpec));
+                    double[] err = grid.Differences(VisualizationMode.SPL).Where(d => !double.IsNaN(d)).Select(Math.Abs).OrderBy(d => d).ToArray();
+                    double[] errSti = grid.Differences(VisualizationMode.STI).Where(d => !double.IsNaN(d)).Select(Math.Abs).OrderBy(d => d).ToArray();
+                    ctx.Assert("the same layout on a 0.4 m grid: every point is found and 95 % differ by less than 0.5 dB and 0.02 STI",
+                        grid.CommonPoints >= run.Output.Results.Count * 0.98 && err[(int)(err.Length * 0.95)] < 0.5 && errSti[(int)(errSti.Length * 0.95)] < 0.02,
+                        $"{grid.CommonPoints} of {run.Output.Results.Count} points; P95 {CheckContext.F(err[(int)(err.Length * 0.95)])} dB, max {CheckContext.F(err.Last())} dB; " +
+                        $"STI P95 {CheckContext.F(errSti[(int)(errSti.Length * 0.95)])}, max {CheckContext.F(errSti.Last())}");
+                    ctx.Assert("and no room reads better or worse for it", grid.Rows.All(r => r.Change == ChangeKind.Same),
+                        string.Join(", ", grid.Rows.Select(r => $"{r.Name}: {r.ChangeText} ({string.Join("; ", r.Values.Select(v => v.Text))})")));
                 }
             };
         }

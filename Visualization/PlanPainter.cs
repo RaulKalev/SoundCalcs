@@ -153,7 +153,8 @@ namespace SoundCalcs.Visualization
                     {
                         byte alpha = display == PlanDisplay.Values ? TintAlpha : (byte)255;
                         canvas.ClipPath(d.Outline, SKClipOperation.Intersect, true);
-                        if (alpha < 255) using (var p = new SKPaint { Color = SKColors.White.WithAlpha(alpha) }) canvas.SaveLayer(p);
+                        // In a layer the edge is smoothed once, for the finished colours; else the lower ones show through at it
+                        using (var p = new SKPaint { Color = SKColors.White.WithAlpha(alpha) }) canvas.SaveLayer(p);
                         canvas.DrawColor(Sk(d.Surface.Lowest));
                         foreach (var b in d.Bands) { fill.Color = b.Colour; canvas.DrawPath(b.Path, fill); }
                     }

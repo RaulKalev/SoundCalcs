@@ -437,7 +437,8 @@ namespace SoundCalcs.Report
                     inst?.LevelName ?? "", aim, inst?.AbLine ?? "");
             }
             b.Add(pos);
-            b.Add(new ParagraphBlock { Text = t.SpeakerTableNote, Style = ParagraphStyle.Caption });
+            bool suggested = input.Sources.Any(s => s.ElementId < 0);
+            b.Add(new ParagraphBlock { Text = t.SpeakerTableNote + (suggested ? " " + t.SuggestedSpeakersNote : ""), Style = ParagraphStyle.Caption });
         }
 
         /// <summary>" / 20° down" for a tilted wall speaker, "" for a horizontal one.</summary>

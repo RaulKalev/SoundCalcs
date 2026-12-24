@@ -98,6 +98,19 @@ namespace SoundCalcs.Visualization
         // Mode helpers
         // -------------------------------------------------------------------
 
+        /// <summary>The quantity's name without its unit, for a legend title or a sentence.</summary>
+        public static string QuantityName(VisualizationMode mode)
+        {
+            switch (mode)
+            {
+                case VisualizationMode.SPL: return "SPL";
+                case VisualizationMode.SPL_A: return "A-weighted level";
+                case VisualizationMode.STI: return "STI";
+                case VisualizationMode.C80: return "C80";
+                default: return "SPL " + OctaveBands.Labels[GetOctaveBandIndex(mode)] + " Hz";
+            }
+        }
+
         /// <summary>
         /// Maps per-band VisualizationMode values to their OctaveBands index (0-6).
         /// Returns -1 for non-band modes (SPL, SPL_A, STI, C80).
@@ -210,6 +223,74 @@ namespace SoundCalcs.Visualization
             }
             return sb.ToString();
         }
+
+        // ── Comparing two layouts ──────────────────────────────────────────
+
+        /// <summary>
+        /// The step of the difference map's colours and isolines. The first step is the smallest change worth looking
+        /// at (1 dB, 0.03 STI), so a map without a real change stays pale; wider steps follow when the 98th percentile of
+        /// the changes does not fit in <see cref="ColourBands.DifferenceSteps"/> of them.
+        /// </summary>
+        public static double DifferenceStep(double[] differences, VisualizationMode mode)
+        {
+            double[] steps = mode == VisualizationMode.STI ? new[] { Report.CriteriaEvaluator.StiStep, 0.05, 0.1, 0.2 } : new[] { Report.CriteriaEvaluator.LevelStepDb, 1.5, 2, 3, 5, 10 };
+            double[] sizes = differences.Where(d => !double.IsNaN(d) && !double.IsInfinity(d)).Select(Math.Abs).OrderBy(d => d).ToArray();
+            if (sizes.Length == 0) return steps[0];
+            double size = sizes[Math.Min(sizes.Length - 1, (int)(sizes.Length * 0.98))];
+            foreach (double s in steps)
+                if (size <= s * ColourBands.DifferenceSteps) return s;
+            return steps[steps.Length - 1];
+        }
+
+        /// <summary>
+        /// A change with its sign: "+2.0 dB", "−0.05". Changes of a level are in dB, also for dBA.
+        /// </summary>
+        public static string SignedLabel(double value, VisualizationMode mode)
+        {
+            if (double.IsNaN(value)) return "\u2013";
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            bool sti = mode == VisualizationMode.STI;
+            string number = Math.Abs(value).ToString(sti ? "0.00" : "0.0", inv);
+            bool zero = number.All(ch => ch == '0' || ch == '.');
+            return (zero ? "" : value < 0 ? "\u2212" : "+") + number + (sti ? "" : " dB");
+        }
+
+        /// <summary>
+        /// Whether two plans of the given size are larger next to each other than above each other in a view of the given
+        /// size (any units, <paramref name="gap"/> between them in the view's).
+        /// </summary>
+        public static bool SplitSideBySide(double planWidth, double planHeight, double viewWidth, double viewHeight, double gap)
+        {
+            if (planWidth <= 0 || planHeight <= 0) return viewWidth >= viewHeight;
+            double beside = Math.Min((viewWidth - gap) / 2 / planWidth, viewHeight / planHeight);
+            double above = Math.Min(viewWidth / planWidth, (viewHeight - gap) / 2 / planHeight);
+            return beside >= above;
+        }
+
+        /// <summary>
+        /// Fits a plan into a view with a legend in its top right corner: scale and the plan's centre in the view. The plan
+        /// is in the middle when it clears the legend there; otherwise it goes left of the legend or below it, where it is
+        /// larger. <paramref name="side"/>, <paramref name="top"/> and <paramref name="bottom"/> stay free (tools, scale bar);
+        /// the legend's size is counted from the view's corner.
+        /// </summary>
+        public static (double Scale, double X, double Y) FitClearOfLegend(double planWidth, double planHeight,
+            double viewWidth, double viewHeight, double side, double top, double bottom, double legendWidth, double legendHeight)
+        {
+            (double Scale, double X, double Y) Fit(double x0, double y0, double x1) =>
+                (Math.Min((x1 - x0) / planWidth, (viewHeight - bottom - y0) / planHeight), (x0 + x1) / 2, (y0 + viewHeight - bottom) / 2);
+
+            double gap = side / 2;
+            var whole = Fit(side, top, viewWidth - side);
+            if (whole.X + planWidth * whole.Scale / 2 <= viewWidth - legendWidth - gap || whole.Y - planHeight * whole.Scale / 2 >= legendHeight + gap)
+                return whole;
+            var left = Fit(side, top, viewWidth - legendWidth - gap);
+            var below = Fit(side, Math.Max(top, legendHeight + gap), viewWidth - side);
+            return left.Scale >= below.Scale ? left : below;
+        }
+
+        // -------------------------------------------------------------------
+        // Grid
+        // -------------------------------------------------------------------
 
         /// <summary>The receivers and their values (NaN = not shown) on the grid they were calculated on; null without results.</summary>
         public static HeatmapGrid BuildGrid(List<ReceiverResult> results, double[] vals, double spacing)

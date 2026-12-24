@@ -37,6 +37,12 @@ namespace SoundCalcs.Domain
         public List<SpeakerTypeGroup> SpeakerGroups { get; set; } = new List<SpeakerTypeGroup>();
         public SpeakerLineFilterType SpeakerLineFilter { get; set; } = SpeakerLineFilterType.Both;
 
+        /// <summary>
+        /// What was suggested for the rooms of an area made by "Suggest layout" (its speakers have ids below zero);
+        /// null for other areas. Only shown, so not part of the fingerprint.
+        /// </summary>
+        public List<SuggestedRoom> SuggestedRooms { get; set; }
+
         // Where the layout and the speakers were read from (document path, else title)
         public string LayoutProjectKey { get; set; }
         public string LayoutProjectName { get; set; }
@@ -51,6 +57,12 @@ namespace SoundCalcs.Domain
         /// <summary><see cref="AreaFingerprint"/> of the inputs the last calculation used.</summary>
         public string ResultFingerprint { get; set; } = "";
 
+        /// <summary>
+        /// The area this one is compared with on the Results page; empty = none. It changes no result, so it is not in
+        /// <see cref="AreaFingerprint"/>.
+        /// </summary>
+        public string CompareAreaId { get; set; } = "";
+
         public bool HasResults => !string.IsNullOrEmpty(LastJobId);
 
         /// <summary>Whether the last results still match the inputs (none, current or outdated).</summary>
@@ -58,7 +70,10 @@ namespace SoundCalcs.Domain
             !HasResults ? AreaResultStatus.NotCalculated
             : ResultFingerprint == AreaFingerprint.Compute(this) ? AreaResultStatus.Current : AreaResultStatus.Outdated;
 
-        /// <summary>A deep copy with a new id and no results (Duplicate).</summary>
+        /// <summary>
+        /// A deep copy with a new id and no results (Duplicate). It is compared with this area once it is calculated:
+        /// an area is copied to try another layout.
+        /// </summary>
         public AnalysisArea CloneAsNew(string name)
         {
             AnalysisArea c = DeepCopy();
@@ -68,6 +83,7 @@ namespace SoundCalcs.Domain
             c.LastRunUtc = null;
             c.LastRunQuality = null;
             c.ResultFingerprint = "";
+            c.CompareAreaId = Id;
             return c;
         }
 
@@ -83,6 +99,7 @@ namespace SoundCalcs.Domain
             c.SelectedRoom = SelectedRoom?.Clone();
             c.RoomSettings = (RoomSettings ?? new List<RoomSettings>()).Select(r => r.Clone()).ToList();
             c.SpeakerGroups = (SpeakerGroups ?? new List<SpeakerTypeGroup>()).Select(g => g.Clone()).ToList();
+            c.SuggestedRooms = SuggestedRooms?.Select(r => r.Clone()).ToList();
             return c;
         }
     }
@@ -134,6 +151,17 @@ namespace SoundCalcs.Domain
             for (int n = 1; ; n++)
             {
                 string name = stem + " " + n.ToString(CultureInfo.InvariantCulture);
+                if (Areas.All(a => !string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase))) return name;
+            }
+        }
+
+        /// <summary>"Area 1 (suggested)", then "Area 1 (suggested 2)": also when the area is a suggested one itself.</summary>
+        public string SuggestedAreaName(string areaName)
+        {
+            string stem = System.Text.RegularExpressions.Regex.Replace(areaName ?? "", @" \(suggested( \d+)?\)$", "");
+            for (int n = 1; ; n++)
+            {
+                string name = stem + (n == 1 ? " (suggested)" : " (suggested " + n.ToString(CultureInfo.InvariantCulture) + ")");
                 if (Areas.All(a => !string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase))) return name;
             }
         }

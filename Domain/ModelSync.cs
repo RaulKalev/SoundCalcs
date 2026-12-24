@@ -93,7 +93,7 @@ namespace SoundCalcs.Domain
         /// (or with only default) settings starts from <paramref name="library"/> or its family's data. A speaker the model has no aim correction for keeps the one it had in the list, and so do the
         /// speakers in <paramref name="listAimWins"/> (aimed since the model was last written).
         /// <paramref name="wantedIds"/> are the speakers that should be there; those not in
-        /// <paramref name="fresh"/> are reported missing.
+        /// <paramref name="fresh"/> are reported missing. Suggested speakers stay as they are.
         /// </summary>
         public static SpeakerSyncResult MergeSpeakers(IEnumerable<SpeakerTypeGroup> current, IEnumerable<SpeakerInstance> fresh,
             IEnumerable<int> wantedIds, IEnumerable<SpeakerProfileMapping> savedMappings, ICollection<int> listAimWins = null,
@@ -164,7 +164,35 @@ namespace SoundCalcs.Domain
                     if (g.Mapping != known) result.FamilyUpdates++;
                 }
             }
+
+            // Suggested speakers are not in the model, so reading it again says nothing about them
+            foreach (SpeakerTypeGroup old in currentGroups)
+            {
+                List<SpeakerInstance> suggested = old.Instances.Where(i => i.IsSuggested).ToList();
+                if (suggested.Count == 0) continue;
+                SpeakerTypeGroup g = result.Groups.FirstOrDefault(x => x.TypeKey == old.TypeKey);
+                if (g == null)
+                {
+                    g = old.Clone();
+                    g.Instances.Clear();
+                    result.Groups.Add(g);
+                }
+                g.Instances.AddRange(suggested);
+            }
             return result;
+        }
+
+        /// <summary>
+        /// Takes the suggested speakers out of every room one of <paramref name="placed"/> (speakers just read from the
+        /// model) stands in: the layout was built there. Returns how many were taken out.
+        /// </summary>
+        public static int DropSuggestedNear(List<SpeakerTypeGroup> groups, IEnumerable<SpeakerInstance> placed, List<RoomPolygon> rooms)
+        {
+            List<SpeakerInstance> real = placed.ToList();
+            List<RoomPolygon> built = rooms.Where(r => real.Any(p => r.ContainsSpeakerPosition(p.Position))).ToList();
+            int dropped = groups.Sum(g => g.Instances.RemoveAll(i => i.IsSuggested && built.Any(r => r.ContainsSpeakerPosition(i.Position))));
+            groups.RemoveAll(g => g.Instances.Count == 0);
+            return dropped;
         }
 
         /// <summary>Groups speakers by "Family : Type", ordered by type key.</summary>
