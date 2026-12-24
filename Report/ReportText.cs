@@ -52,7 +52,7 @@ namespace SoundCalcs.Report
             Pass = et ? "Vastab" : "Pass";
             Fail = et ? "Ei vasta" : "Fail";
             NotAssessed = et ? "Ei hinnatud" : "Not assessed";
-            NoCriteria = et ? "Nõudeid pole" : "No criteria";
+            NoCriteria = et ? "Nõudeid pole" : "No requirements";
             StiClass = et ? "STI klass" : "STI class";
             Rt60At500 = et ? "T60 500 Hz" : "RT60 500 Hz";
             AreaSummaryLine = et
@@ -66,7 +66,7 @@ namespace SoundCalcs.Report
             Level = et ? "Korrus" : "Level";
             Calculated = et ? "Arvutatud" : "Calculated";
             Quality = et ? "Arvutuse täpsus" : "Calculation quality";
-            QualityDraft = et ? "Kiire (ilma teise järgu ja lae/põranda peegeldusteta)" : "Draft (no second-order or floor/ceiling reflections)";
+            QualityDraft = et ? "Kiire (ilma teise järgu ja lae/põranda peegeldusteta)" : "Quick preview (no second-order or floor/ceiling reflections)";
             QualityFull = et ? "Täielik" : "Full";
             Receivers = et ? "Arvutuspunkte" : "Receiver points";
             RoomsCount = et ? "Ruume" : "Rooms";
@@ -158,8 +158,8 @@ namespace SoundCalcs.Report
             Entered = et ? "sisestatud" : "entered";
             Quantity = et ? "Suurus" : "Quantity";
             StiDistribution = et ? "STI jaotus punktide kaupa" : "STI distribution over the points";
-            CriteriaHeading = et ? "Nõuete kontroll" : "Criteria check";
-            Criterion = et ? "Nõue" : "Criterion";
+            CriteriaHeading = et ? "Nõuete kontroll" : "Requirements check";
+            Criterion = et ? "Nõue" : "Requirement";
             Target = et ? "Sihtväärtus" : "Target";
             Value = et ? "Väärtus" : "Value";
             ValueChart = et ? "Väärtuste kaart: {0}" : "Value chart: {0}";
@@ -180,10 +180,10 @@ namespace SoundCalcs.Report
             Speaker = et ? "Kõlar" : "Speaker";
             Distance = et ? "Kaugus" : "Distance";
 
-            Criteria = et ? "Nõuded" : "Criteria";
+            Criteria = et ? "Nõuded" : "Requirements";
             CriteriaIntro = et
                 ? "Ruume hinnati järgmiste nõuete järgi. Väärtusi saab muuta iga projekti kohta."
-                : "Rooms are judged against these criteria. The values can be changed per project.";
+                : "Rooms are judged against these requirements. The values can be changed per project.";
             CritStiMin = et ? "STI igas punktis" : "STI at every point";
             CritStiMean = et ? "Ruumi keskmine STI" : "Room average STI";
             CritSplSpread = et ? "SPL hajuvus ruumis (max − min)" : "SPL variation in the room (max − min)";
@@ -194,7 +194,7 @@ namespace SoundCalcs.Report
             ShortSplSpread = et ? "Hajuvus" : "Variation";
             ShortSplMinA = et ? "Tase" : "Level";
             ShortSnr = et ? "Üle müra" : "Above noise";
-            CritCoverage = et ? "Punktinõuded peavad kehtima {0:0} % punktides (halvimad {1:0} % jäetakse välja)." : "Point criteria must hold at {0:0} % of the points (the worst {1:0} % are left out).";
+            CritCoverage = et ? "Punktinõuded peavad kehtima {0:0} % punktides (halvimad {1:0} % jäetakse välja)." : "Point requirements must hold at {0:0} % of the points (the worst {1:0} % are left out).";
             CritSkipNoSpeakers = et ? "Kõlariteta ruume ei hinnata." : "Rooms without speakers are not assessed.";
             CritStandard = et
                 ? "Vaikeväärtused järgivad häälteavitussüsteemide tava (EN 50849, IEC 60268-16)."
@@ -227,11 +227,11 @@ namespace SoundCalcs.Report
             StiExcellent = et ? "Väga hea" : "Excellent";
             OutsideRooms = et ? "Väljaspool ruume" : "Outside rooms";
 
-            CriteriaPicture = et ? "Kriteeriumid" : "Criteria";
+            CriteriaPicture = et ? "Nõuded" : "Requirements";
             NeedsFormat = et ? "{0} {1}, vaja {2}" : "{0} {1}, needs {2}";
-            LegendPass = et ? "Vastab kriteeriumidele" : "Meets the criteria";
+            LegendPass = et ? "Vastab nõuetele" : "Meets the requirements";
             LegendAllowedMiss = et ? "Alla piiri, lubatud osa" : "Below a limit, allowed share";
-            LegendFail = et ? "Ei vasta kriteeriumidele" : "Does not meet the criteria";
+            LegendFail = et ? "Ei vasta nõuetele" : "Does not meet the requirements";
             LegendMiss = et ? "Alla piiri" : "Below a limit";
             LegendNotAssessed = et ? "Hindamata" : "Not assessed";
             PointsEvery = et ? "Punktid iga {0:0.##} m järel" : "Points every {0:0.##} m";

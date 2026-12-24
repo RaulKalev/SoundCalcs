@@ -159,9 +159,9 @@ namespace SoundCalcs.Tests
             Assert.Equal(new[] { "Room 5", "Room 3", "Room 1", "Room 2", "Room 4" }, c.Rows.Select(r => r.Name));
             Assert.Equal(new[] { ChangeKind.Worse, ChangeKind.Mixed, ChangeKind.Better, ChangeKind.Same, ChangeKind.NotAssessed }, c.Rows.Select(r => r.Change));
             Assert.Equal("Better in 1 room, worse in 1, mixed in 1, no real change in 1", c.Headline);
-            Assert.Equal("2 of 4 rooms meet the criteria, 2 in “Floor 1”", c.PassLine);
+            Assert.Equal("2 of 4 rooms meet the requirements, 2 in “Floor 1”", c.PassLine);
             Assert.Equal(new[] { "Room 5", "Room 3", "Room 1" }, c.ChangedRows.Select(r => r.Name));
-            Assert.Equal("No real change: Room 2. Not assessed: Room 4.", c.UnchangedLine);
+            Assert.Equal("No real change: Room 2. Without speakers: Room 4.", c.UnchangedLine);
 
             Assert.Equal("16 m² · 1 speaker · Fail → Pass", c.Rows[2].Facts);
             Assert.Equal("STI 0.42 → 0.55", c.Rows[2].Values[0].Text);
@@ -189,7 +189,7 @@ namespace SoundCalcs.Tests
             Assert.Equal("Level 80.0 → 72.0 dBA", c.Rows[0].Values[2].Text);
             Assert.Equal(ChangeKind.Same, c.Rows[0].Change);
             Assert.Equal("No real change in the room", c.Headline);
-            Assert.Equal("It meets the criteria in both layouts", c.PassLine);
+            Assert.Equal("It meets the requirements in both layouts", c.PassLine);
 
             // Below the target it is, and getting closer to it is better even while it still fails
             Assert.Equal(ChangeKind.Worse, Compare(Job(1, new R { Level = 63 }), Job(1, new R { Level = 66 })).Rows[0].Change);
@@ -203,7 +203,7 @@ namespace SoundCalcs.Tests
             AreaComparison c = Compare(now, Job(1, new R { Speakers = 2 }));
             Assert.Equal(ChangeKind.Worse, c.Rows[0].Change);
             Assert.Equal("16 m² · 2 → 0 speakers · Pass → Fail", c.Rows[0].Facts);
-            Assert.Equal("It no longer meets the criteria, it does in “Floor 1”", c.PassLine);
+            Assert.Equal("It no longer meets the requirements, it does in “Floor 1”", c.PassLine);
             Assert.Equal("2 speakers removed", c.Changes.SpeakerText);
         }
 
@@ -282,7 +282,7 @@ namespace SoundCalcs.Tests
         {
             var before = Job(1, new R());
             before.Out.Quality = CalculationQuality.Draft;
-            Assert.Contains(Compare(Job(1, new R()), before).Notes, n => n.StartsWith("“Floor 1” was calculated in Draft quality, this area in Full."));
+            Assert.Contains(Compare(Job(1, new R()), before).Notes, n => n.StartsWith("“Floor 1” is only a quick preview and this area is calculated in full."));
         }
 
         // ── The difference map ──────────────────────────────────────────────

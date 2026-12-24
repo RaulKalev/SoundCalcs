@@ -234,7 +234,7 @@
                             <Grid DockPanel.Dock="Right" Style="{StaticResource SidebarBadgeHost}">
                                 <Border
                                     Style="{StaticResource Badge.Accent}"
-                                    ToolTip="An analysis is running"
+                                    ToolTip="Calculating"
                                     Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="{Binding ProgressPercent}" />
                                 </Border>
@@ -346,7 +346,7 @@
                         Margin="12,3,0,0"
                         VerticalAlignment="Center"
                         Style="{StaticResource Type.Secondary}"
-                        Text="Linked model, room boundary and walls"
+                        Text="The floor and what its walls are"
                         TextTrimming="CharacterEllipsis"
                         TextWrapping="NoWrap" />
                 </StackPanel>
@@ -383,7 +383,7 @@
                                 Click="AddArea_Click"
                                 IsEnabled="{Binding CanEditAreas}"
                                 Style="{StaticResource Button.Icon}"
-                                ToolTip="New area: another room or floor of this project, with its own boundary, speakers and results">
+                                ToolTip="New area: another room or floor of this project, with its own walls, speakers and results">
                                 <materialDesign:PackIcon Width="18" Height="18" Kind="Plus" />
                             </Button>
                             <Button
@@ -569,7 +569,7 @@
                                         Orientation="Horizontal">
                                         <Button
                                             Margin="0,0,8,0"
-                                            AutomationProperties.Name="Refresh boundary and walls from the model"
+                                            AutomationProperties.Name="Refresh the walls from the model"
                                             Click="RefreshLayout_Click"
                                             Style="{StaticResource Button.Secondary}"
                                             ToolTip="Read the same floor again after changes in Revit. What you set for the wall types is kept"
@@ -960,7 +960,7 @@
                                             <Button
                                                 Height="28"
                                                 Margin="0,0,8,0"
-                                                AutomationProperties.Name="Calculate the whole boundary"
+                                                AutomationProperties.Name="Calculate the whole floor"
                                                 Click="CalculateWholeBoundary_Click"
                                                 Style="{StaticResource Button.Plain}"
                                                 ToolTip="Calculate every room of the floor again"
@@ -1059,7 +1059,7 @@
                                             Click="ClearWalls_Click"
                                             DockPanel.Dock="Right"
                                             Style="{StaticResource Button.Plain.Destructive}"
-                                            ToolTip="Remove the walls and the boundary (you can undo this)">
+                                            ToolTip="Remove the walls (you can undo this)">
                                             Clear
                                         </Button>
                                         <TextBlock
@@ -1100,7 +1100,7 @@
                                     Click="AddSpeakersInBoundary_Click"
                                     Style="{StaticResource Button.Next}"
                                     Tag="{Binding SpeakersStep.IsToDo}"
-                                    ToolTip="Add every speaker inside the boundary on its level, without picking. Data sockets and other devices are left out">
+                                    ToolTip="Add every speaker inside the walls of this floor, without picking. Data sockets and other devices are left out">
                                     <StackPanel Orientation="Horizontal">
                                         <materialDesign:PackIcon Kind="SelectAll" Style="{StaticResource ButtonIconLabel}" />
                                         <TextBlock Text="Add all on this floor" />
@@ -2541,7 +2541,7 @@
                                 <TextBlock
                                     Margin="0,4,0,14"
                                     Style="{StaticResource Type.Secondary}"
-                                    Text="Run an analysis, or import the latest saved results."
+                                    Text="Calculate first, or import the latest saved results."
                                     TextAlignment="Center" />
                                 <StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
                                     <Button
@@ -2590,7 +2590,7 @@
                                         IsEnabled="{Binding CanRun}"
                                         Style="{StaticResource Button.Secondary}"
                                         ToolTip="Calculate this area as it is now">
-                                        Run again
+                                        Calculate again
                                     </Button>
                                     <materialDesign:PackIcon
                                         Width="16"
@@ -2738,10 +2738,10 @@
                                             <Expander
                                                 Header="{Binding RoomResults.NotJudgedText}"
                                                 Style="{StaticResource Fold}"
-                                                Tag="Not judged">
+                                                Tag="Not assessed">
                                                 <ItemsControl
                                                     Margin="40,0,14,8"
-                                                    AutomationProperties.Name="Rooms that were not judged"
+                                                    AutomationProperties.Name="Rooms that were not assessed"
                                                     Focusable="False"
                                                     ItemsSource="{Binding RoomResults.NotJudged}">
                                                     <ItemsControl.ItemTemplate>
@@ -3091,7 +3091,7 @@
                                         <StackPanel>
                                             <DockPanel Style="{StaticResource SettingRow}" MinHeight="40">
                                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}" Text="{Binding LastOutput.ReceiverCount}" />
-                                                <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Receiver points" />
+                                                <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Listening points" />
                                             </DockPanel>
                                             <Rectangle Style="{StaticResource Hairline}" />
                                             <DockPanel Style="{StaticResource SettingRow}" MinHeight="40">
@@ -3222,6 +3222,146 @@
                             </RectangleGeometry>
                         </ui:AcousticViewerControl.Clip>
                     </ui:AcousticViewerControl>
+                </Border>
+
+                <!--  The empty plan: three steps to a result, one button at a time  -->
+                <Border
+                    Grid.RowSpan="4"
+                    Grid.Column="2"
+                    MaxWidth="420"
+                    Margin="16,64,16,16"
+                    Padding="0,4"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="Three steps to a result"
+                    Style="{StaticResource Floating}"
+                    Visibility="{Binding ShowsSteps, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <TextBlock
+                            Margin="18,12,18,6"
+                            Style="{StaticResource Type.GroupTitle}"
+                            Text="Three steps to a result" />
+                        <ItemsControl
+                            Margin="18,0,18,8"
+                            Focusable="False"
+                            ItemsSource="{Binding Steps}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel MinWidth="340" MinHeight="58">
+                                        <Button
+                                            x:Name="StepButton"
+                                            Margin="16,0,0,0"
+                                            VerticalAlignment="Center"
+                                            Click="Step_Click"
+                                            Content="{Binding ButtonText}"
+                                            DockPanel.Dock="Right"
+                                            Style="{StaticResource Button.Primary}"
+                                            Visibility="{Binding IsNow, Converter={StaticResource BoolToVis}}" />
+                                        <Border
+                                            x:Name="StepMark"
+                                            Width="24"
+                                            Height="24"
+                                            Margin="0,0,12,0"
+                                            VerticalAlignment="Center"
+                                            Background="{DynamicResource Status.Neutral.Subtle}"
+                                            CornerRadius="12"
+                                            DockPanel.Dock="Left">
+                                            <Grid>
+                                                <TextBlock
+                                                    x:Name="StepNumber"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="{DynamicResource Text.Secondary}"
+                                                    Text="{Binding Number}" />
+                                                <materialDesign:PackIcon
+                                                    x:Name="StepTick"
+                                                    Width="24"
+                                                    Height="24"
+                                                    Foreground="{DynamicResource Status.Ok}"
+                                                    Kind="CheckCircle"
+                                                    Visibility="Collapsed" />
+                                            </Grid>
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock
+                                                x:Name="StepTitle"
+                                                Foreground="{DynamicResource Text.Secondary}"
+                                                Style="{StaticResource Type.Body}"
+                                                Text="{Binding Title}"
+                                                TextWrapping="Wrap" />
+                                            <TextBlock
+                                                x:Name="StepDetail"
+                                                Margin="0,2,0,0"
+                                                Foreground="{DynamicResource Text.Secondary}"
+                                                Style="{StaticResource Type.Caption}"
+                                                Text="{Binding Detail}"
+                                                TextWrapping="Wrap"
+                                                Visibility="{Binding IsNow, Converter={StaticResource BoolToVis}}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsNow}" Value="True">
+                                            <Setter TargetName="StepTitle" Property="Foreground" Value="{DynamicResource Text.Primary}" />
+                                            <Setter TargetName="StepMark" Property="Background" Value="{DynamicResource Accent}" />
+                                            <Setter TargetName="StepNumber" Property="Foreground" Value="{DynamicResource Text.OnAccent}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                            <Setter TargetName="StepTick" Property="Visibility" Value="Visible" />
+                                            <Setter TargetName="StepNumber" Property="Visibility" Value="Collapsed" />
+                                            <Setter TargetName="StepMark" Property="Background" Value="Transparent" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!--  Who started with the steps finds the next one at the foot of the plan until there are results  -->
+                <Border
+                    Grid.RowSpan="4"
+                    Grid.Column="2"
+                    MaxWidth="460"
+                    Margin="160,16,10,10"
+                    Padding="14,8,6,8"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Bottom"
+                    AutomationProperties.LiveSetting="Polite"
+                    AutomationProperties.Name="Next step"
+                    Style="{StaticResource Floating}"
+                    Visibility="{Binding ShowsNextStep, Converter={StaticResource BoolToVis}}">
+                    <DockPanel DataContext="{Binding NextStep}">
+                        <Button
+                            Margin="4,0,0,0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Close the steps"
+                            Click="CloseSteps_Click"
+                            DockPanel.Dock="Right"
+                            Style="{StaticResource Button.Icon}"
+                            ToolTip="Go on without the steps">
+                            <materialDesign:PackIcon Width="16" Height="16" Kind="Close" />
+                        </Button>
+                        <Button
+                            Margin="16,0,0,0"
+                            VerticalAlignment="Center"
+                            Click="Step_Click"
+                            Content="{Binding ButtonText}"
+                            DockPanel.Dock="Right"
+                            Style="{StaticResource Button.Primary}" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource Type.Body}" TextWrapping="Wrap">
+                                <Run Foreground="{DynamicResource Text.Secondary}" Text="{Binding Number, Mode=OneWay, StringFormat='Step {0} of 3 '}" />
+                                <Run Text="{Binding Title, Mode=OneWay}" />
+                            </TextBlock>
+                            <TextBlock
+                                Margin="0,2,0,0"
+                                Foreground="{DynamicResource Text.Secondary}"
+                                Style="{StaticResource Type.Caption}"
+                                Text="{Binding Detail}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
                 </Border>
             </Grid>
 

@@ -64,7 +64,7 @@ namespace SoundCalcs.UI.ViewModels
         public void RefreshLinks()
         {
             Document doc = _uiApp.ActiveUIDocument?.Document;
-            if (doc == null) { SayProblem("No active document."); return; }
+            if (doc == null) { SayProblem(NoModel); return; }
             StatusMessage = UpdateLinksFrom(doc)
                 ? $"Found {_links.Count} linked model(s)."
                 : "The linked models could not be read (details in the log).";
@@ -314,7 +314,7 @@ namespace SoundCalcs.UI.ViewModels
         public void AutoDetectWalls()
         {
             Document doc = _uiApp.ActiveUIDocument?.Document;
-            if (doc == null) { SayProblem("No active document."); return; }
+            if (doc == null) { SayProblem(NoModel); return; }
             if (_links == null) UpdateLinksFrom(doc);
             if (!WallModels.Any(m => m.IsUsed))
             {
@@ -348,7 +348,7 @@ namespace SoundCalcs.UI.ViewModels
             RefreshPreflight();
             ReadRoomsFromModel(quiet: true);
             StatusMessage = $"Detected {DetectionSummary(groups)}" +
-                (boundaryFromWalls ? $"; boundary {DetectedRooms[0].Area:F0} m² from the walls" : "") +
+                (boundaryFromWalls ? $"; the floor is {DetectedRooms[0].Area:F0} m²" : "") +
                 (roomNote != null ? "; " + roomNote : "") +
                 (WallsToCheck > 0 ? ". Check the wall types in the table." : ".");
         }

@@ -174,7 +174,7 @@ namespace SoundCalcs.Domain
             else if (included.Count == 0)
             {
                 items.Add(Blocker($"No speakers on the {input.LineFilterName ?? "selected line"}",
-                    "Choose All under 'Only one speaker line' below, or check the A/B line parameter on the Speakers page and press Refresh there.", "Speakers"));
+                    "Choose All under 'Only one speaker line' on the Run page, or check the A/B line parameter on the Speakers page and press Refresh there.", "Speakers"));
             }
             else
             {

@@ -35,7 +35,7 @@ namespace SoundCalcs.UI.ViewModels
             {
                 case AreaResultStatus.Current:
                     StatusText = "Calculated " + (a.LastRunUtc?.ToLocalTime().ToString("d MMM HH:mm") ?? "") +
-                                 (a.LastRunQuality.HasValue ? ", " + a.LastRunQuality.Value : "");
+                                 (a.LastRunQuality == CalculationQuality.Draft ? ", quick preview" : "");
                     break;
                 case AreaResultStatus.Outdated:
                     StatusText = "Out of date";

@@ -137,7 +137,7 @@ namespace SoundCalcs.UI.ViewModels
                 var others = CriteriaEvaluator.Targets(_criteria, t).Where(x => x.Name != t.CritSplMinA && x.Name != t.CritStiMin)
                     .Select(x => char.ToLowerInvariant(x.ShortName[0]) + x.ShortName.Substring(1) + " " + x.Target).ToList();
                 string points = _criteria.PointCoverage < 1
-                    ? $"at {(_criteria.PointCoverage * 100).ToString("0.#", Inv)} % of the listener points" : "at every listener point";
+                    ? $"at {(_criteria.PointCoverage * 100).ToString("0.#", Inv)} % of the listening points" : "at every listening point";
                 return others.Count == 0 ? $"Has to be met {points}." : $"Has to be met {points}, and so do {string.Join(" and ", others)}.";
             }
         }
@@ -181,7 +181,7 @@ namespace SoundCalcs.UI.ViewModels
 
         // ---- Rooms ----
 
-        public string RoomsSummary => Rooms.Count == 0 ? "The rooms appear here when the boundary is selected"
+        public string RoomsSummary => Rooms.Count == 0 ? "The rooms appear here once the walls are detected"
             : $"{Rooms.Count(r => r.IsChecked)} of {Rooms.Count} ticked. The other rooms keep the speakers they have.";
 
         public void TickAll(bool ticked)
@@ -200,7 +200,7 @@ namespace SoundCalcs.UI.ViewModels
 
         /// <summary>Why no layout can be suggested now, or null.</summary>
         public string BlockedReason =>
-            !_hasBoundary ? "Select the boundary on the Model page first."
+            !_hasBoundary ? "Detect the walls on the Model page first."
             : _speaker == null ? "Choose a speaker."
             : !Rooms.Any(r => r.IsChecked) ? "Tick at least one room."
             : CriteriaEvaluator.Targets(_criteria, new ReportText(ReportLanguage.English)).Count == 0 ? "Switch on at least one target."

@@ -139,8 +139,8 @@ namespace SoundCalcs.UI
                 case SoundCalcsPage.Model: return "The floor and what its walls are";
                 case SoundCalcsPage.Speakers: return "Where they are and which ones they are";
                 case SoundCalcsPage.Room: return "How the rooms sound";
-                case SoundCalcsPage.Run: return "Calculate the sound field";
-                default: return "Room results, heatmaps and the Revit view";
+                case SoundCalcsPage.Run: return "Is everything ready? Then calculate";
+                default: return "Does it work, and what to change";
             }
         }
 
@@ -186,12 +186,46 @@ namespace SoundCalcs.UI
         // A checklist item's button: reads the ceiling heights, or goes to the page that fixes it and for a speaker type without data on to the library.
         private void PreflightFix_Click(object sender, RoutedEventArgs e)
         {
-            SoundCalcsPage page;
-            if (!((sender as FrameworkElement)?.DataContext is SoundCalcs.Domain.PreflightItem item) || !Enum.TryParse(item.FixPage, out page)) return;
+            if ((sender as FrameworkElement)?.DataContext is SoundCalcs.Domain.PreflightItem item) Fix(item);
+        }
+
+        private void Fix(SoundCalcs.Domain.PreflightItem item)
+        {
+            if (!Enum.TryParse(item.FixPage, out SoundCalcsPage page)) return;
             if (item.ReadsCeilings) { _vm.ReadRoomsFromModel(); return; }   // no need to leave the page for it
             ShowPage(page);
             if (item.SpeakerTypeKey != null && _vm.SelectSpeakerType(item.SpeakerTypeKey) is SpeakerGroupViewModel type) OpenLibrary(type);
         }
+
+        /// <summary>
+        /// The button of a step on the plan. It does what the page's own button does and opens that page, so the user sees where
+        /// it is done.
+        /// </summary>
+        private void Step_Click(object sender, RoutedEventArgs e)
+        {
+            if (!((sender as FrameworkElement)?.DataContext is SoundCalcs.Domain.FirstStep step)) return;
+            _vm.FollowsSteps = true;
+            switch (step.Action)
+            {
+                case SoundCalcs.Domain.FirstStepAction.DetectWalls:
+                    ShowPage(SoundCalcsPage.Model);
+                    AutoDetectWalls_Click(sender, e);
+                    break;
+                case SoundCalcs.Domain.FirstStepAction.AddSpeakers:
+                    ShowPage(SoundCalcsPage.Speakers);
+                    AddSpeakersInBoundary_Click(sender, e);
+                    break;
+                case SoundCalcs.Domain.FirstStepAction.Calculate:
+                    ShowPage(SoundCalcsPage.Run);
+                    StartFull_Click(sender, e);
+                    break;
+                default:
+                    Fix(step.Item);
+                    break;
+            }
+        }
+
+        private void CloseSteps_Click(object sender, RoutedEventArgs e) => _vm.FollowsSteps = false;
 
         private void CloseProblem_Click(object sender, RoutedEventArgs e) => _vm.CloseProblem();
 

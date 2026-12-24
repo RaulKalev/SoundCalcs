@@ -682,8 +682,7 @@ namespace SoundCalcs.UI
 
             if (!hasContent)
             {
-                DrawEmptyMessage(canvas, w, h);
-                return;
+                return;   // the window shows the first steps here
             }
             _hasView = true;
 
@@ -946,27 +945,6 @@ namespace SoundCalcs.UI
             canvas.DrawLine(bx + barPx, by - 3f * s, bx + barPx, by + 3f * s, linePaint);
 
             canvas.DrawText(label, bx + barPx * 0.5f - textPaint.MeasureText(label) * 0.5f, by - 6f * s, textPaint);
-        }
-
-        // ── Empty state message ────────────────────────────────────────────
-        void DrawEmptyMessage(SKCanvas canvas, float cw, float ch)
-        {
-            float s = PixelScale;
-            using var primary = new SKPaint
-            {
-                Color      = TextMid,
-                TextSize   = 13f * s,
-                IsAntialias = true,
-                Typeface   = PlanFonts.Regular,
-                TextAlign  = SKTextAlign.Center,
-            };
-            using var hint = primary.Clone();
-            hint.TextSize = 11f * s;
-            hint.Color    = TextDim;
-
-            canvas.DrawText("Detect the walls or pick speakers",     cw * 0.5f, ch * 0.5f - 12f * s, primary);
-            canvas.DrawText("to see the 2D scene, then run analysis.",    cw * 0.5f, ch * 0.5f + 6f * s,  primary);
-            canvas.DrawText("Pan: left-drag  ·  Zoom: scroll wheel",      cw * 0.5f, ch * 0.5f + 28f * s, hint);
         }
 
         // ── Input: mouse ───────────────────────────────────────────────────

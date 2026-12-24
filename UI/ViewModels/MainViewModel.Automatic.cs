@@ -167,7 +167,7 @@ namespace SoundCalcs.UI.ViewModels
             string text = string.Join(", ", parts);
             FileLogger.Log("Followed the model: " + text + (gone.Count > 0 ? $"; missing ids {string.Join(",", gone)}" : ""));
             SayByItself($"Updated from the model: {text}." + FamilyDataNote(result) +
-                (HasResults && !IsActiveAreaCurrent ? UnlessAutomatic("Run the analysis again to update the results.") : ""));
+                (HasResults && !IsActiveAreaCurrent ? UnlessAutomatic("Calculate again to update the results.") : ""));
         }
 
         /// <summary>Brings the speaker list to <paramref name="groups"/>; the row of a type that stays is kept.</summary>

@@ -55,10 +55,18 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 ## Pages
 
 - Each page has one primary (filled) button: what to do next. On the set-up pages it moves with the work
-  (`Button.Next`, primary while its `Tag` is true): *Detect walls* until there is a boundary, *Add all on this floor* until there
+  (`Button.Next`, primary while its `Tag` is true): *Detect walls* until there are walls, *Add all on this floor* until there
   are speakers, *Choose…* for a speaker type without data, then *Continue to …*. *Continue* always works, only its look
   changes. Then *Calculate* and *Draw in Revit*. Other actions are secondary; destructive ones (*Clear*,
   *Remove from view*) are red plain buttons set apart on the right.
+- **Three steps to a result** stand on the empty plan: read the walls, add the speakers, calculate. Only the step to do now has
+  a button, which does the same as the page's own and opens that page. How far they are comes from the Run checklist
+  (`Domain/FirstSteps.cs`, unit tested), so a speaker type without data is asked for before *Calculate*. Who starts with them
+  finds the next step at the foot of the plan until there are results or it is closed; who works on the pages never sees it.
+- **Words**: the window says what people say, and the exact term is in the tooltip or the report. *Requirements*, not criteria;
+  *listening points*, not receivers or grid; *walls* or *floor*, not boundary; *Calculate*, not run a job or an analysis;
+  *quick preview*, not draft. Rooms go by their name alone (`PlanFigureBuilder.RoomDisplayName`): how far the walls close
+  around them is in the report's tables. A message says what to do next, never what a function was called.
 - Results open by themselves when a run started by the user ends, if they are still on the Run page.
 - The mouse wheel moves the page (`PageWheel`, in `PageScroll`): a table with more rows than it shows scrolls first, and a
   closed list never changes its value under the wheel.
@@ -130,10 +138,10 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - The Results page answers one question first: **Does it work?** A large glyph and a headline (*1 of 3 rooms needs work*), the
   requirements in one line, then the rooms: a failed one says in red what is wrong and how much is missing (*Too quiet: 58
   dBA, 65 dBA needed.*), then in one grey line the values that are fine. Rooms that fail come first; rooms that were not
-  judged are folded (*10 rooms without speakers*). *Requirements…* opens the report dialog at its criteria. The texts are
+  judged are folded (*10 rooms without speakers*). *Requirements…* opens the report dialog at them. The texts are
   `Report/RoomResultList.cs` (unit tested); the list and the PDF use the same `Report/CriteriaEvaluator.cs`, so they always
   agree. A failed value that would round to its limit gets another decimal.
-- When something changed since the run, a row above the answer says so and has *Run again*.
+- When something changed since the run, a row above the answer says so and has *Calculate again*.
 - Under it **Show on the plan** (the quantity, with one line on how to read it, and the level below which areas are hidden; the plan has its own legend and its own
   tools for the display, so the page repeats neither) and **Use the result** (*Draw in Revit*, *Create PDF report…*) with
   the rest folded: more about drawing in Revit, comparing layouts, all figures (ranges for SPL, dBA and STI).
@@ -166,7 +174,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   project file and no areas stored in a model use, and that are not their area's newest result.
 - The Run page offers *All areas* (secondary) when the project has more than one area; the line under the
   buttons shows *Area 2 of 5* while it runs.
-- **Suggest a speaker layout** (Run page, folded) edits the project's criteria in place: a second set of targets would let the
+- **Suggest a speaker layout** (Run page, folded) edits the project's requirements in place: a second set of targets would let the
   suggestion and the Results page disagree. Its button is secondary, *Calculate* stays the page's one primary action.
   The result is always a new area, so nothing has to be confirmed or undone; Results says under each room what was
   suggested and what is in the way of the targets, and once above the rooms that these speakers are not in the model.
@@ -175,7 +183,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   without results cannot be ticked; each room shows its area, mean STI and pass/fail in the status colours), with
   *Calculate N areas* for the ones that are not current. The middle column holds grouped cards: project details
   (cover and header fields, logo, description), contents (one checkbox per section), quantities (a small grid: SPL, dBA, STI, C80 and
-  octave bands against *Tables, CSV* / *Plans* / *Value charts*), criteria (each with its checkbox and value; share of points; rooms without speakers) and page (language,
+  octave bands against *Tables, CSV* / *Plans* / *Value charts*), requirements (each with its checkbox and value; share of points; rooms without speakers) and page (language,
   paper as segmented controls). The right column is the preview: the pages exactly as the PDF prints them, on the
   viewer canvas colour with a soft page shadow, *Updating…* while it rebuilds (half a second after the last edit),
   page arrows, Page Up/Down and the wheel to page. The footer has *Also save CSV tables*, the result of the last save
@@ -194,15 +202,15 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
     through it, nothing is drawn more than two grid steps from a point, the legend says how far apart the points are, and
     closer up the points show as dots.
   - Four displays: *Colours* (with isolines), *Isolines* (on pale paper, for a drawing), *Values* (the numbers at the points
-    over pale colours, as many as fit, lowest and highest of a room ringed) and *Criteria* (each room pale green, pale red or
+    over pale colours, as many as fit, lowest and highest of a room ringed) and *Requirements* (each room pale green, pale red or
     grey with a mark, a word and what it misses; strong red where points are below a limit). Rooms carry their name and
     range or verdict when they fit.
   - In Revit the plan and its legend are two pictures. *Draw in new view* copies the active plan into a view only for the
     result, without a view template, because templates often hide pictures; the same view is used the next time. The copy
     takes along what was placed in that plan only (tags, text, a DWG of the building): without it nobody could tell the rooms.
 - The plan viewer follows the appearance (canvas, walls, legend and text colours come from the `Viewer.*` keys).
-  Its tools (Fit, Probe, Clear pins, and after a separator the four displays) are icon buttons on one floating bar, top
-  left, clear of the legend; Probe and the chosen display show the accent fill. *Fit* leaves room for the legend.
+  Its tools (Fit, Values at a point, Remove pinned points, and after a separator the four displays) are icon buttons on one floating bar, top
+  left, clear of the legend; the pin tool and the chosen display show the accent fill. *Fit* leaves room for the legend.
 - **Plan viewer motion**: dragging tracks the pointer 1:1 at any display scaling (mouse DIPs are converted to the
   Skia surface's pixels) and a flick glides on and slows down; the wheel zoom settles smoothly around the cursor
   in steps proportional to the wheel delta (precision touchpads zoom finely); *Fit* and new content animate to

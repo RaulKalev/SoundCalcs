@@ -373,7 +373,7 @@ namespace SoundCalcs.UI.ViewModels
             };
             _project.Areas.Add(area);
             SwitchArea(area.Id);
-            StatusMessage = $"Area '{area.Name}' added. Open its floor plan, detect the walls and pick the speakers.";
+            StatusMessage = $"Area '{area.Name}' added. Open its floor plan, detect the walls and add the speakers.";
         }
 
         /// <summary>A copy of the active area (layout, speakers and settings; not its results), made active.</summary>
@@ -483,6 +483,7 @@ namespace SoundCalcs.UI.ViewModels
                 LoadOctaveBandSettings(st);
                 SpeakerLineFilter = a.SpeakerLineFilter;
                 IsLineOpen = false;
+                FollowsSteps = false;
                 _wantsAllWalls = false;
                 _ceilingsWereRead = false;
 
@@ -645,7 +646,7 @@ namespace SoundCalcs.UI.ViewModels
             _dispatcher.Enqueue(uiApp =>
             {
                 Document doc = uiApp.ActiveUIDocument?.Document;
-                if (doc == null) { SetStatusFromRevitThread("No active document.", problem: true); return; }
+                if (doc == null) { SetStatusFromRevitThread(NoModel, problem: true); return; }
                 try
                 {
                     // The results of the copy being replaced (an older version of the file still has it) and of the new one stay
@@ -676,7 +677,7 @@ namespace SoundCalcs.UI.ViewModels
             _dispatcher.Enqueue(uiApp =>
             {
                 Document doc = uiApp.ActiveUIDocument?.Document;
-                if (doc == null) { SetStatusFromRevitThread("No active document.", problem: true); return; }
+                if (doc == null) { SetStatusFromRevitThread(NoModel, problem: true); return; }
                 try
                 {
                     var stored = ProjectModelStorage.Read(doc);
@@ -760,6 +761,8 @@ namespace SoundCalcs.UI.ViewModels
 
         // ========================= RUN CHECKLIST =========================
 
+        private const string NoModel = "Open a project in Revit first.";
+
         private List<PreflightItem> _preflightItems = new List<PreflightItem>();
 
         /// <summary>The Run page checklist: what the run will use and anything that looks wrong.</summary>
@@ -830,10 +833,42 @@ namespace SoundCalcs.UI.ViewModels
             OnPropertyChanged(nameof(ModelStep));
             OnPropertyChanged(nameof(SpeakersStep));
             OnPropertyChanged(nameof(RoomStep));
+            RaiseSteps();
             OnPropertyChanged(nameof(CanRefreshSpeakers));
             OnPropertyChanged(nameof(CanRefreshLayout));
             RaiseWallTexts();
             if (included.Count == 0 && all.Count > 0) IsLineOpen = true;   // the line chosen there has no speakers
+        }
+
+        // ========================= FIRST STEPS =========================
+
+        /// <summary>The three steps shown on the empty plan.</summary>
+        public List<FirstStep> Steps => FirstSteps.From(_preflightItems);
+
+        /// <summary>The step to do now.</summary>
+        public FirstStep NextStep => Steps.FirstOrDefault(s => s.IsNow);
+
+        /// <summary>Nothing to draw yet, so the plan shows the steps instead.</summary>
+        public bool ShowsSteps => !HasResults && SpeakerGroups.Count == 0 && WallLineGroups.Count == 0 && NextStep != null;
+
+        /// <summary>
+        /// The next step stays at the foot of the plan for a user who started with the steps, until there are results. Who works on
+        /// the pages is not followed by it.
+        /// </summary>
+        public bool ShowsNextStep => _followsSteps && !ShowsSteps && !HasResults && !IsRunning && NextStep != null;
+
+        private bool _followsSteps;
+
+        /// <summary>The user goes by the steps on the plan.</summary>
+        public bool FollowsSteps
+        {
+            get => _followsSteps;
+            set { _followsSteps = value; RaiseSteps(); }
+        }
+
+        private void RaiseSteps()
+        {
+            foreach (string name in new[] { nameof(Steps), nameof(NextStep), nameof(ShowsSteps), nameof(ShowsNextStep) }) OnPropertyChanged(name);
         }
 
         // ========================= UNDO =========================
@@ -1031,7 +1066,7 @@ namespace SoundCalcs.UI.ViewModels
         public void SelectBoundary(Action hideWindow, Action showWindow)
         {
             Document doc = _uiApp.ActiveUIDocument?.Document;
-            if (doc == null) { SayProblem("No active document."); return; }
+            if (doc == null) { SayProblem(NoModel); return; }
 
             IList<Autodesk.Revit.DB.Reference> pickedRefs = null;
             try
@@ -1040,12 +1075,12 @@ namespace SoundCalcs.UI.ViewModels
                 pickedRefs = _uiApp.ActiveUIDocument.Selection.PickObjects(
                     Autodesk.Revit.UI.Selection.ObjectType.Element,
                     new DetailLineSelectionFilter(),
-                    "Select the detail lines drawn as walls or as the boundary. Press Finish when done.");
+                    "Select the lines drawn as walls, or those around the part to calculate. Press Finish when done.");
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException)
             {
                 showWindow();
-                StatusMessage = "Boundary selection cancelled.";
+                StatusMessage = "No lines were chosen.";
                 return;
             }
             catch (Exception ex)
@@ -1059,7 +1094,7 @@ namespace SoundCalcs.UI.ViewModels
 
             if (pickedRefs == null || pickedRefs.Count < 3)
             {
-                SayProblem("Need at least 3 lines to form walls.");
+                SayProblem("Select at least 3 lines.");
                 return;
             }
 
@@ -1067,7 +1102,7 @@ namespace SoundCalcs.UI.ViewModels
             List<WallLineGroup> groups = new RevitDataCollector(doc).ReadBoundaryLines(ids, out List<int> found, out double lineZ);
             if (groups.Count == 0)
             {
-                SayProblem("No wall segments extracted.");
+                SayProblem("No walls could be made from these lines.");
                 return;
             }
 
@@ -1083,8 +1118,7 @@ namespace SoundCalcs.UI.ViewModels
             RefreshPreflight();
             ReadRoomsFromModel(quiet: true);
             RoomPolygon boundary = DetectedRooms[0];
-            StatusMessage = $"Boundary selected: {boundary.Area:F0} m², {WallLineGroups.Count} line style(s), " +
-                $"{groups.Sum(g => g.SegmentCount)} segments." + (roomNote != null ? " " + roomNote + "." : "");
+            StatusMessage = $"The lines go around {boundary.Area:F0} m² ({PageSummaries.Count(groups.Sum(g => g.SegmentCount), "line")})." + (roomNote != null ? " " + roomNote + "." : "");
         }
 
         /// <summary>
@@ -1141,13 +1175,13 @@ namespace SoundCalcs.UI.ViewModels
         public void RefreshLayoutFromModel()
         {
             Document doc = _uiApp.ActiveUIDocument?.Document;
-            if (doc == null) { SayProblem("No active document."); return; }
+            if (doc == null) { SayProblem(NoModel); return; }
             if (!CanRefreshLayout)
             {
-                SayProblem("Nothing to refresh: detect the walls or select the lines first.");
+                SayProblem("There are no walls to refresh yet. Detect them first.");
                 return;
             }
-            if (!FromCurrentProject(_layoutProjectKey, _layoutProjectName, "boundary", out string why))
+            if (!FromCurrentProject(_layoutProjectKey, _layoutProjectName, "floor", out string why))
             {
                 SayProblem(why);
                 return;
@@ -1169,18 +1203,18 @@ namespace SoundCalcs.UI.ViewModels
                     // Keep the last boundary; the detected walls can still be refreshed
                     if (!_wallsDetected)
                     {
-                        SayProblem("None of the boundary lines are in the model any more. Select the lines again.");
+                        SayProblem("The lines you drew are no longer in the model. Select them again.");
                         return;
                     }
-                    parts.Add("boundary lines deleted (boundary kept; select the lines again)");
+                    parts.Add("the lines around the floor were deleted (its outline is kept; select lines again)");
                 }
                 else
                 {
                     int lost = _boundaryLineIds.Count - found.Count;
                     if (!_wallsDetected) ModelSync.KeepWallSettings(previous, groups);
                     ApplyBoundaryLines(groups, lineZ, found, replaceWalls: !_wallsDetected);
-                    parts.Add($"boundary {DetectedRooms[0].Area:F0} m² from {found.Count} line(s)" +
-                        (lost > 0 ? $", {lost} deleted line(s) dropped" : ""));
+                    parts.Add($"{DetectedRooms[0].Area:F0} m² from {PageSummaries.Count(found.Count, "line")}" +
+                        (lost > 0 ? $", {PageSummaries.Count(lost, "deleted line")} left out" : ""));
                 }
             }
 
@@ -1201,7 +1235,7 @@ namespace SoundCalcs.UI.ViewModels
                     ModelSync.KeepWallSettings(previous, groups);
                     SetWalls(groups.Select(g => new WallLineGroupViewModel(g)));
                     parts.Add(DetectionSummary(groups));
-                    if (ApplyWallBoundary(groups)) parts.Add($"boundary {DetectedRooms[0].Area:F0} m² from the walls");
+                    if (ApplyWallBoundary(groups)) parts.Add($"the floor is {DetectedRooms[0].Area:F0} m²");
                 }
             }
 
@@ -1221,7 +1255,7 @@ namespace SoundCalcs.UI.ViewModels
                 SetSelectedRoom(pickedRoom);
                 SaveSettingsCore();
                 RefreshPreflight();
-                StatusMessage = "Boundary and walls restored.";
+                StatusMessage = "Walls restored.";
             });
         }
 
@@ -1261,7 +1295,7 @@ namespace SoundCalcs.UI.ViewModels
             SaveSettingsCore();
             RefreshPreflight();
 
-            OfferUndo("Boundary and walls cleared.", "Undo", () =>
+            OfferUndo("Walls cleared.", "Undo", () =>
             {
                 SetWalls(walls);
                 foreach (var r in rooms) DetectedRooms.Add(r);
@@ -1272,7 +1306,7 @@ namespace SoundCalcs.UI.ViewModels
                 _layoutProjectName = name;
                 SaveSettingsCore();
                 RefreshPreflight();
-                StatusMessage = "Boundary and walls restored.";
+                StatusMessage = "Walls restored.";
             });
         }
 
@@ -1304,7 +1338,7 @@ namespace SoundCalcs.UI.ViewModels
         {
             UIDocument uidoc = _uiApp.ActiveUIDocument;
             Document doc = uidoc?.Document;
-            if (doc == null) { SayProblem("No active document."); return; }
+            if (doc == null) { SayProblem(NoModel); return; }
 
             XYZ picked;
             try
@@ -1316,7 +1350,7 @@ namespace SoundCalcs.UI.ViewModels
             catch (Autodesk.Revit.Exceptions.OperationCanceledException)
             {
                 showWindow();
-                StatusMessage = "Room selection cancelled.";
+                StatusMessage = "No room was picked.";
                 return;
             }
             catch (Exception ex)
@@ -1360,14 +1394,13 @@ namespace SoundCalcs.UI.ViewModels
                 $"{room.Polygon.Area:F1} m², picked at ({point.X:F2}, {point.Y:F2})");
 
             OfferUndo($"Calculating only in {room.Summary}" +
-                (room.Source == RoomSelectionSource.Walls ? " (found from the walls)" : "") +
-                (boundaryAdded ? "; it is also the boundary" : "") + ".", "Undo", () =>
+                (room.Source == RoomSelectionSource.Walls ? " (found from the walls)" : "") + ".", "Undo", () =>
             {
                 if (boundaryAdded) DetectedRooms.Clear();
                 SetSelectedRoom(previous);
                 SaveSettingsCore();
                 RefreshPreflight();
-                StatusMessage = previous == null ? "Calculating the whole boundary again." : $"Calculating only in {previous.Summary}.";
+                StatusMessage = previous == null ? "Calculating the whole floor again." : $"Calculating only in {previous.Summary}.";
             });
         }
 
@@ -1379,7 +1412,7 @@ namespace SoundCalcs.UI.ViewModels
             SetSelectedRoom(null);
             SaveSettingsCore();
             RefreshPreflight();
-            OfferUndo("Calculating the whole boundary.", "Undo", () =>
+            OfferUndo("Calculating the whole floor.", "Undo", () =>
             {
                 SetSelectedRoom(previous);
                 SaveSettingsCore();
@@ -1489,7 +1522,7 @@ namespace SoundCalcs.UI.ViewModels
         public void PickSpeaker(Action hideWindow, Action showWindow)
         {
             Document doc = _uiApp.ActiveUIDocument?.Document;
-            if (doc == null) { SayProblem("No active document."); return; }
+            if (doc == null) { SayProblem(NoModel); return; }
 
             IList<Autodesk.Revit.DB.Reference> pickedRefs = null;
             try
@@ -1504,7 +1537,7 @@ namespace SoundCalcs.UI.ViewModels
             catch (Autodesk.Revit.Exceptions.OperationCanceledException)
             {
                 showWindow();
-                StatusMessage = "Speaker pick cancelled.";
+                StatusMessage = "No speakers were picked.";
                 return;
             }
             catch (Exception ex)
@@ -1518,7 +1551,7 @@ namespace SoundCalcs.UI.ViewModels
 
             if (pickedRefs == null || pickedRefs.Count == 0)
             {
-                StatusMessage = "No elements selected.";
+                StatusMessage = "Nothing was selected.";
                 return;
             }
 
@@ -1540,14 +1573,14 @@ namespace SoundCalcs.UI.ViewModels
         public void AddSpeakersInBoundary()
         {
             Document doc = _uiApp.ActiveUIDocument?.Document;
-            if (doc == null) { SayProblem("No active document."); return; }
+            if (doc == null) { SayProblem(NoModel); return; }
             var boundary = DetectedRooms.Where(r => r.Vertices.Count >= 3).ToList();
             if (boundary.Count == 0)
             {
-                SayProblem("Detect the walls on the Model page first: this adds the speakers inside the boundary.");
+                SayProblem("Detect the walls on the Model page first: this adds the speakers inside them.");
                 return;
             }
-            if (!FromCurrentProject(_layoutProjectKey, _layoutProjectName, "boundary", out string why))
+            if (!FromCurrentProject(_layoutProjectKey, _layoutProjectName, "floor", out string why))
             {
                 SayProblem(why);
                 return;
@@ -1572,14 +1605,14 @@ namespace SoundCalcs.UI.ViewModels
                 SayProblem(found.Count == 0
                     ? $"No speaker families found in {category}. Choose their category under the table, or pick one speaker first so its family is known."
                     : otherLevels > 0
-                        ? $"No speakers inside the boundary on its level ({otherLevels} on other levels)."
-                        : $"None of the model's {found.Count} speakers is inside the boundary.");
+                        ? $"There are no speakers inside the walls of this floor ({otherLevels} on other floors)."
+                        : $"None of the model's {found.Count} speakers is inside the walls.");
                 return;
             }
 
             SpeakerSyncResult result = AddSpeakers(doc, inside.Select(s => s.ElementId).ToList(), out _);
-            string msg = $"{inside.Count} speaker(s) inside the boundary, {result.Added} added.";
-            if (otherLevels > 0) msg += $" {otherLevels} on other levels left out.";
+            string msg = $"{PageSummaries.Count(inside.Count, "speaker")} on this floor, {result.Added} added.";
+            if (otherLevels > 0) msg += $" {otherLevels} on other floors left out.";
             msg += FamilyDataNote(result);
             OfferUndo(msg, "Undo", () => RestoreSpeakers(before, beforeIds, key, name));
         }
@@ -1669,7 +1702,7 @@ namespace SoundCalcs.UI.ViewModels
         public void RefreshSpeakersFromModel()
         {
             Document doc = _uiApp.ActiveUIDocument?.Document;
-            if (doc == null) { SayProblem("No active document."); return; }
+            if (doc == null) { SayProblem(NoModel); return; }
             if (!CanRefreshSpeakers)
             {
                 SayProblem("Nothing to refresh: pick the speakers first.");
@@ -1700,7 +1733,7 @@ namespace SoundCalcs.UI.ViewModels
             FileLogger.Log("RefreshSpeakersFromModel: " + string.Join(", ", parts) +
                 (result.MissingIds.Count > 0 ? $"; missing ids {string.Join(",", result.MissingIds)}" : ""));
 
-            OfferUndo("Refreshed from the model: " + string.Join(", ", parts) + "." + UnlessAutomatic("Re-run to update the results."), "Undo",
+            OfferUndo("Refreshed from the model: " + string.Join(", ", parts) + "." + UnlessAutomatic("Calculate again to update the results."), "Undo",
                 () => RestoreSpeakers(groups, ids, key, name));
         }
 
@@ -1926,7 +1959,7 @@ namespace SoundCalcs.UI.ViewModels
         {
             if (DetectedRooms.Count == 0)
             {
-                SayProblem("No boundary yet. Detect the walls on the Model page first.");
+                SayProblem("No walls yet. Detect them on the Model page first.");
                 return;
             }
 
@@ -1960,8 +1993,9 @@ namespace SoundCalcs.UI.ViewModels
             RT60_2k  = rt60[4]; RT60_4k  = rt60[5]; RT60_8k  = rt60[6];
 
             double open = Math.Max(0, perimeter - covered);
-            StatusMessage = $"RT60 estimated (Eyring): {floorArea:F0} m² × {ceilingH:F1} m = {floorArea * ceilingH:F0} m³, " +
-                $"{open:F0} m of open boundary, {Occupants} people. 500 Hz RT60 = {rt60[2]:F2} s";
+            FileLogger.Log($"RT60 estimated (Eyring): {floorArea:F0} m² × {ceilingH:F1} m = {floorArea * ceilingH:F0} m³, " +
+                $"{open:F0} m of open boundary, {Occupants} people. 500 Hz RT60 = {rt60[2]:F2} s");
+            StatusMessage = $"Reverberation estimated: {rt60[2]:F1} s at 500 Hz, for {floorArea * ceilingH:F0} m³ and {PageSummaries.Count(Occupants, "person", "people")}.";
         }
 
         private void LoadOctaveBandSettings(AnalysisSettings s)
@@ -1997,6 +2031,7 @@ namespace SoundCalcs.UI.ViewModels
                 _isRunning = value;
                 OnPropertyChanged(nameof(IsRunning));
                 OnPropertyChanged(nameof(CanRun));
+                RaiseSteps();
                 OnPropertyChanged(nameof(CanEditAreas));
                 OnPropertyChanged(nameof(CanStartLongRun));
                 OnPropertyChanged(nameof(CanDeleteArea));
@@ -2106,6 +2141,8 @@ namespace SoundCalcs.UI.ViewModels
                 _lastOutput = value;
                 OnPropertyChanged(nameof(LastOutput));
                 OnPropertyChanged(nameof(HasResults));
+                if (HasResults) FollowsSteps = false;   // where the three steps lead to
+                RaiseSteps();
             }
         }
 
@@ -2149,7 +2186,7 @@ namespace SoundCalcs.UI.ViewModels
         {
             get
             {
-                if (ShowsCriteria) return "Whether each room meets the project's criteria. " + _roomResults.CriteriaLine;
+                if (ShowsCriteria) return "Whether each room meets the project's requirements. " + _roomResults.CriteriaLine;
                 if (CompareView == PlanView.Difference)
                     return $"This layout minus “{_comparison.OtherName}” at each point: teal is higher, orange lower, grey hardly changed.";
                 switch (_selectedVisualizationMode)
@@ -2242,7 +2279,7 @@ namespace SoundCalcs.UI.ViewModels
             if (aimed.Any(i => i.IsSuggested))
             {
                 SaveSettingsCore();   // the model has no such speaker
-                StatusMessage = $"Speaker aim set to {angleDeg:F0}°." + UnlessAutomatic("Re-run the analysis to update the heatmap.");
+                StatusMessage = $"Speaker aim set to {angleDeg:F0}°." + UnlessAutomatic("Calculate again to update the results.");
                 return;
             }
             _unsavedAims.Add(elementId);
@@ -2288,7 +2325,7 @@ namespace SoundCalcs.UI.ViewModels
                 }
             });
             SaveSettingsCore();
-            StatusMessage = $"Speaker aim set to {angleDeg:F0}°." + UnlessAutomatic("Re-run the analysis to update the heatmap.");
+            StatusMessage = $"Speaker aim set to {angleDeg:F0}°." + UnlessAutomatic("Calculate again to update the results.");
         }
 
         // Speakers aimed in the viewer whose aim is not (yet) stored in the model
@@ -2303,7 +2340,7 @@ namespace SoundCalcs.UI.ViewModels
             if (IsRunning) return;
 
             Document doc = _uiApp.ActiveUIDocument?.Document;
-            if (doc == null) { SayProblem("No active document."); return; }
+            if (doc == null) { SayProblem(NoModel); return; }
 
             RefreshPreflight();
             if (_runBlockedReason != null)
@@ -2315,7 +2352,7 @@ namespace SoundCalcs.UI.ViewModels
             _runningFingerprint = null;      // not known until the area is saved
             _runIsAutomatic = automatic;
             _runIsSuperseded = false;
-            SayOfRun("Building compute input...");
+            SayOfRun("Getting ready...");
             IsRunning = true;
             Progress = 0;
 
@@ -2323,7 +2360,7 @@ namespace SoundCalcs.UI.ViewModels
             {
                 if (DetectedRooms.Count == 0)
                 {
-                    SayProblem("No boundary yet. Detect the walls on the Model page first.");
+                    SayProblem("No walls yet. Detect them on the Model page first.");
                     IsRunning = false;
                     return;
                 }
@@ -2344,8 +2381,8 @@ namespace SoundCalcs.UI.ViewModels
                 if (receivers.Count == 0)
                 {
                     SayProblemOfRun(_selectedRoom != null
-                        ? $"No listener points in {_selectedRoom.Name}: it is outside the boundary or smaller than the grid spacing."
-                        : "No receiver points generated. Check grid settings.");
+                        ? $"No listening points in {_selectedRoom.Name}: it is outside the walls, or smaller than the distance between the points (Room page)."
+                        : "The floor has no listening points. Check their distance on the Room page.");
                     IsRunning = false;
                     return;
                 }
@@ -2358,14 +2395,15 @@ namespace SoundCalcs.UI.ViewModels
                 _runningFingerprint = runArea != null ? AreaFingerprint.Compute(runArea) : "";
                 if (runArea != null) _automaticRuns.Started(runArea.Id, _runningFingerprint);
 
-                SayOfRun($"Job started ({quality}): {sources.Count} sources, {receivers.Count} receivers...");
+                string what = $"{(quality == CalculationQuality.Draft ? "Quick preview of" : "Calculating")} {PageSummaries.Count(sources.Count, "speaker")}...";
+                SayOfRun(what);
 
                 _runningInput = input;
-                _jobRunner.Start(input, ProgressOnPage("Computing..."));
+                _jobRunner.Start(input, ProgressOnPage(what));
             }
             catch (Exception ex)
             {
-                SayProblemOfRun($"Job start failed: {ex.Message}");
+                SayProblemOfRun($"The calculation could not start: {ex.Message}");
                 IsRunning = false;
                 FileLogger.Log($"StartJob error: {ex}");
             }
@@ -2428,7 +2466,7 @@ namespace SoundCalcs.UI.ViewModels
             _runIsSuperseded = false;        // the user's word is the last
             _jobRunner.Cancel();
             _suggestCancel?.Cancel();
-            StatusMessage = "Cancelling...";
+            StatusMessage = "Stopping...";
         }
 
         private void OnJobCompleted(AcousticJobOutput output)
@@ -2459,7 +2497,7 @@ namespace SoundCalcs.UI.ViewModels
             // A canceled or failed run keeps the results already shown (e.g. the Draft before a canceled Full run)
             if (output.WasCanceled)
             {
-                StatusMessage = LastOutput != null ? "Job canceled. The previous results are still shown." : "Job canceled.";
+                StatusMessage = LastOutput != null ? "Stopped. The previous results are still shown." : "Stopped.";
                 FinishRunAll(true);
                 KeepStopped();
                 return;
@@ -2533,11 +2571,11 @@ namespace SoundCalcs.UI.ViewModels
                 catch (Exception ex)
                 {
                     FileLogger.Log($"Clear failed: {ex}");
-                    SetStatusFromRevitThread($"Clear failed: {ex.Message}", problem: true);
+                    SetStatusFromRevitThread($"The heatmap could not be removed: {ex.Message}", problem: true);
                 }
             });
 
-            StatusMessage = "Clearing...";
+            StatusMessage = "Removing the heatmap...";
         }
 
         /// <summary>

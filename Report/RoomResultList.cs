@@ -101,7 +101,7 @@ namespace SoundCalcs.Report
                 Assessments = rooms,
                 Rows = rows.Except(notJudged).ToList(),
                 NotJudged = notJudged,
-                NotJudgedText = notJudged.Count == 0 ? "" : $"{notJudged.Count} room{(notJudged.Count == 1 ? "" : "s")} {(allSilent ? "without speakers" : "not judged")}",
+                NotJudgedText = notJudged.Count == 0 ? "" : $"{notJudged.Count} room{(notJudged.Count == 1 ? "" : "s")} {(allSilent ? "without speakers" : "not assessed")}",
                 SuggestionLine = suggestedCount == 0 ? "" : suggestedCount == 1 ? "1 speaker is suggested and is not in the Revit model."
                     : suggestedCount.ToString(Inv) + " speakers are suggested and are not in the Revit model."
             };
