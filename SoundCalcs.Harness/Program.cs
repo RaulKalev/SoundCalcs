@@ -221,11 +221,11 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
 
             try
             {
-                ScenarioRun run = preRun;
+                ScenarioRun run = preRun ?? sc.Execute?.Invoke();
                 if (run == null && sc.HasScene)
                 {
                     var sw = Stopwatch.StartNew();
-                    run = sc.Execute != null ? sc.Execute() : ScenarioRun.Execute(sc.Spec);
+                    run = ScenarioRun.Execute(sc.Spec);
                     report.ComputeSeconds = sw.Elapsed.TotalSeconds;
                 }
 

@@ -31,12 +31,12 @@ namespace SoundCalcs.Harness
 
     public class ScenarioRun
     {
+        /// <summary>The area the run belongs to when it is not the spec's own (a suggested layout).</summary>
+        public AnalysisArea Area { get; set; }
+
         public ScenarioSpec Spec { get; set; }
         public AcousticJobInput Input { get; set; }
         public AcousticJobOutput Output { get; set; }
-
-        /// <summary>The area the run belongs to when it is not the spec's own (a suggested layout).</summary>
-        public AnalysisArea Area { get; set; }
 
         public static ScenarioRun Execute(ScenarioSpec spec)
         {
