@@ -31,7 +31,7 @@
                         Click="FitBtn_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="Fit the plan to the view">
+                        ToolTip="Fit the plan to the view. Drag to move it, use the wheel to zoom">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="FitToScreenOutline" />
                 </Button>
                 <Button x:Name="ProbeBtn"
@@ -39,7 +39,7 @@
                         Click="ProbeBtn_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="Probe: click the plan to pin a reading">
+                        ToolTip="Values at a point: click the plan to pin them">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="CrosshairsGps" />
                 </Button>
                 <Button x:Name="ClearPinsBtn"
@@ -47,7 +47,7 @@
                         Click="ClearPinsBtn_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="Remove all probe pins"
+                        ToolTip="Remove all pinned points"
                         Visibility="Collapsed">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="PinOffOutline" />
                 </Button>
@@ -80,11 +80,11 @@
                     <materialDesign:PackIcon Width="16" Height="16" Kind="Numeric" />
                 </Button>
                 <Button x:Name="CriteriaBtn"
-                        AutomationProperties.Name="Criteria"
+                        AutomationProperties.Name="Requirements"
                         Click="DisplayBtn_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="Criteria: which rooms meet the project's criteria, and where they do not">
+                        ToolTip="Requirements: which rooms meet them, and where they do not">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="ShieldCheckOutline" />
                 </Button>
             </StackPanel>

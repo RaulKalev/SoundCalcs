@@ -207,10 +207,10 @@ namespace SoundCalcs.UI.ViewModels
         {
             if (DetectedRooms.Count == 0)
             {
-                if (!quiet) SayProblem("No boundary yet. Detect the walls on the Model page first.");
+                if (!quiet) SayProblem("No walls yet. Detect them on the Model page first.");
                 return;
             }
-            if (!FromCurrentProject(_layoutProjectKey, _layoutProjectName, "boundary", out string why))
+            if (!FromCurrentProject(_layoutProjectKey, _layoutProjectName, "floor", out string why))
             {
                 if (!quiet) SayProblem(why);
                 return;
@@ -230,7 +230,7 @@ namespace SoundCalcs.UI.ViewModels
                 try
                 {
                     Document doc = uiApp.ActiveUIDocument?.Document;
-                    if (doc == null) { if (!quiet) SetStatusFromRevitThread("No active document.", problem: true); return; }
+                    if (doc == null) { if (!quiet) SetStatusFromRevitThread(NoModel, problem: true); return; }
                     CurrentProject(out string keyNow, out _);
                     if (!string.Equals(keyNow, projectKey, StringComparison.OrdinalIgnoreCase)) return;
                     var watch = System.Diagnostics.Stopwatch.StartNew();

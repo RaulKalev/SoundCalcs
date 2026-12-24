@@ -51,7 +51,7 @@
             <TextBlock
                 Margin="0,2,0,0"
                 Style="{StaticResource Type.Secondary}"
-                Text="Tick the areas and rooms to include, choose the contents and criteria, check the pages on the right and save." />
+                Text="Tick the areas and rooms to include, choose the contents and requirements, check the pages on the right and save." />
         </StackPanel>
 
         <!--  ================= Areas and rooms =================  -->
@@ -350,7 +350,7 @@
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeRoomDetails}"
                                     Style="{StaticResource Input.Check}">
-                                    <TextBlock Text="Room details (statistics, STI distribution, criteria check)" TextWrapping="Wrap" />
+                                    <TextBlock Text="Room details (statistics, STI distribution, requirements check)" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
@@ -369,7 +369,7 @@
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeCriteria}"
                                     Style="{StaticResource Input.Check}">
-                                    <TextBlock Text="Criteria" TextWrapping="Wrap" />
+                                    <TextBlock Text="Requirements" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
@@ -542,7 +542,7 @@
                     <TextBlock
                         Margin="0,6,0,0"
                         Style="{StaticResource Type.RowHint}"
-                        Text="Criteria are checked whatever is chosen here."
+                        Text="Requirements are checked whatever is chosen here."
                         TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
@@ -550,7 +550,7 @@
                 <TextBlock
                     x:Name="CriteriaTitle"
                     Style="{StaticResource Type.GroupTitle}"
-                    Text="Criteria" />
+                    Text="Requirements" />
                 <Border Padding="0,2" Style="{StaticResource Card}">
                     <StackPanel>
                                 <DockPanel Style="{StaticResource SettingRow}">
@@ -683,7 +683,7 @@
                                         <TextBlock Style="{StaticResource Type.RowLabel}" Text="Share of points" />
                                         <TextBlock
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Points that must meet the point criteria (100 % = every point; 90 % ignores the worst tenth)"
+                                            Text="Points that must meet the point requirements (100 % = every point; 90 % ignores the worst tenth)"
                                             TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>

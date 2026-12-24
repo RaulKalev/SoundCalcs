@@ -59,7 +59,7 @@ namespace SoundCalcs.Visualization
             bool picturesHidden = IsHidden(view, BuiltInCategory.OST_RasterImages);
             if (picturesHidden && drawing.Display == PlanDisplay.Criteria)
                 throw new InvalidOperationException(
-                    "This view hides Raster Images, so the criteria would not be visible. Use 'Draw in new view', " +
+                    "This view hides Raster Images, so the requirements would not be visible. Use 'Draw in new view', " +
                     "or turn Raster Images on in Visibility/Graphics (or in the view template).");
             if (picturesHidden && IsHidden(view, BuiltInCategory.OST_DetailComponents))
                 throw new InvalidOperationException(

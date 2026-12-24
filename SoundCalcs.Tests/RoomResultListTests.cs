@@ -9,6 +9,18 @@ namespace SoundCalcs.Tests
     /// <summary>The Results page's list of rooms against the project's criteria.</summary>
     public class RoomResultListTests
     {
+        [Theory]
+        [InlineData("Boundary – Room 1 (enclosed)", "Room 1")]
+        [InlineData("Boundary – Open area (partial 72 %)", "Open area")]
+        [InlineData("Boundary – Aula (partial 72%)", "Aula")]
+        [InlineData("Boundary (open)", "Whole area")]
+        [InlineData("Boundary", "Whole area")]
+        [InlineData("Boundary – Office (old wing)", "Office (old wing)")]
+        [InlineData("Picked room", "Picked room")]
+        [InlineData("", "")]
+        public void RoomNames_AreShownWithoutWhatTheProgramAddsToThem(string name, string shown) =>
+            Assert.Equal(shown, PlanFigureBuilder.RoomDisplayName(name));
+
         /// <summary>
         /// Rooms side by side, 4×4 m each with a 1 m grid. STI null = no speaker in the room. Every room is at 70 dB
         /// (68 dBA) with 2 dB of variation.
@@ -112,7 +124,7 @@ namespace SoundCalcs.Tests
             Assert.Equal("No room was judged", list.Headline);
             Assert.False(list.Passed || list.Failed);
             Assert.Empty(list.Rows);
-            Assert.Equal("1 room not judged", list.NotJudgedText);      // it has a speaker
+            Assert.Equal("1 room not assessed", list.NotJudgedText);      // it has a speaker
         }
 
         [Fact]

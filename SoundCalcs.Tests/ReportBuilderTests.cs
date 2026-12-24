@@ -123,7 +123,7 @@ namespace SoundCalcs.Tests
             Assert.IsType<CoverBlock>(doc.Blocks[0]);
             Assert.IsType<ContentsBlock>(doc.Blocks[1]);
             var h1 = doc.Blocks.OfType<HeadingBlock>().Where(h => h.Level == 1).Select(h => h.Text).ToList();
-            Assert.Equal(new[] { "Summary", "Area: Area 1", "Area: Area 2", "Criteria", "Calculation method" }, h1);
+            Assert.Equal(new[] { "Summary", "Area: Area 1", "Area: Area 2", "Requirements", "Calculation method" }, h1);
             Assert.Equal(doc.Blocks.OfType<HeadingBlock>().Count(), doc.Blocks.OfType<HeadingBlock>().Select(h => h.Anchor).Distinct().Count());
 
             // Two plan figures per area, a value chart per room and quantity

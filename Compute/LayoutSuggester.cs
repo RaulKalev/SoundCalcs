@@ -60,7 +60,7 @@ namespace SoundCalcs.Compute
         const double MaxGainDb = 20;
 
         /// <summary>
-        /// Share of the listener points that has to meet the targets for a layout to be offered when none reaches the
+        /// Share of the listening points that has to meet the targets for a layout to be offered when none reaches the
         /// share the criteria ask for: in a large room of many corners a few points always stay behind.
         /// </summary>
         const double MostPoints = 0.95;
@@ -80,7 +80,7 @@ namespace SoundCalcs.Compute
             AcousticJobInput before = JobInputBuilder.BuildForArea(area, CalculationQuality.Full);
             List<int> chosen = Enumerable.Range(0, before.Rooms.Count)
                 .Where(i => request.RoomPoints.Any(p => JobRoomAt(before.Rooms, p) == i)).ToList();
-            if (chosen.Count == 0) throw new InvalidOperationException("None of the chosen rooms is inside the boundary.");
+            if (chosen.Count == 0) throw new InvalidOperationException("None of the chosen rooms is inside the walls.");
 
             // A run limited to one room has no listener points in the others
             if (area.SelectedRoom != null && request.RoomPoints.Any(p => !area.SelectedRoom.Polygon.ContainsPoint(p))) area.SelectedRoom = null;
@@ -272,7 +272,7 @@ namespace SoundCalcs.Compute
 
             public Found Run()
             {
-                if (_all.Count == 0) return Nothing("No listener points: the room is smaller than the grid spacing.");
+                if (_all.Count == 0) return Nothing("No listening points: the room is smaller than the distance between them.");
                 if (_layouts.Count == 0) return Nothing("No place found for a speaker of this type.");
 
                 Trial pass = null;
@@ -355,8 +355,8 @@ namespace SoundCalcs.Compute
                     {
                         Layout = full.Layout, Layouts = _layouts,
                         Note = full.At(0, share).Passed
-                            ? $"{Percent(share)} of the listener points meet the targets; the last ones are in corners and niches, where more speakers do not help."
-                            : "Most of the listener points meet the targets, but not the ones in corners and niches."
+                            ? $"{Percent(share)} of the listening points meet the targets; the last ones are in corners and niches, where more speakers do not help."
+                            : "Most of the listening points meet the targets, but not the ones in corners and niches."
                     };
                 }
                 return NothingPasses(tried);
@@ -432,7 +432,7 @@ namespace SoundCalcs.Compute
             string PassNote(Trial pass, (Trial Trial, double GainDb)? louder, Trial most)
             {
                 if (most != null && most.Layout.Count <= 0.75 * pass.Layout.Count)
-                    return $"{Speakers(most.Layout.Count)} would do for {Percent(MostPoints)} of the listener points.";
+                    return $"{Speakers(most.Layout.Count)} would do for {Percent(MostPoints)} of the listening points.";
                 if (louder != null && louder.Value.GainDb <= 10 && louder.Value.Trial.Layout.Count <= 0.75 * pass.Layout.Count)
                     return $"{Speakers(louder.Value.Trial.Layout.Count)} would do with {Louder(louder.Value.GainDb)}.";
                 // Transformer taps halve the power: the lowest one that still passes

@@ -53,6 +53,53 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
+        public void FirstSteps_HaveOneButtonAtATime_AndEndWithCalculate()
+        {
+            List<FirstStep> steps = FirstSteps.From(RunPreflight.Check(new PreflightInput()));
+            Assert.Equal(new[] { "Read the walls", "Add the speakers", "Calculate" }, steps.Select(s => s.Title));
+            Assert.Equal(new[] { true, false, false }, steps.Select(s => s.IsNow));
+            Assert.DoesNotContain(steps, s => s.IsDone);
+
+            PreflightInput walls = Valid();
+            walls.Speakers = walls.IncludedSpeakers = new List<SpeakerInstance>();
+            steps = FirstSteps.From(RunPreflight.Check(walls));
+            Assert.True(steps[0].IsDone);
+            Assert.True(steps[1].IsNow);
+            Assert.Equal(FirstStepAction.AddSpeakers, steps[1].Action);
+
+            steps = FirstSteps.From(RunPreflight.Check(Valid()));
+            Assert.Equal(new[] { true, true, false }, steps.Select(s => s.IsDone));
+            Assert.True(steps[2].IsNow);
+            Assert.Equal(FirstStepAction.Calculate, steps[2].Action);
+        }
+
+        [Fact]
+        public void FirstSteps_AskWhichSpeakerItIs_BeforeCalculating()
+        {
+            PreflightInput input = Valid();
+            input.SpeakerTypes = new List<SpeakerProfileMapping> { new SpeakerProfileMapping { TypeKey = "Family : Type" } };
+            FirstStep now = FirstSteps.From(RunPreflight.Check(input)).Single(s => s.IsNow);
+            Assert.Equal("2", now.Number);
+            Assert.Equal("Say which speaker it is", now.Title);
+            Assert.Equal(FirstStepAction.ChooseSpeaker, now.Action);
+            Assert.Equal("Choose speaker", now.ButtonText);
+            Assert.Equal("Family : Type", now.Item.SpeakerTypeKey);
+        }
+
+        [Fact]
+        public void FirstSteps_SayWhatIsWrong_AndGoThere()
+        {
+            PreflightInput input = Valid();
+            input.IncludedSpeakers = new List<SpeakerInstance>();
+            input.LineFilterName = "B line";
+            FirstStep now = FirstSteps.From(RunPreflight.Check(input)).Single(s => s.IsNow);
+            Assert.Equal("2", now.Number);
+            Assert.Equal("No speakers on the B line", now.Title);
+            Assert.Equal(FirstStepAction.OpenPage, now.Action);
+            Assert.Equal("Speakers", now.Item.FixPage);
+        }
+
+        [Fact]
         public void Steps_NothingYet_IsNotAFault_AndTheRoomWaitsForTheBoundary()
         {
             var items = RunPreflight.Check(new PreflightInput());

@@ -39,7 +39,7 @@ namespace SoundCalcs.Tests
         public void SaysWhatIsMissing()
         {
             Update(new List<RoomRowViewModel>());
-            Assert.Equal("Select the boundary on the Model page first.", _options.BlockedReason);
+            Assert.Equal("Detect the walls on the Model page first.", _options.BlockedReason);
             Update(Rooms);
             Assert.StartsWith("Choose a speaker", _options.BlockedReason);
             Update(Rooms, Group("Wall", 2));
@@ -79,7 +79,7 @@ namespace SoundCalcs.Tests
             Assert.Equal((80, 0.55, 2), (_criteria.SplMinDbA, _criteria.StiMin, _edited));
             Assert.Throws<ArgumentException>(() => _options.Sti = 1.5);
             Assert.Throws<ArgumentException>(() => _options.LevelDbA = double.NaN);
-            Assert.Equal("Has to be met at every listener point, and so do variation ≤ 6 dB and above noise ≥ 10 dB.", _options.OtherTargets);
+            Assert.Equal("Has to be met at every listening point, and so do variation ≤ 6 dB and above noise ≥ 10 dB.", _options.OtherTargets);
         }
 
         [Fact]

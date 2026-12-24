@@ -12,7 +12,8 @@ namespace SoundCalcs.Domain
     {
         private static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
 
-        private static string Count(int n, string one, string many = null) => n == 1 ? "1 " + one : $"{n} {many ?? one + "s"}";
+        /// <summary>"1 room", "14 rooms".</summary>
+        public static string Count(int n, string one, string many = null) => n == 1 ? "1 " + one : $"{n} {many ?? one + "s"}";
 
         /// <summary>Two lines about something, as in the first row of a card.</summary>
         public class Row

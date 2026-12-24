@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using SoundCalcs.Domain;
 using SoundCalcs.UI.ViewModels;
 using SoundCalcs.Visualization;
@@ -77,10 +78,18 @@ namespace SoundCalcs.Report
         /// <summary>Label of the speaker at index <paramref name="i"/> in the job (S1, S2, ...), used in figures and tables.</summary>
         public static string SpeakerLabel(int i) => "S" + (i + 1).ToString(Inv);
 
-        /// <summary>A room name without the boundary prefix ("Boundary – Room 1" → "Room 1").</summary>
+        // How far the walls go round a room, which RoomDetector adds to its name; the report has it in a table
+        static readonly Regex Enclosure = new Regex(@" \((enclosed|open|partial [^()]*)\)$", RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// A room name as people read it: "Boundary – Room 1 (enclosed)" → "Room 1", and the floor that no walls divide, "Boundary
+        /// (enclosed)" → "Whole area".
+        /// </summary>
         public static string RoomDisplayName(string name)
         {
             if (string.IsNullOrEmpty(name)) return "";
+            name = Enclosure.Replace(name, "");
+            if (name == "Boundary") return "Whole area";
             int k = name.IndexOf(" – ", StringComparison.Ordinal);
             return k > 0 && k + 3 < name.Length ? name.Substring(k + 3) : name;
         }

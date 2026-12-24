@@ -45,6 +45,9 @@ namespace SoundCalcs.Report
         public bool Better => Change == ChangeKind.Better;
         public bool Worse => Change == ChangeKind.Worse;
         public bool Mixed => Change == ChangeKind.Mixed;
+
+        /// <summary>There is no speaker in it in either layout.</summary>
+        public bool IsSilent { get; set; }
         public List<RoomComparisonValue> Values { get; set; } = new List<RoomComparisonValue>();
     }
 
@@ -78,7 +81,7 @@ namespace SoundCalcs.Report
         /// <summary>"Better in 2 rooms, worse in 1, no real change in 3".</summary>
         public string Headline { get; private set; } = "";
 
-        /// <summary>"5 of 6 rooms meet the criteria, 3 of 6 in “Floor 1”"; empty when no room was assessed.</summary>
+        /// <summary>"5 of 6 rooms meet the requirements, 3 of 6 in “Floor 1”"; empty when no room was assessed.</summary>
         public string PassLine { get; private set; } = "";
 
         /// <summary>What to keep in mind: other inputs that differ, points that are missing.</summary>
@@ -90,7 +93,7 @@ namespace SoundCalcs.Report
         /// <summary>The rooms that got worse or better; the page lists these.</summary>
         public List<RoomComparisonRow> ChangedRows => Rows.Where(r => r.Worse || r.Mixed || r.Better).ToList();
 
-        /// <summary>The other rooms, by name: "No real change: Room 2, Room 5. Not assessed: Room 7."</summary>
+        /// <summary>The other rooms, by name: "No real change: Room 2, Room 5. Without speakers: Room 7."</summary>
         public string UnchangedLine
         {
             get
@@ -102,7 +105,8 @@ namespace SoundCalcs.Report
                 }
                 return string.Join(" ", new[]
                 {
-                    Line("No real change", r => r.Change == ChangeKind.Same), Line("Not assessed", r => r.Change == ChangeKind.NotAssessed)
+                    Line("No real change", r => r.Change == ChangeKind.Same), Line("Without speakers", r => r.Change == ChangeKind.NotAssessed && r.IsSilent),
+                    Line("Not assessed", r => r.Change == ChangeKind.NotAssessed && !r.IsSilent)
                 }.Where(x => x.Length > 0));
             }
         }
@@ -241,10 +245,10 @@ namespace SoundCalcs.Report
                 : r.Change == ChangeKind.Same ? 3 : 4).ToList();
             Headline = HeadlineText(Rows);
             if (judged == 1)
-                PassLine = passed == passedBefore ? (passed == 1 ? "It meets the criteria in both layouts" : "It meets the criteria in neither layout")
-                    : passed == 1 ? $"It meets the criteria now, not in {Quoted(OtherName)}" : $"It no longer meets the criteria, it does in {Quoted(OtherName)}";
+                PassLine = passed == passedBefore ? (passed == 1 ? "It meets the requirements in both layouts" : "It meets the requirements in neither layout")
+                    : passed == 1 ? $"It meets the requirements now, not in {Quoted(OtherName)}" : $"It no longer meets the requirements, it does in {Quoted(OtherName)}";
             else if (judged > 1)
-                PassLine = $"{passed} of {judged} rooms {(passed == 1 ? "meets" : "meet")} the criteria, {passedBefore} in {Quoted(OtherName)}";
+                PassLine = $"{passed} of {judged} rooms {(passed == 1 ? "meets" : "meet")} the requirements, {passedBefore} in {Quoted(OtherName)}";
         }
 
         static ReceiverResult InRoom(ReceiverResult r, int room) => new ReceiverResult
@@ -261,7 +265,8 @@ namespace SoundCalcs.Report
             var facts = new List<string>();
             if (now.Room.AreaM2 > 0) facts.Add(now.Room.AreaM2.ToString("0", Inv) + " m²");
             facts.Add(speakers);
-            var row = new RoomComparisonRow { Name = PlanFigureBuilder.RoomDisplayName(now.Room.Name), ChangeText = "Not assessed" };
+            var row = new RoomComparisonRow { Name = PlanFigureBuilder.RoomDisplayName(now.Room.Name), IsSilent = n == 0 && b == 0,
+                ChangeText = n == 0 && b == 0 ? "No speakers" : "Not assessed" };
             if (!notAssessed)
             {
                 facts.Add(before.Outcome == now.Outcome ? now.Outcome + " in both" : before.Outcome + " → " + now.Outcome);
@@ -342,7 +347,8 @@ namespace SoundCalcs.Report
             if (Changes.OtherInputs.Count > 0)
                 Notes.Add($"Not only the speakers differ: {string.Join(", ", Changes.OtherInputs)}.");
             if (Output.Quality != OtherOutput.Quality)
-                Notes.Add($"{other} was calculated in {OtherOutput.Quality} quality, this area in {Output.Quality}. Part of the difference comes from that.");
+                Notes.Add((OtherOutput.Quality == CalculationQuality.Draft ? $"{other} is only a quick preview and this area is calculated in full." : $"This area is only a quick preview and {other} is calculated in full.")
+                    + " Part of the difference comes from that.");
             if (CommonPoints < Output.Results.Count)
                 Notes.Add($"{CommonPoints} of {Output.Results.Count} points are also in {other}. The rest is left out.");
             if (!sameGrid)
