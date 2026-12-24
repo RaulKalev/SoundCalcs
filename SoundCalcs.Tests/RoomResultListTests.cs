@@ -134,9 +134,9 @@ namespace SoundCalcs.Tests
             var c = new ReportCriteria();
             Assert.Equal("The room is fine", Build(c, 0.6).Headline);
             Assert.Equal("The room needs work", Build(c, 0.3).Headline);
-            Assert.Equal("All 2 rooms are fine", Build(c, 0.6, 0.6).Headline);
+            Assert.Equal("Both rooms are fine", Build(c, 0.6, 0.6).Headline);
             Assert.True(Build(c, 0.6, 0.6).Passed);
-            Assert.Equal("All 2 rooms need work", Build(c, 0.3, 0.3).Headline);
+            Assert.Equal("Both rooms need work", Build(c, 0.3, 0.3).Headline);
             Assert.Equal("2 of 3 rooms need work", Build(c, 0.3, 0.6, 0.3).Headline);
             Assert.Equal("No room was judged", Build(c, new double?[] { null }).Headline);
         }

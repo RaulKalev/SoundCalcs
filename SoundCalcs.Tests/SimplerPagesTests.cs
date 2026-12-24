@@ -105,7 +105,9 @@ namespace SoundCalcs.Tests
 
             Assert.Equal("308 walls found on 2.korrus. 14 of the 53 types need a look.", PageSummaries.WallsFound(308, 53, 14, "2.korrus"));
             Assert.Equal("7 walls found. 1 of the 2 types needs a look.", PageSummaries.WallsFound(7, 2, 1, ""));
-            Assert.Equal("1 wall found on Level 1. Check its type.", PageSummaries.WallsFound(1, 1, 1, "Level 1"));
+            Assert.Equal("1 wall found on Level 1. Its type needs a look.", PageSummaries.WallsFound(1, 1, 1, "Level 1"));
+            Assert.Equal("7 walls found on Level 1. Their type needs a look.", PageSummaries.WallsFound(7, 1, 1, "Level 1"));
+            Assert.Equal("9 walls found on Level 1. Both types need a look.", PageSummaries.WallsFound(9, 2, 2, "Level 1"));
             Assert.Equal("9 walls found on Level 1.", PageSummaries.WallsFound(9, 3, 0, "Level 1"));
 
             Assert.StartsWith("Its name does not say", PageSummaries.WallTypesToCheck(walls, true));

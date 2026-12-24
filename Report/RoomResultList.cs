@@ -134,8 +134,8 @@ namespace SoundCalcs.Report
             int judged = passed + failed;
             return judged == 0 ? "No room was judged"
                 : judged == 1 ? (failed == 1 ? "The room needs work" : "The room is fine")
-                : failed == 0 ? $"All {judged} rooms are fine"
-                : failed == judged ? $"All {judged} rooms need work"
+                : failed == 0 ? (judged == 2 ? "Both" : "All " + judged) + " rooms are fine"
+                : failed == judged ? (judged == 2 ? "Both" : "All " + judged) + " rooms need work"
                 : $"{failed} of {judged} rooms need{(failed == 1 ? "s" : "")} work";
         }
 

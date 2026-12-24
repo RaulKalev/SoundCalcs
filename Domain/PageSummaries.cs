@@ -43,7 +43,7 @@ namespace SoundCalcs.Domain
         /// <param name="toCheck">Wall types whose material is a guess.</param>
         public static string WallsFound(int walls, int types, int toCheck, string floor) =>
             Count(walls, "wall") + " found" + (string.IsNullOrEmpty(floor) ? "" : " on " + floor) + "."
-            + (toCheck == 0 ? "" : types == 1 ? " Check its type." : toCheck == types ? $" All {types} types need a look."
+            + (toCheck == 0 ? "" : types == 1 ? (walls == 1 ? " Its type needs a look." : " Their type needs a look.") : toCheck == types ? $" {(types == 2 ? "Both" : "All " + types)} types need a look."
                 : $" {toCheck} of the {types} types need{(toCheck == 1 ? "s" : "")} a look.");
 
         /// <summary>Which models the walls are read from.</summary>
