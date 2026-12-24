@@ -158,7 +158,7 @@ namespace SoundCalcs.UI.ViewModels
         {
             if (!HasResults || Picture == null)
             {
-                StatusMessage = "No results to draw.";
+                SayProblem("No results to draw.");
                 return;
             }
             var text = new ReportText(_project?.ReportOptions?.Language ?? ReportLanguage.English);
@@ -183,7 +183,7 @@ namespace SoundCalcs.UI.ViewModels
                     View view = doc?.ActiveView;
                     if (view == null)
                     {
-                        SetStatusFromRevitThread("No active view found.");
+                        SetStatusFromRevitThread("No active view found.", problem: true);
                         return;
                     }
                     string note = inOwnView
@@ -195,7 +195,7 @@ namespace SoundCalcs.UI.ViewModels
                 catch (Exception ex)
                 {
                     FileLogger.Log($"Drawing in Revit failed: {ex}");
-                    SetStatusFromRevitThread(ex is InvalidOperationException ? ex.Message : $"Drawing in Revit failed: {ex.Message}");
+                    SetStatusFromRevitThread(ex is InvalidOperationException ? ex.Message : $"Drawing in Revit failed: {ex.Message}", problem: true);
                 }
             });
         }

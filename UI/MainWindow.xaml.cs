@@ -56,6 +56,8 @@ namespace SoundCalcs.UI
                 if (e.PropertyName == nameof(MainViewModel.ProjectName)) UpdateDocumentTitle();
             };
             _vm.LayoutSuggested += () => ShowPage(SoundCalcsPage.Results);
+            // Who waits for the run on its page wants the results; who went on to another page is not taken away from it
+            _vm.RunFinished += () => { if (_page == SoundCalcsPage.Run) ShowPage(SoundCalcsPage.Results); };
             // Revit may have another document active when the window comes back: open that project's areas. Links may
             // have been added or removed meanwhile.
             Activated += (s, e) =>
@@ -74,8 +76,6 @@ namespace SoundCalcs.UI
             if (Enum.TryParse(prefs.LastPage, out page)) ShowPage(page);
 
             SizeChanged += (s, e) => UpdateLayoutMode();
-            // The type card scrolls inside itself, so the table above it keeps a few rows in a low window
-            SpeakersPage.SizeChanged += (s, e) => SpeakerCard.MaxHeight = Math.Max(160, SpeakersPage.ActualHeight - 330);
             StateChanged += (s, e) => UpdateMaximizedState();
             PreviewKeyDown += OnPreviewKeyDown;
             Deactivated += (s, e) => CommitField();
@@ -117,6 +117,16 @@ namespace SoundCalcs.UI
             NavButton(page).IsChecked = true;
             PageTitleText.Text = page.ToString();
             PageSubtitleText.Text = PageSubtitle(page);
+            ShowNextStep();
+        }
+
+        /// <summary>"Continue to …" on the set-up pages. It is the page's primary button once the step's own work is done.</summary>
+        private void ShowNextStep()
+        {
+            NextBar.Visibility = _page < SoundCalcsPage.Run ? Visibility.Visible : Visibility.Collapsed;
+            if (_page >= SoundCalcsPage.Run) return;
+            NextText.Text = $"Continue to {_page + 1}";
+            NextButton.SetBinding(TagProperty, $"{_page}Step.{nameof(SoundCalcs.Domain.StepStatus.IsReady)}");
         }
 
         private static string PageSubtitle(SoundCalcsPage page)
@@ -168,13 +178,18 @@ namespace SoundCalcs.UI
 
         private void GoToRun_Click(object sender, RoutedEventArgs e) => ShowPage(SoundCalcsPage.Run);
 
-        // A checklist item's "Go to …" button: its Tag names the page that fixes it.
+        private void Next_Click(object sender, RoutedEventArgs e) => ShowPage(_page + 1);
+
+        // A checklist item's button: goes to the page that fixes it, and for a speaker type without data on to the library.
         private void PreflightFix_Click(object sender, RoutedEventArgs e)
         {
             SoundCalcsPage page;
-            if ((sender as FrameworkElement)?.Tag is string name && Enum.TryParse(name, out page))
-                ShowPage(page);
+            if (!((sender as FrameworkElement)?.DataContext is SoundCalcs.Domain.PreflightItem item) || !Enum.TryParse(item.FixPage, out page)) return;
+            ShowPage(page);
+            if (item.SpeakerTypeKey != null && _vm.SelectSpeakerType(item.SpeakerTypeKey) is SpeakerGroupViewModel type) OpenLibrary(type);
         }
+
+        private void CloseProblem_Click(object sender, RoutedEventArgs e) => _vm.CloseProblem();
 
         // ------------------------------------------------------------------ layout
 
@@ -196,7 +211,7 @@ namespace SoundCalcs.UI
             _textScale = ThemeManager.TextScaleFactor;
             if (_textScale <= 1.01) return;
             var scale = new System.Windows.Media.ScaleTransform(_textScale, _textScale);
-            foreach (FrameworkElement el in new FrameworkElement[] { SidebarBorder, TitleArea, AreaBar, ModelPage, SpeakersPage, RoomPage, RunPage, ResultsPage, StatusLine })
+            foreach (FrameworkElement el in new FrameworkElement[] { SidebarBorder, TitleArea, AreaBar, ProblemBar, NextBar, ModelPage, SpeakersPage, RoomPage, RunPage, ResultsPage, StatusLine })
                 el.LayoutTransform = scale;
             PageColumn.MinWidth *= _textScale;
             UpdateLayoutMode();

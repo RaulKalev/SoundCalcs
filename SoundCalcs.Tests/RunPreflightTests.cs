@@ -53,6 +53,76 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
+        public void Steps_NothingYet_IsNotAFault_AndTheRoomWaitsForTheBoundary()
+        {
+            var items = RunPreflight.Check(new PreflightInput());
+            foreach (string step in new[] { "Model", "Speakers", "Room" })
+            {
+                StepStatus s = RunPreflight.StatusOf(items, step);
+                Assert.True(s.IsToDo, step);
+                Assert.False(s.IsReady, step);
+            }
+        }
+
+        [Fact]
+        public void Steps_ValidSetup_AreDoneAndReady()
+        {
+            var items = RunPreflight.Check(Valid());
+            foreach (string step in new[] { "Model", "Speakers", "Room" })
+            {
+                StepStatus s = RunPreflight.StatusOf(items, step);
+                Assert.True(s.IsDone, step);
+                Assert.True(s.IsReady, step);
+                Assert.Equal("", s.Tip);
+            }
+        }
+
+        [Fact]
+        public void Steps_AWarningLeavesTheNextStepOpen_ABlockerDoesNot()
+        {
+            var input = Valid();
+            input.Speakers.Add(Speaker(30, 30, 3));          // outside the boundary: a matter of the speakers, whose page has nothing to press for it
+            input.InvalidFieldCount = 1;
+            var items = RunPreflight.Check(input);
+
+            StepStatus speakers = RunPreflight.StatusOf(items, "Speakers");
+            Assert.True(speakers.IsWarning);
+            Assert.True(speakers.IsReady);
+            Assert.Contains("outside the boundary", speakers.Tip);
+
+            StepStatus room = RunPreflight.StatusOf(items, "Room");
+            Assert.True(room.IsError);
+            Assert.False(room.IsReady);
+        }
+
+        [Fact]
+        public void SpeakerTypeWithoutData_Warns_NamesIt_AndLeadsToTheLibrary()
+        {
+            var input = Valid();
+            foreach (SpeakerInstance s in input.Speakers) s.TypeKey = "Ceiling speaker : 6 W";
+            input.SpeakerTypes = new List<SpeakerProfileMapping> { new SpeakerProfileMapping { TypeKey = "Ceiling speaker : 6 W" } };
+            var items = RunPreflight.Check(input);
+
+            PreflightItem item = Assert.Single(items, i => i.SpeakerTypeKey != null);
+            Assert.True(item.IsWarning);
+            Assert.True(RunPreflight.CanRun(items));
+            Assert.Equal("Ceiling speaker : 6 W", item.SpeakerTypeKey);
+            Assert.StartsWith("6 W (2) is calculated as a general speaker of 90 dB", item.Detail);
+            Assert.Equal("Speakers", item.FixPage);
+            Assert.Equal("Choose speaker", item.FixLabel);
+            Assert.DoesNotContain(items, i => i.IsOk && i.Title == "Speakers");
+
+            StepStatus step = RunPreflight.StatusOf(items, "Speakers");
+            Assert.True(step.IsWarning);
+            Assert.False(step.IsReady);
+
+            input.SpeakerTypes[0].SensitivityDb = 88;
+            items = RunPreflight.Check(input);
+            Assert.DoesNotContain(items, i => i.SpeakerTypeKey != null);
+            Assert.True(RunPreflight.StatusOf(items, "Speakers").IsDone);
+        }
+
+        [Fact]
         public void LineFilterWithNoSpeakers_Blocks()
         {
             var input = Valid();

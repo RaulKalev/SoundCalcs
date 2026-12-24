@@ -16,9 +16,40 @@ namespace SoundCalcs.Domain
         /// <summary>Page that fixes it ("Model", "Speakers", "Room"), or null when it is fixed where it is shown.</summary>
         public string FixPage { get; set; }
 
+        /// <summary>The step it says something about ("Model", "Speakers", "Room"), whether or not there is something to fix.</summary>
+        public string Step { get; set; }
+
+        /// <summary>The step has not been started: nothing is wrong, there is only nothing yet.</summary>
+        public bool IsMissing { get; set; }
+
+        /// <summary>The speaker type to choose a speaker for, when that is what fixes it.</summary>
+        public string SpeakerTypeKey { get; set; }
+
+        /// <summary>What the button that fixes it says; null without one.</summary>
+        public string FixLabel => FixPage == null ? null : SpeakerTypeKey != null ? "Choose speaker" : $"Go to {FixPage}";
+
         public bool IsOk => Severity == PreflightSeverity.Ok;
         public bool IsWarning => Severity == PreflightSeverity.Warning;
         public bool IsBlocker => Severity == PreflightSeverity.Blocker;
+    }
+
+    public enum StepState { ToDo, Done, Warning, Error }
+
+    /// <summary>How far one step of the set-up is, for its mark in the sidebar.</summary>
+    public class StepStatus
+    {
+        public StepState State { get; set; }
+
+        /// <summary>What is open, in a few words; empty when nothing is.</summary>
+        public string Tip { get; set; } = "";
+
+        /// <summary>Whether the next step is what to do now. A speaker still to be chosen comes first.</summary>
+        public bool IsReady { get; set; }
+
+        public bool IsToDo => State == StepState.ToDo;
+        public bool IsDone => State == StepState.Done;
+        public bool IsWarning => State == StepState.Warning;
+        public bool IsError => State == StepState.Error;
     }
 
     /// <summary>What the checklist looks at. Project keys identify a Revit document (its path, else its title).</summary>
@@ -88,7 +119,7 @@ namespace SoundCalcs.Domain
             // ── Boundary ──
             if (!hasBoundary)
             {
-                items.Add(Blocker("No room boundary", "Detect the walls from the model in the floor's plan view, or select the lines that outline the room.", "Model"));
+                items.Add(Blocker("No room boundary", "Detect the walls from the model in the floor's plan view, or select the lines that outline the room.", "Model", missing: true));
             }
             else
             {
@@ -98,7 +129,7 @@ namespace SoundCalcs.Domain
                         $"The boundary ({area:F0} m²) has no walls, so it is treated as one open area. Detect the walls from the model to split it into rooms.", "Model"));
                 else
                     items.Add(Ok("Room boundary",
-                        $"{area:F0} m², {input.WallLineStyleCount} wall type{Plural(input.WallLineStyleCount)}"));
+                        $"{area:F0} m², {input.WallLineStyleCount} wall type{Plural(input.WallLineStyleCount)}", "Model"));
 
                 if (Differs(input.LayoutProjectKey, input.ProjectKey))
                     items.Add(Warning("Boundary is from another project",
@@ -115,7 +146,7 @@ namespace SoundCalcs.Domain
                             $"{room.Name} does not overlap the boundary, so it would get no listener points. Pick the room again, or calculate the whole boundary.",
                             "Model"));
                     else
-                        items.Add(Ok("Calculating one room", $"{room.Summary}. The rest of the layout still counts."));
+                        items.Add(Ok("Calculating one room", $"{room.Summary}. The rest of the layout still counts.", "Model"));
                 }
             }
 
@@ -124,7 +155,7 @@ namespace SoundCalcs.Domain
             var included = input.IncludedSpeakers ?? new List<SpeakerInstance>();
             if (total == 0)
             {
-                items.Add(Blocker("No speakers", "Pick the speakers in the model.", "Speakers"));
+                items.Add(Blocker("No speakers", "Add the speakers of the model.", "Speakers", missing: true));
             }
             else if (included.Count == 0)
             {
@@ -136,7 +167,9 @@ namespace SoundCalcs.Domain
                 string detail = input.LineFilterName != null
                     ? $"{included.Count} of {total} ({input.LineFilterName})"
                     : $"{included.Count} speaker{Plural(included.Count)}";
-                items.Add(Ok("Speakers", detail));
+                var withoutData = (input.SpeakerTypes ?? new List<SpeakerProfileMapping>()).Where(m => m.IsDefault).ToList();
+                if (withoutData.Count == 0) items.Add(Ok("Speakers", detail, "Speakers"));
+                else items.Add(WithoutData(withoutData, included));
 
                 if (Differs(input.SpeakersProjectKey, input.ProjectKey))
                     items.Add(Warning("Speakers are from another project",
@@ -155,7 +188,7 @@ namespace SoundCalcs.Domain
                         "Model"));
                 else if (outside > 0)
                     items.Add(Warning($"{outside} of {included.Count} speakers are outside the boundary",
-                        "They still contribute, but levels are only calculated inside the boundary.", null));
+                        "They still contribute, but levels are only calculated inside the boundary.", null, "Speakers"));
 
                 double floor = input.Boundary[0].FloorElevationM;
                 var otherLevel = included
@@ -203,6 +236,29 @@ namespace SoundCalcs.Domain
             return items;
         }
 
+        /// <summary>Types nobody has chosen a speaker for: the calculation takes a general speaker, which must not pass unnoticed.</summary>
+        static PreflightItem WithoutData(List<SpeakerProfileMapping> types, List<SpeakerInstance> included)
+        {
+            string names = string.Join(", ", types.Select(m =>
+            {
+                int count = included.Count(s => s.TypeKey == m.TypeKey);
+                return TypeName(m.TypeKey) + (count > 0 ? $" ({count})" : "");
+            }));
+            bool one = types.Count == 1;
+            PreflightItem item = Warning(one ? "1 speaker type has no data" : $"{types.Count} speaker types have no data",
+                $"{names} {(one ? "is" : "are")} calculated as {(one ? "a general speaker" : "general speakers")} of {types[0].OnAxisSplDb:F0} dB, so the results are only a guess.", "Speakers");
+            item.SpeakerTypeKey = types[0].TypeKey ?? "";
+            return item;
+        }
+
+        /// <summary>The type's own name out of "Family : Type".</summary>
+        static string TypeName(string typeKey)
+        {
+            string key = typeKey ?? "";
+            int colon = key.IndexOf(" : ", StringComparison.Ordinal);
+            return colon < 0 ? key : key.Substring(colon + 3);
+        }
+
         /// <summary>Types whose directivity is not what the user asked for: the run would use a generic cone.</summary>
         static void CheckDirectivity(List<PreflightItem> items, List<SpeakerProfileMapping> types)
         {
@@ -230,6 +286,22 @@ namespace SoundCalcs.Domain
         }
 
         public static bool CanRun(IEnumerable<PreflightItem> items) => !items.Any(i => i.IsBlocker);
+
+        /// <summary>How far <paramref name="step"/> ("Model", "Speakers", "Room") is. The rooms come with the boundary.</summary>
+        public static StepStatus StatusOf(IEnumerable<PreflightItem> items, string step)
+        {
+            List<PreflightItem> all = items.ToList(), own = all.Where(i => i.Step == step).ToList();
+            PreflightItem missing = own.FirstOrDefault(i => i.IsMissing) ?? (step == "Room" ? all.FirstOrDefault(i => i.IsMissing && i.Step == "Model") : null);
+            if (missing != null) return new StepStatus { State = StepState.ToDo, Tip = missing.Title };
+
+            List<PreflightItem> open = own.Where(i => !i.IsOk).ToList();
+            return new StepStatus
+            {
+                State = open.Any(i => i.IsBlocker) ? StepState.Error : open.Count > 0 ? StepState.Warning : StepState.Done,
+                Tip = string.Join("\n", open.Select(i => i.Title)),
+                IsReady = !open.Any(i => i.IsBlocker || i.SpeakerTypeKey != null)
+            };
+        }
 
         /// <summary>Why Run is disabled (the first blocker), or null when it can run.</summary>
         public static string BlockReason(IEnumerable<PreflightItem> items)
@@ -281,11 +353,11 @@ namespace SoundCalcs.Domain
         static string Name(string projectName) => string.IsNullOrEmpty(projectName) ? "another project" : $"'{projectName}'";
         static string Plural(int n) => n == 1 ? "" : "s";
 
-        static PreflightItem Ok(string title, string detail)
-            => new PreflightItem { Severity = PreflightSeverity.Ok, Title = title, Detail = detail };
-        static PreflightItem Warning(string title, string detail, string fixPage)
-            => new PreflightItem { Severity = PreflightSeverity.Warning, Title = title, Detail = detail, FixPage = fixPage };
-        static PreflightItem Blocker(string title, string detail, string fixPage)
-            => new PreflightItem { Severity = PreflightSeverity.Blocker, Title = title, Detail = detail, FixPage = fixPage };
+        static PreflightItem Ok(string title, string detail, string step)
+            => new PreflightItem { Severity = PreflightSeverity.Ok, Title = title, Detail = detail, Step = step };
+        static PreflightItem Warning(string title, string detail, string fixPage, string step = null)
+            => new PreflightItem { Severity = PreflightSeverity.Warning, Title = title, Detail = detail, FixPage = fixPage, Step = step ?? fixPage };
+        static PreflightItem Blocker(string title, string detail, string fixPage, bool missing = false)
+            => new PreflightItem { Severity = PreflightSeverity.Blocker, Title = title, Detail = detail, FixPage = fixPage, Step = fixPage, IsMissing = missing };
     }
 }

@@ -96,7 +96,7 @@ namespace SoundCalcs.UI.ViewModels
             }, out Func<string> undo, out string error);
             if (!saved)
             {
-                StatusMessage = $"The speaker library could not be saved: {error}";
+                SayProblem($"The speaker library could not be saved: {error}");
                 return;
             }
             string message = replaces ? $"{entry.Name} updated in your library." : $"{entry.Name} saved to your library.";

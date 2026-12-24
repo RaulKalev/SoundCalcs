@@ -37,7 +37,7 @@ namespace SoundCalcs.UI.ViewModels
             UpdateRoomRows();   // walls edited a moment ago
             RefreshPreflightItems();
             string blocked = LayoutOptions.BlockedReason ?? (_errors.Count > 0 ? "Some values on the Room page are not valid." : null);
-            if (blocked != null) { StatusMessage = blocked; return; }
+            if (blocked != null) { SayProblem(blocked); return; }
 
             _saveTimer.Stop();
             SaveSettingsCore();
@@ -59,6 +59,7 @@ namespace SoundCalcs.UI.ViewModels
             {
                 LayoutSuggestion suggestion = null;
                 string problem = null;
+                bool stopped = false;
                 var time = Stopwatch.StartNew();
                 try
                 {
@@ -70,13 +71,13 @@ namespace SoundCalcs.UI.ViewModels
                     JobSerializer.SaveInput(suggestion.Input);
                     JobSerializer.SaveOutput(suggestion.Output);
                 }
-                catch (OperationCanceledException) { problem = "Stopped. Nothing was changed."; }
+                catch (OperationCanceledException) { stopped = true; }
                 catch (Exception ex)
                 {
                     FileLogger.Log($"SuggestLayout failed: {ex}");
                     problem = $"No layout could be suggested: {ex.Message}";
                 }
-                dispatcher.BeginInvoke(new Action(() => ShowSuggestion(problem == null ? suggestion : null, problem, source.Id, projectKey, projectName)));
+                dispatcher.BeginInvoke(new Action(() => ShowSuggestion(problem == null && !stopped ? suggestion : null, problem, source.Id, projectKey, projectName)));
             });
         }
 
@@ -87,14 +88,15 @@ namespace SoundCalcs.UI.ViewModels
             if (suggestion == null)
             {
                 Progress = 0;
-                StatusMessage = problem;
+                if (problem != null) SayProblem(problem);
+                else StatusMessage = "Stopped. Nothing was changed.";
                 RunAutomaticallySoon();      // what changed meanwhile
                 return;
             }
             AnalysisArea area = suggestion.Area, source = _project?.Find(sourceId);
             if (source == null)
             {
-                StatusMessage = "The layout was not kept: its area is no longer open.";
+                SayProblem("The layout was not kept: its area is no longer open.");
                 return;
             }
 

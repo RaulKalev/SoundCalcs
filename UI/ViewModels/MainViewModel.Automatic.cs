@@ -25,17 +25,28 @@ namespace SoundCalcs.UI.ViewModels
         // Speakers the model lost while it was followed: undoing the deletion in Revit brings them back
         private readonly HashSet<int> _lostSpeakers = new HashSet<int>();
 
-        /// <summary>A message about what SoundCalcs did by itself. It does not take away the Undo of what the user did just before.</summary>
+        /// <summary>A message about what SoundCalcs did by itself. It does not take away the Undo of what the user did just before, nor a problem still to be read.</summary>
         private void SayByItself(string text)
         {
-            if (!CanUndo) StatusMessage = text;
+            if (!CanUndo && Problem == "") StatusMessage = text;
         }
 
         /// <summary>A message of the calculation going on, whoever started it.</summary>
         private void SayOfRun(string text)
         {
-            if (_runIsAutomatic) SayByItself(text);
-            else StatusMessage = text;
+            if (!_runIsAutomatic) { StatusMessage = text; return; }
+            if (Problem == _automaticProblem) Problem = "";
+            SayByItself(text);
+        }
+
+        private string _automaticProblem = "";
+
+        /// <summary>Why the run could not start or failed. The next automatic run takes away what an automatic run said.</summary>
+        private void SayProblemOfRun(string text)
+        {
+            if (!_runIsAutomatic) { SayProblem(text); return; }
+            _automaticProblem = text;
+            Problem = text;
         }
 
         /// <summary><paramref name="hint"/> to calculate again after a change, unless that happens by itself.</summary>
