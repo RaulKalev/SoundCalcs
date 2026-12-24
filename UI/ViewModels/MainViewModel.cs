@@ -861,7 +861,13 @@ namespace SoundCalcs.UI.ViewModels
         public SpeakerGroupViewModel SelectedSpeakerGroup
         {
             get => _selectedSpeakerGroup;
-            set { _selectedSpeakerGroup = value; OnPropertyChanged(nameof(SelectedSpeakerGroup)); }
+            set
+            {
+                _selectedSpeakerGroup = value;
+                OnPropertyChanged(nameof(SelectedSpeakerGroup));
+                // Preselect only this type's own model, so "Use" never offers another speaker's data by default.
+                SelectedLibraryEntry = SpeakerLibrary.FindForFamily(SpeakerLibraryEntries, value?.GetGroup().FamilyData);
+            }
         }
 
         // ========================= MODEL TAB =========================

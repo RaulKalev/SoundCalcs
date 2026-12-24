@@ -126,7 +126,7 @@ namespace SoundCalcs.Domain
             else if (included.Count == 0)
             {
                 items.Add(Blocker($"No speakers on the {input.LineFilterName ?? "selected line"}",
-                    "Choose All below, or check the A/B line parameter on the Room page.", null));
+                    "Choose All above, or check the A/B line parameter on the Room page and press Refresh on the Speakers page.", "Speakers"));
             }
             else
             {
