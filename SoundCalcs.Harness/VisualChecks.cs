@@ -167,6 +167,8 @@ namespace SoundCalcs.Harness
             if (uncovered + multi + wrongBand > 0)
                 failures.Add($"{mode}: {uncovered} receivers uncovered, {multi} covered twice, {wrongBand} in wrong band");
 
+            CheckOutlines(plan, mode, failures);
+
             // Legend: highest band first, contiguous, spanning [min, max]
             var legend = mode == VisualizationMode.STI
                 ? HeatmapMath.GetStiLegendBands(plan.MinVal, plan.MaxVal)
@@ -192,6 +194,32 @@ namespace SoundCalcs.Harness
             }
             if (!ok)
                 legendFailures.Add($"{mode}: [{string.Join(" | ", legend.Select(l => l.Label))}] for range {plan.MinVal:F2}..{plan.MaxVal:F2}");
+        }
+
+        /// <summary>The outlines Revit gets cover the same cells as the bands, and none of a band touch each other.</summary>
+        static void CheckOutlines(FilledRegionPlan plan, VisualizationMode mode, List<string> failures)
+        {
+            var bands = plan.Areas.ToDictionary(kv => kv.Key, kv => kv.Value.SelectMany(a => a.Loops).ToList());
+            int wrong = 0;
+            for (int i = 0; i < plan.Results.Count; i++)
+            {
+                double x = plan.Results[i].Position.X, y = plan.Results[i].Position.Y;
+                foreach (var kv in bands)
+                {
+                    bool inside = false;
+                    foreach (var loop in kv.Value)
+                        for (int a = 0, b = loop.Count - 1; a < loop.Count; b = a++)
+                            if (loop[a].Y > y != loop[b].Y > y &&
+                                x < loop[a].X + (loop[b].X - loop[a].X) * (y - loop[a].Y) / (loop[b].Y - loop[a].Y))
+                                inside = !inside;
+                    if (inside != (kv.Key == plan.BandIndex[i])) wrong++;
+                }
+            }
+            // Outlines follow the grid lines, so two of them can only touch in a shared corner
+            int touching = bands.Values.Sum(loops => loops.Sum(l => l.Count) -
+                loops.SelectMany(l => l).Select(p => (Math.Round(p.X, 5), Math.Round(p.Y, 5))).Distinct().Count());
+            if (wrong + touching > 0)
+                failures.Add($"{mode}: band outlines: {wrong} receivers on the wrong side, {touching} touching corners");
         }
 
         static (double Lo, double Hi) ParseRange(string label)

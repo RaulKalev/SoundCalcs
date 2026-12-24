@@ -200,8 +200,8 @@ namespace SoundCalcs.Harness
     }
 
     /// <summary>
-    /// Draws what FilledRegionRenderer puts into the Revit plan view: one solid
-    /// rectangle per merged strip, coloured by band, plus the panel legend.
+    /// Draws what FilledRegionRenderer puts into the Revit plan view: one filled
+    /// region per colour band, made of the band's outlines, plus the panel legend.
     /// </summary>
     public static class RevitImage
     {
@@ -223,16 +223,13 @@ namespace SoundCalcs.Harness
             int regions = 0;
             if (plan != null)
             {
-                foreach (var kv in plan.Strips)
+                foreach (var kv in plan.Areas)
                 {
+                    if (kv.Value.Count == 0) continue;
                     var (_, r, g, b) = HeatmapMath.RevitBandColors[kv.Key];
-                    foreach (var (x0, y0, x1, y1, _) in kv.Value)
-                    {
-                        var (ax, ay) = view.ToScreen(x0, y1);
-                        var (bx, by) = view.ToScreen(x1, y0);
-                        img.FillRect(ax, ay, bx, by, new Rgba(r, g, b));
-                        regions++;
-                    }
+                    img.FillLoops(kv.Value.SelectMany(a => a.Loops)
+                        .Select(l => l.Select(p => view.ToScreen(p.X, p.Y)).ToList()), new Rgba(r, g, b));
+                    regions++;
                 }
             }
 

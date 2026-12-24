@@ -21,7 +21,7 @@ For every scenario it writes, under `harness-output/`:
 
 - `report.md` has a summary table plus per-scenario checks (✅ pass, ⚠️ warn, ❌ fail) and the images inline. `summary.json` has the same data in machine-readable form.
 - `<scenario>/viewer_<MODE>.png` shows what the in-panel viewer draws. It uses the same P2–P98 colour range, one-pixel-per-cell bitmap, gradient, bilinear upscaling, wall/speaker symbols and legend.
-- `<scenario>/revit_<MODE>.png` shows what `FilledRegionRenderer` creates in the plan view: the merged rectangles per colour band, with the panel legend.
+- `<scenario>/revit_<MODE>.png` shows what `FilledRegionRenderer` creates in the plan view: one filled region per colour band, with the panel legend.
 - `<scenario>/input.json` and `output.json` hold the exact job input and results.
 - `compute.log` is the calculator's diagnostic log. Normally it goes to `Documents\SoundCalcs_Debug.log`.
 - With `--report` (or `--report-lang et` for Estonian, `--report-quantities SPL,STI` to limit the tables and CSV to those quantities; add `bands` for the octave bands): `<scenario>/report.pdf` and `<scenario>/report_pNN.png` (every page at 110 dpi, to look at), plus `report_all.pdf` and `report_all_summary.csv` with every scenario as an area of one project. `report.md` also lists every scenario's rooms (area, volume, points, speakers, SPL, dBA, STI, C80, RT60).
@@ -119,4 +119,4 @@ Add a method to `SoundCalcs.Harness/Scenarios.cs` that returns a `Scenario` with
 
 ## Shared code
 
-The viewer (`UI/AcousticViewerControl.xaml.cs`), `Visualization/FilledRegionRenderer.cs` and the report's plan figures (`Report/PlanFigureBuilder.cs`) take their colour range, band assignment, grid placement, strip merging and contour lines from `Visualization/HeatmapMath.cs`. The report dialog's preview, the PDF and the harness PNGs are painted by the same `Report/Pdf/SkiaReportPainter.cs`. `MainViewModel` builds jobs through `Domain/JobInputBuilder.cs`. Keep new rendering or job-building logic in those Revit-free classes so the harness keeps covering it.
+The viewer (`UI/AcousticViewerControl.xaml.cs`), `Visualization/FilledRegionRenderer.cs` and the report's plan figures (`Report/PlanFigureBuilder.cs`) take their colour range, band assignment, grid placement, band outlines and contour lines from `Visualization/HeatmapMath.cs`. The report dialog's preview, the PDF and the harness PNGs are painted by the same `Report/Pdf/SkiaReportPainter.cs`. `MainViewModel` builds jobs through `Domain/JobInputBuilder.cs`. Keep new rendering or job-building logic in those Revit-free classes so the harness keeps covering it.

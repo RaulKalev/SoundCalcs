@@ -61,6 +61,31 @@ namespace SoundCalcs.Harness
                     Blend(x, y, c);
         }
 
+        /// <summary>Fills the area inside closed outlines (even-odd rule, so outlines inside others are holes).</summary>
+        public void FillLoops(IEnumerable<List<(double x, double y)>> loops, Rgba c)
+        {
+            var crossings = new Dictionary<int, List<double>>();
+            foreach (var loop in loops)
+                for (int i = 0; i < loop.Count; i++)
+                {
+                    var a = loop[i];
+                    var b = loop[(i + 1) % loop.Count];
+                    if (a.y > b.y) (a, b) = (b, a);
+                    for (int y = Math.Max(0, (int)Math.Ceiling(a.y - 0.5)); y < Height && y + 0.5 < b.y; y++)
+                    {
+                        if (!crossings.TryGetValue(y, out var row)) crossings[y] = row = new List<double>();
+                        row.Add(a.x + (b.x - a.x) * (y + 0.5 - a.y) / (b.y - a.y));
+                    }
+                }
+            foreach (var kv in crossings)
+            {
+                kv.Value.Sort();
+                for (int i = 0; i + 1 < kv.Value.Count; i += 2)
+                    for (int x = Math.Max(0, (int)Math.Ceiling(kv.Value[i] - 0.5)); x < Width && x + 0.5 < kv.Value[i + 1]; x++)
+                        Blend(x, kv.Key, c);
+            }
+        }
+
         public void StrokeRect(double x0, double y0, double x1, double y1, Rgba c, double width = 1)
         {
             Line(x0, y0, x1, y0, c, width);

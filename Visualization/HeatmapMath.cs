@@ -55,7 +55,7 @@ namespace SoundCalcs.Visualization
 
     /// <summary>
     /// Everything the FilledRegion renderer decides before touching the Revit API:
-    /// value range, band per receiver and the merged rectangles per band.
+    /// value range, band per receiver and the merged areas per band.
     /// </summary>
     public class FilledRegionPlan
     {
@@ -67,6 +67,23 @@ namespace SoundCalcs.Visualization
         public int NumBands { get; set; }
         public int OctaveBandIndex { get; set; }
         public Dictionary<int, List<(double x0, double y0, double x1, double y1, double z)>> Strips { get; set; }
+        /// <summary>The connected areas of each band. All areas of a band go into one filled region.</summary>
+        public Dictionary<int, List<BandArea>> Areas { get; set; }
+        /// <summary>Elevation the outlines are drawn at (metres).</summary>
+        public double Z { get; set; }
+    }
+
+    /// <summary>One connected area (cells sharing an edge) of a colour band.</summary>
+    public class BandArea
+    {
+        /// <summary>
+        /// Closed outlines in metres, first point not repeated: the outer edge counter-clockwise, holes clockwise.
+        /// No outline touches itself or another one of its band.
+        /// </summary>
+        public List<List<Vec2>> Loops { get; } = new List<List<Vec2>>();
+        /// <summary>The same area as simple rectangles, for when Revit refuses the outline.</summary>
+        public List<(double x0, double y0, double x1, double y1, double z)> Rectangles { get; } =
+            new List<(double x0, double y0, double x1, double y1, double z)>();
     }
 
     /// <summary>
@@ -416,9 +433,7 @@ namespace SoundCalcs.Visualization
             double originX = results.Min(r => r.Position.X);
             double originY = results.Min(r => r.Position.Y);
 
-            // Build row-strip rectangles then merge vertically to minimise
-            // element count while keeping every region a simple rectangle
-            // (100% reliable in Revit, unlike complex boundary extraction).
+            // Simple rectangles: what the renderer falls back to if Revit refuses an outline
             var strips = BuildRowStrips(results, bandIndex, originX, originY,
                 gridSpacingM, halfM, numBands);
             MergeStripsVertically(strips, numBands);
@@ -432,7 +447,9 @@ namespace SoundCalcs.Visualization
                 GridSpacingM = gridSpacingM,
                 NumBands = numBands,
                 OctaveBandIndex = octaveBandIdx,
-                Strips = strips
+                Strips = strips,
+                Areas = BuildBandAreas(results, bandIndex, strips, originX, originY, gridSpacingM, numBands),
+                Z = results[0].Position.Z
             };
         }
 
@@ -642,6 +659,109 @@ namespace SoundCalcs.Visualization
                 strips[b] = merged;
             }
         }
+
+        /// <summary>How far two outline corners that meet in one point are cut back (metres).</summary>
+        public const double CornerCutM = 0.005;
+
+        /// <summary>
+        /// Outlines of the connected areas of each band, so a whole band fits in one filled region. Where two cells of a
+        /// band meet only at a corner, both corners are cut by <see cref="CornerCutM"/>: Revit does not accept
+        /// outlines that touch.
+        /// </summary>
+        public static Dictionary<int, List<BandArea>> BuildBandAreas(
+            List<ReceiverResult> results, int[] bandIndex,
+            Dictionary<int, List<(double x0, double y0, double x1, double y1, double z)>> rectangles,
+            double originX, double originY, double gridSpacingM, int numBands)
+        {
+            var bandOf = new Dictionary<(int c, int r), int>(results.Count);
+            for (int i = 0; i < results.Count; i++)
+                bandOf[(Quantise(results[i].Position.X, originX, gridSpacingM),
+                        Quantise(results[i].Position.Y, originY, gridSpacingM))] = bandIndex[i];
+
+            var areas = new Dictionary<int, List<BandArea>>();
+            for (int b = 0; b < numBands; b++) areas[b] = new List<BandArea>();
+
+            // Connected cells (4 neighbours) of the same band
+            var areaOf = new Dictionary<(int c, int r), BandArea>(bandOf.Count);
+            var queue = new Queue<(int c, int r)>();
+            foreach (var kv in bandOf)
+            {
+                if (areaOf.ContainsKey(kv.Key)) continue;
+                var area = new BandArea();
+                areas[kv.Value].Add(area);
+                areaOf[kv.Key] = area;
+                queue.Enqueue(kv.Key);
+                while (queue.Count > 0)
+                {
+                    var (c, r) = queue.Dequeue();
+                    for (int d = 0; d < 4; d++)
+                    {
+                        var next = (c + StepX[d], r + StepY[d]);
+                        if (areaOf.ContainsKey(next) || !bandOf.TryGetValue(next, out int nb) || nb != kv.Value) continue;
+                        areaOf[next] = area;
+                        queue.Enqueue(next);
+                    }
+                }
+            }
+
+            foreach (var kv in rectangles)
+                foreach (var rect in kv.Value)
+                    areaOf[(Quantise(rect.x0 + gridSpacingM * 0.5, originX, gridSpacingM),
+                            Quantise(rect.y0 + gridSpacingM * 0.5, originY, gridSpacingM))].Rectangles.Add(rect);
+
+            // Follow the edges with the band on the left. An edge is its start corner and direction (0 = +X, 1 = +Y,
+            // 2 = -X, 3 = -Y); corner (c, r) is the lower left corner of cell (c, r).
+            bool Filled(int c, int r, int band) => bandOf.TryGetValue((c, r), out int b) && b == band;
+            bool IsEdge(int c, int r, int d, int band)
+            {
+                switch (d)
+                {
+                    case 0: return Filled(c, r, band) && !Filled(c, r - 1, band);
+                    case 1: return Filled(c - 1, r, band) && !Filled(c, r, band);
+                    case 2: return Filled(c - 1, r - 1, band) && !Filled(c - 1, r, band);
+                    default: return Filled(c, r - 1, band) && !Filled(c - 1, r - 1, band);
+                }
+            }
+
+            double cut = Math.Min(CornerCutM, gridSpacingM * 0.1);
+            var used = new HashSet<(int c, int r, int d)>();
+            foreach (var cell in bandOf)
+            {
+                int band = cell.Value;
+                for (int side = 0; side < 4; side++)
+                {
+                    // Start corner of the cell's bottom, right, top and left side
+                    int c = cell.Key.c + (side == 1 || side == 2 ? 1 : 0);
+                    int r = cell.Key.r + (side >= 2 ? 1 : 0);
+                    int d = side;
+                    if (!IsEdge(c, r, d, band) || used.Contains((c, r, d))) continue;
+
+                    var loop = new List<Vec2>();
+                    while (used.Add((c, r, d)))
+                    {
+                        c += StepX[d];
+                        r += StepY[d];
+                        // Left turn first: at a corner shared by two diagonal cells this stays on the same cell
+                        int left = (d + 1) % 4, right = (d + 3) % 4;
+                        int turn = IsEdge(c, r, left, band) ? left : IsEdge(c, r, d, band) ? d : right;
+                        double x = originX + (c - 0.5) * gridSpacingM, y = originY + (r - 0.5) * gridSpacingM;
+                        if (turn == left && IsEdge(c, r, right, band))
+                        {
+                            loop.Add(new Vec2(x - StepX[d] * cut, y - StepY[d] * cut));
+                            loop.Add(new Vec2(x + StepX[turn] * cut, y + StepY[turn] * cut));
+                        }
+                        else if (turn != d)
+                            loop.Add(new Vec2(x, y));
+                        d = turn;
+                    }
+                    areaOf[cell.Key].Loops.Add(loop);
+                }
+            }
+            return areas;
+        }
+
+        private static readonly int[] StepX = { 1, 0, -1, 0 };
+        private static readonly int[] StepY = { 0, 1, 0, -1 };
 
         // -------------------------------------------------------------------
         // Report figures: smooth bitmap, contour lines
