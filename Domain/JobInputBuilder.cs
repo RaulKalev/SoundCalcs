@@ -19,10 +19,10 @@ namespace SoundCalcs.Domain
 
         /// <summary>
         /// Facing direction sent to the compute engine. Wall-mounted speakers aim
-        /// horizontally along their per-instance drag line; omni / conical speakers
+        /// along their per-instance drag line, tilted down by <paramref name="tiltDownDeg"/>; omni / conical speakers
         /// are ceiling-mounted and always aim straight down.
         /// </summary>
-        public static Vec3 ResolveFacing(ProfileSourceType profileSource, Vec3 instanceFacing)
+        public static Vec3 ResolveFacing(ProfileSourceType profileSource, Vec3 instanceFacing, double tiltDownDeg = 0)
         {
             if (IsAimAdjustable(profileSource))
             {
@@ -30,7 +30,10 @@ namespace SoundCalcs.Domain
                 double hy = instanceFacing.Y;
                 double hLen = Math.Sqrt(hx * hx + hy * hy);
                 if (hLen < 1e-6) { hx = 1.0; hy = 0.0; hLen = 1.0; }
-                return new Vec3(hx / hLen, hy / hLen, 0);
+                if (tiltDownDeg == 0) return new Vec3(hx / hLen, hy / hLen, 0);
+                // 89° at most: straight down would lose the direction the speaker faces
+                double tilt = Math.Max(-89, Math.Min(89, tiltDownDeg)) * Math.PI / 180;
+                return new Vec3(hx / hLen * Math.Cos(tilt), hy / hLen * Math.Cos(tilt), -Math.Sin(tilt));
             }
 
             return new Vec3(0, 0, -1);

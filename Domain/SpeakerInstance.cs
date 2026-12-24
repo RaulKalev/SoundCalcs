@@ -63,6 +63,12 @@ namespace SoundCalcs.Domain
         /// </summary>
         public double? AimOffsetDeg { get; set; }
 
+        /// <summary>
+        /// What the family says about the speaker, while it is being read; grouping moves it to
+        /// <see cref="SpeakerTypeGroup.FamilyData"/>.
+        /// </summary>
+        public SpeakerFamilyData FamilyData { get; set; }
+
         public override string ToString() => $"{TypeKey} @ {Position} [Id={ElementId}]";
     }
 }

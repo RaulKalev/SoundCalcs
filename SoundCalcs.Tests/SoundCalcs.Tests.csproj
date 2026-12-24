@@ -36,6 +36,7 @@
     <!-- Settings and per-project area files (JSON round trip, migration of the old single layout) -->
     <Compile Include="../IO/SettingsStore.cs" />
     <Compile Include="../IO/ProjectStore.cs" />
+    <Compile Include="../IO/SpeakerLibraryStore.cs" />
 
     <!-- Acoustic compute engine (pure math, no Revit references) -->
     <Compile Include="../Compute/ISpeakerDirectivityProvider.cs" />

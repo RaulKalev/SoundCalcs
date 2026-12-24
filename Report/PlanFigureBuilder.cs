@@ -124,7 +124,7 @@ namespace SoundCalcs.Report
                 f.Speakers.Add(new FigureSpeaker
                 {
                     Position = new Vec2(s.Position.X, s.Position.Y),
-                    Aim = h > 0.5 ? new Vec2(hx / h, hy / h) : (Vec2?)null,
+                    Aim = h > 0.01 ? new Vec2(hx / h, hy / h) : (Vec2?)null,
                     Label = SpeakerLabel(i)
                 });
             }

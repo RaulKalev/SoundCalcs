@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
 using SoundCalcs.Domain;
 
 namespace SoundCalcs.UI.ViewModels
@@ -14,6 +16,9 @@ namespace SoundCalcs.UI.ViewModels
         public SpeakerGroupViewModel(SpeakerTypeGroup group)
         {
             _group = group;
+            AvailableProfiles = new List<ProfileSourceType>
+                { ProfileSourceType.SimpleOmni, ProfileSourceType.SimpleConical, ProfileSourceType.WallMounted };
+            if (group.Mapping.ProfileSource == ProfileSourceType.GllFile) AvailableProfiles.Add(ProfileSourceType.GllFile);
             Response = new BandFields(
                 () => _group.Mapping.SpectrumShapeByBand ?? new double[OctaveBands.Count],
                 v => { _group.Mapping.SpectrumShapeByBand = v; OnPropertyChanged(nameof(ResponsePreset)); OnPropertyChanged(nameof(ResponseText)); },
@@ -43,9 +48,22 @@ namespace SoundCalcs.UI.ViewModels
         public string DisplayName => $"{FamilyName} : {TypeName}";
 
         /// <summary>Short description of the coverage model for the table.</summary>
-        public string CoverageSummary => _group.Mapping.CoverageAngleByBandDeg != null
+        public string CoverageSummary => HasDirectivityFile ? "CSV file"
+            : _group.Mapping.CoverageAngleByBandDeg != null
             ? "Datasheet"
             : $"Cone {_group.Mapping.ConeHalfAngleDeg:0.#}°";
+
+        public bool HasDirectivityFile => DirectivityFilePath.Length > 0;
+
+        public string DirectivityFileText => HasDirectivityFile ? DirectivityFilePath : "None: the coverage angles are used";
+
+        private void DirectivityChanged()
+        {
+            OnPropertyChanged(nameof(DirectivityFilePath));
+            OnPropertyChanged(nameof(HasDirectivityFile));
+            OnPropertyChanged(nameof(DirectivityFileText));
+            OnPropertyChanged(nameof(CoverageSummary));
+        }
 
         /// <summary>Placeholder of empty coverage fields: the full angle the cone model uses.</summary>
         public string ConeFullAngleText => System.Math.Min(360, 2 * _group.Mapping.ConeHalfAngleDeg).ToString("0.#");
@@ -74,6 +92,77 @@ namespace SoundCalcs.UI.ViewModels
             }
         }
 
+        // --- Level, tilt and family data ---
+
+        /// <summary>Profiles to choose from. GLL files can't be read, so only a type that already has that profile lists it.</summary>
+        public List<ProfileSourceType> AvailableProfiles { get; }
+
+        /// <summary>What the Revit family says: "From the family: Bosch LB1-UM06E-1, 6 W". Empty when it says nothing.</summary>
+        public string FamilyDataText =>
+            string.IsNullOrEmpty(_group.FamilyData?.Summary) ? "" : "From the family: " + _group.FamilyData.Summary;
+
+        /// <summary>Datasheet sensitivity (dB, 1 W / 1 m); empty = the SPL column is typed.</summary>
+        public string SensitivityText
+        {
+            get => Text(_group.Mapping.SensitivityDb);
+            set { _group.Mapping.SensitivityDb = Optional(value, 50, 130, "dB"); LevelChanged(); }
+        }
+
+        /// <summary>Tap power in W; empty = unknown.</summary>
+        public string TapPowerText
+        {
+            get => Text(_group.Mapping.TapPowerW);
+            set { _group.Mapping.TapPowerW = Optional(value, 0.05, 5000, "W"); LevelChanged(); }
+        }
+
+        /// <summary>How the SPL column came about, or what is missing to calculate it.</summary>
+        public string LevelText
+        {
+            get
+            {
+                SpeakerProfileMapping m = _group.Mapping;
+                if (m.LevelIsCalculated)
+                    return $"SPL at 1 m: {Text(m.OnAxisSplDb)} dB, from {Text(m.SensitivityDb)} dB at {Text(m.TapPowerW)} W.";
+                if (m.SensitivityDb != null) return $"Enter the tap power too. Until then the SPL stays {Text(m.OnAxisSplDb)} dB.";
+                if (m.TapPowerW != null) return $"Enter the sensitivity to calculate the SPL. Until then it stays {Text(m.OnAxisSplDb)} dB.";
+                return "Enter both to calculate the SPL, or type it in the table.";
+            }
+        }
+
+        /// <summary>Degrees the type's wall speakers tilt down (negative = up).</summary>
+        public string TiltText
+        {
+            get => Text(_group.Mapping.TiltDownDeg);
+            set
+            {
+                _group.Mapping.TiltDownDeg = Optional(value, -89, 89, "°") ?? 0;
+                OnPropertyChanged(nameof(TiltText));
+            }
+        }
+
+        private void LevelChanged()
+        {
+            _group.Mapping.UpdateLevel();
+            OnPropertyChanged(nameof(SensitivityText));
+            OnPropertyChanged(nameof(TapPowerText));
+            OnPropertyChanged(nameof(OnAxisSplDb));
+            OnPropertyChanged(nameof(LevelText));
+        }
+
+        private static string Text(double? v) => v?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
+
+        /// <summary>Empty = null; anything but a number in range throws, so the field shows why.</summary>
+        private static double? Optional(string text, double min, double max, string unit)
+        {
+            string t = (text ?? "").Trim().Replace(',', '.');
+            if (t.Length == 0) return null;
+            if (!double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out double v))
+                throw new ArgumentException("Enter a number.");
+            if (!(v >= min && v <= max))
+                throw new ArgumentException($"Enter a value from {Text(min)} to {Text(max)} {unit}.");
+            return v;
+        }
+
         // --- Profile mapping ---
 
         public ProfileSourceType ProfileSource
@@ -96,23 +185,16 @@ namespace SoundCalcs.UI.ViewModels
         public bool IsSimpleConical => ProfileSource == ProfileSourceType.SimpleConical;
         public bool IsWallMounted => ProfileSource == ProfileSourceType.WallMounted;
 
-        public string GllFilePath
-        {
-            get => _group.Mapping.GllFilePath;
-            set
-            {
-                _group.Mapping.GllFilePath = value;
-                OnPropertyChanged(nameof(GllFilePath));
-            }
-        }
-
         public double OnAxisSplDb
         {
             get => _group.Mapping.OnAxisSplDb;
             set
             {
+                if (value == _group.Mapping.OnAxisSplDb) return;
                 _group.Mapping.OnAxisSplDb = value;
-                OnPropertyChanged(nameof(OnAxisSplDb));
+                // A typed level replaces the calculated one
+                _group.Mapping.SensitivityDb = null;
+                LevelChanged();
             }
         }
 
@@ -171,7 +253,7 @@ namespace SoundCalcs.UI.ViewModels
             set
             {
                 _group.Mapping.DirectivityFilePath = value?.Trim().Trim('"') ?? "";
-                OnPropertyChanged(nameof(DirectivityFilePath));
+                DirectivityChanged();
             }
         }
 
@@ -216,8 +298,11 @@ namespace SoundCalcs.UI.ViewModels
             OnPropertyChanged(nameof(ProfileSource));
             OnPropertyChanged(nameof(IsGllFile));
             OnPropertyChanged(nameof(IsSimpleConical));
-            OnPropertyChanged(nameof(GllFilePath));
             OnPropertyChanged(nameof(OnAxisSplDb));
+            OnPropertyChanged(nameof(SensitivityText));
+            OnPropertyChanged(nameof(TapPowerText));
+            OnPropertyChanged(nameof(LevelText));
+            OnPropertyChanged(nameof(TiltText));
             OnPropertyChanged(nameof(ConeHalfAngleDeg));
             OnPropertyChanged(nameof(OffAxisAttenuationDb));
             OnPropertyChanged(nameof(IsWallMounted));
@@ -226,7 +311,7 @@ namespace SoundCalcs.UI.ViewModels
             OnPropertyChanged(nameof(CoverageText));
             OnPropertyChanged(nameof(CoverageSummary));
             OnPropertyChanged(nameof(ConeFullAngleText));
-            OnPropertyChanged(nameof(DirectivityFilePath));
+            DirectivityChanged();
             Response.Refresh();
             Coverage.Refresh();
         }

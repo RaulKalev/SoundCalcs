@@ -36,6 +36,9 @@ namespace SoundCalcs.Domain
         /// <summary>The speakers the run will use (after the A/B line filter).</summary>
         public List<SpeakerInstance> IncludedSpeakers { get; set; } = new List<SpeakerInstance>();
 
+        /// <summary>The settings of the speaker types the run will use.</summary>
+        public List<SpeakerProfileMapping> SpeakerTypes { get; set; } = new List<SpeakerProfileMapping>();
+
         /// <summary>"A line" / "B line" when a line filter is on, else null.</summary>
         public string LineFilterName { get; set; }
 
@@ -137,6 +140,8 @@ namespace SoundCalcs.Domain
                         $"They were picked in {Name(input.SpeakersProjectName)}. Pick them again in this project.", "Speakers"));
             }
 
+            if (included.Count > 0) CheckDirectivity(items, input.SpeakerTypes);
+
             // ── Do the speakers belong to the boundary? ──
             if (hasBoundary && included.Count > 0)
             {
@@ -176,6 +181,27 @@ namespace SoundCalcs.Domain
                     $"need{(input.InvalidFieldCount == 1 ? "s" : "")} a value in range.", "Room"));
 
             return items;
+        }
+
+        /// <summary>Types whose directivity is not what the user asked for: the run would use a generic cone.</summary>
+        static void CheckDirectivity(List<PreflightItem> items, List<SpeakerProfileMapping> types)
+        {
+            var all = types ?? new List<SpeakerProfileMapping>();
+            int gll = all.Count(m => m.ProfileSource == ProfileSourceType.GllFile);
+            if (gll > 0)
+                items.Add(Warning("GLL files are not read",
+                    $"{gll} speaker type{Plural(gll)} would use a generic 140° cone. Choose another profile, or a directivity CSV file.", "Speakers"));
+
+            foreach (SpeakerProfileMapping m in all)
+            {
+                if (string.IsNullOrWhiteSpace(m.DirectivityFilePath) || m.ProfileSource == ProfileSourceType.GllFile) continue;
+                if (m.ProfileSource == ProfileSourceType.SimpleOmni)
+                    items.Add(Warning("Directivity file is not used",
+                        $"{m.TypeKey} is set to omnidirectional. Choose the ceiling or wall profile to use its CSV file.", "Speakers"));
+                else if (!PolarTable.TryLoad(m.DirectivityFilePath, out _, out string error))
+                    items.Add(Warning("Directivity file can't be read",
+                        $"{m.TypeKey} would use the cone model instead. {error}", "Speakers"));
+            }
         }
 
         public static bool CanRun(IEnumerable<PreflightItem> items) => !items.Any(i => i.IsBlocker);
