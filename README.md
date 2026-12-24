@@ -65,7 +65,7 @@ Report/            Report content (room statistics, criteria, plan figures, EN/E
 Report/Pdf/        SkiaSharp painter: pages for the PDF, the dialog preview and the harness PNGs
 Revit/             Revit API helpers (data collector, dispatcher, compat shims)
 UI/                WPF panel (MainWindow, MainViewModel, converters, themes)
-Visualization/     FilledRegionRenderer — heatmap drawing (one see-through picture, or filled regions as a fallback)
+Visualization/     FilledRegionRenderer — heatmap drawing (one see-through picture, or filled regions when the view hides pictures)
 Assets/            Ribbon icon
 Properties/        AssemblyInfo, application settings
 ```

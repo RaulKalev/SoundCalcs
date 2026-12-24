@@ -3031,7 +3031,7 @@ namespace SoundCalcs.UI.ViewModels
                         return;
                     }
 
-                    _renderer.Render(doc, view, output,
+                    string note = _renderer.Render(doc, view, output,
                         _selectedVisualizationMode,
                         UseMinSplThreshold ? MinSplThreshold : (double?)null);
                     int bi = GetOctaveBandIndex(_selectedVisualizationMode);
@@ -3040,7 +3040,8 @@ namespace SoundCalcs.UI.ViewModels
                         : _selectedVisualizationMode == VisualizationMode.C80   ? "C80 (Clarity)"
                         : bi >= 0 ? $"SPL @{OctaveBands.Labels[bi]} Hz"
                         : "SPL";
-                    SetStatusFromRevitThread($"{modeLabel} heatmap rendered: {output.Results.Count} points on '{view.Name}'");
+                    SetStatusFromRevitThread($"{modeLabel} heatmap rendered: {output.Results.Count} points on '{view.Name}'"
+                        + (note == null ? "" : ". " + note));
                     // Refresh legend so it shows the actual rendered min/max range
                     _uiDispatcher?.Invoke(
                         () => OnPropertyChanged(nameof(LegendItems)));
