@@ -245,10 +245,16 @@ namespace SoundCalcs.UI.ViewModels
             if (sameFloor) ResolveStoredFloor(doc);
             // The phase counts as in the plan the walls were detected in (else as in the model's last phase)
             var plan = _detection.PlanViewId != 0 ? doc.GetElement(RevitCompat.ToElementId(_detection.PlanViewId)) as View : null;
-            var reader = new ModelWallReader(doc, plan, _detection.CutElevationM);
+            var options = new ModelWallBuildOptions();
+            FloorCut floor = null;
+            if (_detection.CutElevationM is double cut)
+                floor = new FloorCut(_detection.LevelElevationM ?? cut - options.ProbeHeightM, cut);
+            var reader = new ModelWallReader(doc, plan, floor);
 
             var sources = new List<WallSource>();
-            foreach (WallModelRowViewModel model in WallModels.Where(m => m.IsUsed))
+            List<WallModelRowViewModel> used = WallModels.Where(m => m.IsUsed).ToList();
+            reader.FindHigherFloors(used.Any(m => m.Link == null), used.Where(m => m.Link != null).Select(m => m.Link));
+            foreach (WallModelRowViewModel model in used)
             {
                 if (model.Link == null) sources.Add(reader.ReadHost(model.Name));
                 else sources.AddRange(reader.ReadLink(model.Link));
@@ -257,12 +263,7 @@ namespace SoundCalcs.UI.ViewModels
 
             List<string> fileNotes = LoadIfcFiles(sources);
 
-            var options = new ModelWallBuildOptions();
-            if (_detection.CutElevationM is double cut)
-            {
-                options.LevelElevationM = _detection.LevelElevationM ?? cut - options.ProbeHeightM;
-                options.ProbeHeightM = cut - options.LevelElevationM.Value;
-            }
+            options.Floor = reader.Floor;
             _lastDetection = ModelWallBuilder.Build(sources, options);
             foreach (WallModelRowViewModel model in WallModels)
                 model.ShowFound(!model.IsUsed ? "" : string.Join("\n", _lastDetection.Sources.Where(s => s.LinkInstanceId == model.Id)
@@ -298,7 +299,10 @@ namespace SoundCalcs.UI.ViewModels
         private string DetectionSummary(List<WallLineGroup> groups)
         {
             int models = _lastDetection.Sources.Count(s => s.HasWalls);
+            FloorCut floor = _lastDetection.Floor;
             return $"{_lastDetection.WallCount} walls, {groups.Count} types" + (models > 1 ? $", from {models} models" : "") + WallFloorNote() +
+                (floor != null && floor.RaisedM.Count > 0
+                    ? $", with the part of the floor {string.Join(" and ", floor.RaisedM.Select(z => (z - floor.LevelM).ToString("F1")))} m higher" : "") +
                 (_lastDetection.Duplicates > 0 ? $"; {_lastDetection.Duplicates} found in two models counted once" : "");
         }
 

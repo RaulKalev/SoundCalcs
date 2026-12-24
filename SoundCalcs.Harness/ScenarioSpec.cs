@@ -27,6 +27,9 @@ namespace SoundCalcs.Harness
         /// <summary>Wall height in metres; 0 = full height (as the Height column in the plugin).</summary>
         public double HeightM { get; set; }
 
+        /// <summary>Elevation of the higher part of the storey it stands on; null = the main floor.</summary>
+        public double? RaisedFloorM { get; set; }
+
         /// <summary>A free-standing column's outline: it blocks sound but does not reflect it.</summary>
         public bool IsObstacle { get; set; }
 
@@ -132,7 +135,8 @@ namespace SoundCalcs.Harness
         {
             Start = new Vec2(w.X1, w.Y1),
             End = new Vec2(w.X2, w.Y2),
-            BaseElevationM = LevelElevationM,
+            BaseElevationM = w.RaisedFloorM ?? LevelElevationM,
+            RaisedFloorM = w.RaisedFloorM,
             HeightM = 3.0,
             ThicknessM = w.ThicknessM
         }).ToList();

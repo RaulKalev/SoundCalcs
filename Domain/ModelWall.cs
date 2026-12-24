@@ -35,7 +35,7 @@ namespace SoundCalcs.Domain
         /// <summary>All its vertices in plan: the fallback when no outline could be read.</summary>
         public List<Vec2> Points { get; set; } = new List<Vec2>();
         /// <summary>
-        /// Its section at the plan's cut height, per solid (<see cref="WallSection.Slice"/>); null when it was not read. An
+        /// Its section at the height it is looked at (<see cref="FloorPlace.CutM"/>), per solid (<see cref="WallSection.Slice"/>); null when it was not read. An
         /// empty list means there is nothing of the wall at that height (an opening over its whole length).
         /// </summary>
         public List<List<SectionEdge>> Section { get; set; }
@@ -158,6 +158,11 @@ namespace SoundCalcs.Domain
         public double? LevelElevationM { get; set; }
         public double ProbeHeightM { get; set; } = 1.2;
 
+        /// <summary>
+        /// The storey with its higher parts, when the reader has seen every door; null finds them from the doors given.
+        /// </summary>
+        public FloorCut Floor { get; set; }
+
         /// <summary>The original IFC file when the walls of one IFC link are passed without a <see cref="WallSource"/>.</summary>
         public IfcFileData File { get; set; }
 
@@ -171,6 +176,9 @@ namespace SoundCalcs.Domain
     public class ModelWallBuildResult
     {
         public List<WallLineGroup> Groups { get; set; } = new List<WallLineGroup>();
+
+        /// <summary>The storey the walls stand on, with its higher parts; null when every storey was asked for.</summary>
+        public FloorCut Floor { get; set; }
 
         /// <summary>What was found in each model, in the order they were given.</summary>
         public List<WallSourceReport> Sources { get; set; } = new List<WallSourceReport>();

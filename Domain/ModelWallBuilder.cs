@@ -36,6 +36,12 @@ namespace SoundCalcs.Domain
         /// <summary>Ends the row names of IFC links' walls: saved settings are found again by it.</summary>
         public const string GroupSuffix = " (IFC)";
 
+        /// <summary>
+        /// Added to a wall type's name for its low walls when it has walls of full height too: they are a row of their own,
+        /// because a row has one height.
+        /// </summary>
+        public const string LowSuffix = ", low";
+
         /// <summary>The row of openings with no door or window in them.</summary>
         public const string EmptyOpeningGroup = "Opening (no door)";
 
@@ -52,8 +58,29 @@ namespace SoundCalcs.Domain
             var walls = new List<PlacedWall>();
             var openings = new List<PlacedWall>();
             var columns = new List<PlacedWall>();
-            foreach (WallSource source in sources ?? Enumerable.Empty<WallSource>())
-                ReadSource(source, result, options, groups, walls, openings, columns);
+            var above = new List<PlacedWall>();
+            List<WallSource> models = (sources ?? Enumerable.Empty<WallSource>()).ToList();
+            result.Floor = options.Floor ?? (options.LevelElevationM is double level
+                ? new FloorCut(level, level + options.ProbeHeightM, models.SelectMany(s => s.Walls)
+                    .Where(w => w.Kind == ModelWallKind.Door).Select(w => (w.BaseZ, w.TopZ)))
+                : null);
+            foreach (WallSource source in models)
+                ReadSource(source, result, options, groups, walls, openings, columns, above);
+
+            // A low wall with glass or another wall on it closes the room all the same
+            WallMerge.CloseLowWalls(walls, above.Concat(walls.Concat(openings).Where(w => w.IsHigher)).ToList());
+            foreach (PlacedWall o in openings.Where(o => o.IsHigher && o.Wall.Kind == ModelWallKind.Window && WallMerge.IsOverLowerWall(o, walls)).ToList())
+            {
+                openings.Remove(o);
+                o.Source.OtherLevel++;
+            }
+
+            SeparateLowWalls(walls, groups);
+            foreach (PlacedWall w in walls.Where(w => !w.IsOpening).Concat(openings).Concat(columns))
+            {
+                groups[w.Group].Thickness.Add(w.Piece?.ThicknessM ?? 0.3);
+                groups[w.Group].Height.Add(w.Encloses ? 0 : w.HeightM);
+            }
 
             // The wall type of each row, guessed from all its walls: it decides which of two models' walls stays
             foreach (GroupAcc g in groups.Values) GuessType(g);
@@ -75,6 +102,7 @@ namespace SoundCalcs.Domain
             var all = walls.Concat(openings).ToList();
             WallFootprint.JoinEnds(all.Select(w => w.Piece).ToList());
             all.AddRange(WallMerge.Ties(all));
+            all.AddRange(WallMerge.CloseTouching(all));
 
             // Columns: their plan outline, unless they stand inside a wall (the wall already blocks there) or in
             // another column (the core of a clad one, or the same one in another model)
@@ -107,12 +135,13 @@ namespace SoundCalcs.Domain
             foreach (PlacedWall w in all)
             {
                 WallLineGroup g = w.IsOpening ? EmptyOpenings(groups) : groups[w.Group].Group;
-                double height = Math.Max(0, w.Wall.TopZ - w.Wall.BaseZ);
+                double height = w.HeightM;
                 var seg = new WallSegment2D
                 {
                     Start = w.Piece.Start,
                     End = w.Piece.End,
-                    BaseElevationM = w.Wall.BaseZ,
+                    BaseElevationM = w.BaseM,
+                    RaisedFloorM = w.IsHigher ? w.FloorM : (double?)null,
                     HeightM = height > 0.01 ? height : 3.0,
                     ThicknessM = w.Piece.ThicknessM
                 };
@@ -148,7 +177,8 @@ namespace SoundCalcs.Domain
         /// The walls, doors, windows and columns of one model that stand on the floor, as pieces, each in its walls-table row.
         /// </summary>
         private static void ReadSource(WallSource source, ModelWallBuildResult result, ModelWallBuildOptions options,
-            Dictionary<string, GroupAcc> groups, List<PlacedWall> placedWalls, List<PlacedWall> placedOpenings, List<PlacedWall> placedColumns)
+            Dictionary<string, GroupAcc> groups, List<PlacedWall> placedWalls, List<PlacedWall> placedOpenings, List<PlacedWall> placedColumns,
+            List<PlacedWall> above)
         {
             var report = new WallSourceReport
             {
@@ -160,13 +190,32 @@ namespace SoundCalcs.Domain
             string suffix = source.IsIfc ? GroupSuffix : "";
 
             var standing = new List<ModelWall>();
+            var places = new Dictionary<ModelWall, FloorPlace>();
             foreach (ModelWall w in source.Walls)
             {
-                if (options.LevelElevationM is double level && !JobInputBuilder.StandsAt(w.BaseZ, w.TopZ, level + options.ProbeHeightM)) report.OtherLevel++;
-                else standing.Add(w);
+                if (result.Floor != null)
+                {
+                    FloorPlace? at = result.Floor.At(w.BaseZ, w.TopZ, w.Kind == ModelWallKind.Window);
+                    if (at == null || (at.Value.OnlyOnLowWall && w.Kind != ModelWallKind.Wall && w.Kind != ModelWallKind.Window)) { report.OtherLevel++; continue; }
+                    places[w] = at.Value;
+                }
+                standing.Add(w);
             }
+            bool OnTop(ModelWall w) => places.TryGetValue(w, out FloorPlace at) && at.OnlyOnLowWall;
             var walls = standing.Where(w => w.Kind == ModelWallKind.Wall).ToList();
-            report.WallCount = walls.Count;
+            report.WallCount = walls.Count(w => !OnTop(w));
+            report.OtherLevel += standing.Count(OnTop);
+
+            PlacedWall AsPlaced(ModelWall w, WallPiece piece, string group)
+            {
+                bool known = places.TryGetValue(w, out FloorPlace at);
+                double baseM = known ? Math.Max(w.BaseZ, at.FloorM) : w.BaseZ, height = Math.Max(0, w.TopZ - baseM);
+                return new PlacedWall
+                {
+                    Wall = w, Source = report, SourceIndex = index, Group = group, Piece = piece, IsHigher = known && at.IsHigher,
+                    FloorM = known ? at.FloorM : w.BaseZ, BaseM = baseM, HeightM = height, Encloses = height <= 0 || height >= JobInputBuilder.EnclosingHeightM
+                };
+            }
 
             PlacedWall Place(ModelWall w, IfcFileWall fw, string name, WallPiece piece)
             {
@@ -178,14 +227,9 @@ namespace SoundCalcs.Domain
                 g.IsGlazed |= w.IsGlazed;
                 foreach (string m in new[] { w.Hint ?? "" }.Concat(w.Materials).Concat(fw?.Materials ?? new List<string>()))
                     if (m.Length > 0 && !g.Words.Contains(m)) g.Words.Add(m);
-                double height = Math.Max(0, w.TopZ - w.BaseZ);
-                g.Height.Add(height);
-                g.Thickness.Add(piece?.ThicknessM ?? 0.3);
-                return new PlacedWall
-                {
-                    Wall = w, Source = report, SourceIndex = index, Group = name, Piece = piece, IsRated = rated,
-                    Encloses = height <= 0 || height >= JobInputBuilder.EnclosingHeightM
-                };
+                PlacedWall placed = AsPlaced(w, piece, name);
+                placed.IsRated = rated;
+                return placed;
             }
 
             // Doors and windows: the long axis of their plan footprint (a leaf, a glass pane, a frame)
@@ -196,6 +240,7 @@ namespace SoundCalcs.Domain
                     : o.Points.Count >= 3 ? WallFootprint.FromPoints(o.Points) : null;
                 if (p == null || p.Length < 0.1 || p.ThicknessM > WallFootprint.MaxThicknessM) { report.Unusable++; continue; }
                 p.ThicknessM = Math.Max(p.ThicknessM, 0.02);
+                if (OnTop(o)) { above.Add(AsPlaced(o, p, "")); continue; }
                 string name = (string.IsNullOrWhiteSpace(o.GroupName) ? OpeningGroupName(o.Kind, "") : o.GroupName) + suffix;
                 placedOpenings.Add(Place(o, null, name, p));
             }
@@ -203,6 +248,8 @@ namespace SoundCalcs.Domain
             // Centerlines from the shapes, on the middle of the body the section shows
             var fromShape = new Dictionary<ModelWall, (List<WallPiece> Pieces, WallFootprintMethod Method)>();
             foreach (ModelWall w in walls) fromShape[w] = FromShape(w);
+            foreach (ModelWall w in walls.Where(OnTop)) above.AddRange(fromShape[w].Pieces.Select(p => AsPlaced(w, p, "")));
+            walls.RemoveAll(OnTop);
 
             // Centerlines from the file, fitted onto the shapes
             var fromFile = new Dictionary<ModelWall, (List<WallPiece> Pieces, IfcFileWall Wall)>();
@@ -227,11 +274,37 @@ namespace SoundCalcs.Domain
                 List<WallPiece> body = WithoutOpenings(pieces, w.Section, out List<WallPiece> open);
                 foreach (WallPiece p in body) placedWalls.Add(Place(w, fw, name, p));
                 foreach (WallPiece p in open)
-                    placedWalls.Add(new PlacedWall { Wall = w, Source = report, SourceIndex = index, Group = EmptyOpeningGroup, Piece = p, IsOpening = true });
+                {
+                    PlacedWall opening = AsPlaced(w, p, EmptyOpeningGroup);
+                    opening.IsOpening = true;
+                    opening.Encloses = false;
+                    placedWalls.Add(opening);
+                }
             }
 
             foreach (ModelWall c in standing.Where(w => w.Kind == ModelWallKind.Column))
                 placedColumns.Add(Place(c, null, "Column " + (string.IsNullOrWhiteSpace(c.GroupName) ? "" : c.GroupName).Trim() + suffix, null));
+        }
+
+        /// <summary>Gives the low walls of a type that has walls of full height too a row of their own.</summary>
+        private static void SeparateLowWalls(List<PlacedWall> walls, Dictionary<string, GroupAcc> groups)
+        {
+            foreach (var type in walls.Where(w => !w.IsOpening).GroupBy(w => w.Group).ToList())
+            {
+                List<PlacedWall> low = type.Where(w => !w.Encloses).ToList();
+                if (low.Count == 0 || low.Count == type.Count()) continue;
+                GroupAcc full = groups[type.Key];
+                string name = type.Key.EndsWith(GroupSuffix, StringComparison.Ordinal)
+                    ? type.Key.Substring(0, type.Key.Length - GroupSuffix.Length) + LowSuffix + GroupSuffix : type.Key + LowSuffix;
+                var g = new GroupAcc
+                {
+                    Kind = full.Kind, IsGlazed = full.IsGlazed, Rating = full.Rating,
+                    Group = new WallLineGroup { LineStyleName = name, UserEdited = false, Models = new List<string>() }
+                };
+                g.Words.AddRange(full.Words);
+                groups[name] = g;
+                foreach (PlacedWall w in low) w.Group = name;
+            }
         }
 
         /// <summary>First guess of a row's wall type and height, from everything in it.</summary>
@@ -255,9 +328,9 @@ namespace SoundCalcs.Domain
             {
                 g.Group.WallType = g.IsGlazed ? WallTypeEstimator.EstimateOpening(names + " curtain wall", false, g.Rating)
                     : WallTypeEstimator.Estimate(names, thickness, g.Rating);
-                // Low walls (screens, parapets) as tall as modelled; others full height
+                // Low walls (screens, parapets) as tall as modelled, above the floor; others full height
                 double h = WallSection.Median(g.Height);
-                g.Group.HeightM = h > 0.1 && h < JobInputBuilder.EnclosingHeightM ? Math.Round(h, 2) : 0;
+                g.Group.HeightM = h > 0 ? Math.Max(0.1, Math.Round(h, 2)) : 0;
             }
             else
             {

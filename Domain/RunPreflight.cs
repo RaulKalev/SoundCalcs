@@ -159,7 +159,7 @@ namespace SoundCalcs.Domain
 
                 double floor = input.Boundary[0].FloorElevationM;
                 var otherLevel = included
-                    .Where(s => !string.IsNullOrEmpty(s.LevelName) && Math.Abs(s.LevelElevationM - floor) > LevelToleranceM)
+                    .Where(s => !string.IsNullOrEmpty(s.LevelName) && Math.Abs(s.LevelElevationM - floor) > LevelToleranceM && !IsOnRaisedFloor(s, input.Rooms))
                     .ToList();
                 if (otherLevel.Count > 0)
                 {
@@ -232,6 +232,13 @@ namespace SoundCalcs.Domain
             PreflightItem b = items.FirstOrDefault(i => i.IsBlocker);
             return b == null ? null : $"{b.Title}. {b.Detail}";
         }
+
+        /// <summary>
+        /// Whether the speaker stands in a room half a floor up (<see cref="RoomPolygon.RaisedM"/>) on that part's own level:
+        /// its listeners stand there too.
+        /// </summary>
+        public static bool IsOnRaisedFloor(SpeakerInstance s, IEnumerable<RoomPolygon> rooms) => rooms != null &&
+            rooms.Any(r => r.RaisedM > 0 && JobInputBuilder.IsOnFloorOf(s, r) && IsInsideOrNear(new[] { r }, s.Position));
 
         /// <summary>True when the point lies inside a boundary polygon or within <see cref="EdgeToleranceM"/> of its outline.</summary>
         public static bool IsInsideOrNear(IEnumerable<RoomPolygon> boundary, Vec3 position)

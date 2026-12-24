@@ -1541,7 +1541,8 @@ namespace SoundCalcs.UI.ViewModels
             var families = new HashSet<string>(SpeakerGroups.Select(g => g.FamilyName));
             List<SpeakerInstance> found = new RevitDataCollector(doc).FindSpeakers(
                 RevitDataCollector.ParseCategory(SpeakerCategoryName), families, AbLineParameterName, out int otherDevices);
-            List<SpeakerInstance> inside = SpeakerFinder.InsideBoundary(found, boundary, out int otherLevels);
+            List<SpeakerInstance> inside = SpeakerFinder.InsideBoundary(found, boundary, out int otherLevels,
+                JobInputBuilder.BuildRooms(boundary, EnclosingSegments()));
             FileLogger.Log($"AddSpeakersInBoundary: {found.Count} speakers in the model, {inside.Count} inside, " +
                 $"{otherLevels} inside in plan on other levels, {otherDevices} other devices");
 

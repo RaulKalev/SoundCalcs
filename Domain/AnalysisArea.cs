@@ -260,7 +260,11 @@ namespace SoundCalcs.Domain
             {
                 sb.Append("W:"); S(g.WallType?.Key); N(g.HeightM); S(g.IsObstacle.ToString());
                 B(g.EffectiveInsulation);   // the type's own too: results from before a type's values changed are out of date
-                foreach (WallSegment2D seg in g.Segments) { P(seg.Start); P(seg.End); N(seg.ThicknessM); N(seg.HeightM); N(seg.BaseElevationM); }
+                foreach (WallSegment2D seg in g.Segments)
+                {
+                    P(seg.Start); P(seg.End); N(seg.ThicknessM); N(seg.HeightM); N(seg.BaseElevationM);
+                    if (seg.RaisedFloorM is double raised) { sb.Append("F:"); N(raised); }
+                }
             }
             foreach (SpeakerTypeGroup g in a.SpeakerGroups ?? new List<SpeakerTypeGroup>())
             {

@@ -16,6 +16,10 @@ namespace SoundCalcs.Domain
         public bool IsOpening;
         /// <summary>What is left of a wall another one covers in part.</summary>
         public bool IsRest;
+        /// <summary>It stands on a higher part of the floor (<see cref="FloorPlace.IsHigher"/>).</summary>
+        public bool IsHigher;
+        /// <summary>The floor it stands on, where it starts (not lower than its floor), and its height from there.</summary>
+        public double FloorM, BaseM, HeightM;
         // What decides which of two walls at the same place stays
         public bool Encloses, IsRated;
         public int Rating;
@@ -98,6 +102,41 @@ namespace SoundCalcs.Domain
                     walls.First(w => ReferenceEquals(w.Wall, kv.Key)).Source.Duplicates++;
             return kept;
         }
+
+        /// <summary>
+        /// Marks the low walls that something stands on (the window above a sill wall, a glass partition on a parapet) as
+        /// closing the room.
+        /// </summary>
+        public static void CloseLowWalls(List<PlacedWall> walls, List<PlacedWall> higher)
+        {
+            foreach (PlacedWall w in walls.Where(w => !w.IsOpening && !w.Encloses))
+            {
+                var free = new List<(double Lo, double Hi)> { (0, w.Piece.Length) };
+                foreach (PlacedWall h in higher)
+                    if (!ReferenceEquals(h.Wall, w.Wall) && StandsOn(h, w) && AtTheSamePlace(w.Piece, h.Piece, out double lo, out double hi))
+                        free = Without(free, lo, hi);
+                if (free.Sum(f => f.Hi - f.Lo) <= 0.5 * w.Piece.Length) w.Encloses = true;
+            }
+        }
+
+        /// <summary>
+        /// Whether a window from above the plan's cut belongs to a wall of the main floor: high up in it, or on top of
+        /// it when it is low. That wall already closes the room at ear height.
+        /// </summary>
+        public static bool IsOverLowerWall(PlacedWall window, List<PlacedWall> walls)
+        {
+            double held = 0;
+            foreach (PlacedWall w in walls.Where(w => !w.IsHigher && !w.IsOpening))
+                if ((w.Wall.TopZ >= window.Wall.TopZ || StandsOn(window, w)) && AtTheSamePlace(window.Piece, w.Piece, out double lo, out double hi))
+                    held += hi - lo;
+            return held >= 0.5 * window.Piece.Length;
+        }
+
+        private static bool StandsOn(PlacedWall upper, PlacedWall lower) =>
+            upper.Wall.BaseZ >= lower.Wall.TopZ - 0.1 && upper.Wall.BaseZ <= lower.Wall.TopZ + 0.3;
+
+        private static bool AtTheSamePlace(WallPiece piece, WallPiece other, out double lo, out double hi) =>
+            Along(piece, other, (piece.ThicknessM + other.ThicknessM) / 2 + SameWallGapM, Math.Sin(12 * Math.PI / 180), out lo, out hi);
 
         /// <summary>
         /// Whether <paramref name="other"/> runs beside <paramref name="piece"/>, no farther than <paramref name="reachM"/> from
@@ -306,6 +345,54 @@ namespace SoundCalcs.Domain
                         ties.Add(w.With(new WallPiece { Start = end, End = to, ThicknessM = 0.02 }));
                 }
             return ties;
+        }
+
+        /// <summary>
+        /// Closes the places where the bodies of two walls touch but their middles don't meet: a concrete wall that stops at
+        /// the inner face of the outside wall, where another wall already meets its end. Without the short pieces returned the
+        /// two rooms either side of it would be one.
+        /// </summary>
+        public static List<PlacedWall> CloseTouching(IList<PlacedWall> walls)
+        {
+            const double jointM = 0.5;
+            // A door's shape is as deep as its open leaf or handles
+            double Body(PlacedWall w) => w.Wall.Kind == ModelWallKind.Wall ? w.Piece.ThicknessM : Math.Min(w.Piece.ThicknessM, 0.1);
+            var ties = new List<PlacedWall>();
+            var solid = walls.Where(w => !w.IsOpening && w.Piece.Length > 1e-6).ToList();
+            foreach (PlacedWall w in solid)
+                foreach (Vec2 end in new[] { w.Piece.Start, w.Piece.End })
+                {
+                    List<PlacedWall> here = null;
+                    foreach (PlacedWall o in solid)
+                    {
+                        if (ReferenceEquals(o, w)) continue;
+                        Vec2 to = ModelWallBuilder.ClosestOnSegment(end, o.Piece.Start, o.Piece.End);
+                        double apart = Vec2.Distance(end, to);
+                        if (apart < 0.002 || apart > (Body(w) + Body(o)) / 2 + 0.01) continue;
+                        // Joined close by already: the wall itself runs over the other, or one that meets it here does
+                        here = here ?? solid.Concat(ties).Where(p => ReferenceEquals(p, w) ||
+                            Vec2.Distance(end, ModelWallBuilder.ClosestOnSegment(end, p.Piece.Start, p.Piece.End)) < 0.002).ToList();
+                        if (here.Any(p => Meet(p.Piece, o.Piece, end, jointM)) ||
+                            ties.Any(t => Meet(t.Piece, w.Piece, end, jointM) && Meet(t.Piece, o.Piece, end, jointM))) continue;
+                        var tie = w.With(new WallPiece { Start = end, End = to, ThicknessM = 0.02 });
+                        ties.Add(tie);
+                        here.Add(tie);
+                    }
+                }
+            return ties;
+        }
+
+        /// <summary>Whether two pieces touch or cross within <paramref name="reachM"/> of <paramref name="near"/>.</summary>
+        private static bool Meet(WallPiece a, WallPiece b, Vec2 near, double reachM)
+        {
+            bool At(Vec2 p, WallPiece on) => Vec2.Distance(p, near) <= reachM &&
+                Vec2.Distance(p, ModelWallBuilder.ClosestOnSegment(p, on.Start, on.End)) < 0.002;
+            if (At(a.Start, b) || At(a.End, b) || At(b.Start, a) || At(b.End, a)) return true;
+            Vec2 da = a.End - a.Start, db = b.End - b.Start;
+            double cross = Vec2.Cross(da, db);
+            if (Math.Abs(cross) < 1e-9) return false;
+            double t = Vec2.Cross(b.Start - a.Start, db) / cross, u = Vec2.Cross(b.Start - a.Start, da) / cross;
+            return t >= 0 && t <= 1 && u >= 0 && u <= 1 && Vec2.Distance(a.Start + da * t, near) <= reachM;
         }
     }
 }

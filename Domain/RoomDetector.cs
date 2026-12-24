@@ -61,10 +61,15 @@ namespace SoundCalcs.Domain
         /// <summary>
         /// Detect room polygons from wall segments.
         /// </summary>
-        public static List<RoomPolygon> DetectRooms(
-            List<WallSegment2D> walls,
-            double floorElevationM)
+        public static List<RoomPolygon> DetectRooms(List<WallSegment2D> walls, double floorElevationM) =>
+            DetectRooms(walls, floorElevationM, out _);
+
+        /// <param name="tooSmall">
+        /// What the walls close off that is no room: the inside of a column, the gap in a double wall, a narrow shaft.
+        /// </param>
+        public static List<RoomPolygon> DetectRooms(List<WallSegment2D> walls, double floorElevationM, out List<RoomPolygon> tooSmall)
         {
+            tooSmall = new List<RoomPolygon>();
             if (walls == null || walls.Count < 3)
             {
                 Debug.WriteLine("[SoundCalcs] Not enough walls for room detection.");
@@ -78,7 +83,11 @@ namespace SoundCalcs.Domain
                 double area = SignedArea(ring);
                 double perimeter = 0;
                 for (int i = 0; i < ring.Count; i++) perimeter += Vec2.Distance(ring[i], ring[(i + 1) % ring.Count]);
-                if (area < MinRoomAreaM2 || 2 * area / perimeter < MinRoomWidthM) continue;
+                if (area < MinRoomAreaM2 || 2 * area / perimeter < MinRoomWidthM)
+                {
+                    tooSmall.Add(new RoomPolygon { Vertices = ring, FloorElevationM = floorElevationM });
+                    continue;
+                }
                 rooms.Add(new RoomPolygon { Vertices = ring, FloorElevationM = floorElevationM });
             }
 

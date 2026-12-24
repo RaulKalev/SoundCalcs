@@ -405,13 +405,14 @@ namespace SoundCalcs.Compute
                         });
                     }
 
-                    // Floor reflection (always present)
-                    if (srcPos.Z - floorZ > FlushMountToleranceM)
+                    // Floor reflection (always present), off the floor of the speaker's own room: part of a storey can lie higher
+                    double roomFloorZ = srcRoom >= 0 ? input.Rooms[srcRoom].FloorElevationM : floorZ;
+                    if (srcPos.Z - roomFloorZ > FlushMountToleranceM)
                     {
                         horizImages.Add(new HorizontalImageSource
                         {
-                            ImagePos3D = new Vec3(srcPos.X, srcPos.Y, 2.0 * floorZ - srcPos.Z),
-                            SurfaceZ = floorZ,
+                            ImagePos3D = new Vec3(srcPos.X, srcPos.Y, 2.0 * roomFloorZ - srcPos.Z),
+                            SurfaceZ = roomFloorZ,
                             SourceIndex = s,
                             ReflectionCoeffByBand = floorCoeffs
                         });

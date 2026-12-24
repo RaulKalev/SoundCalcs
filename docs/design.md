@@ -90,8 +90,8 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   that copy, with Undo. Results are not stored (they stay in each computer's job files).
 - The Model page starts with **Walls from the model**: *Detect walls* and a row per model (the open one and every link)
   with a tick box, all ticked from the start. After a detection each row says what the model gave (*46 walls, 12 columns;
-  31 also in another model, counted once*), or why nothing (*No walls on this floor*, *Not loaded in Revit*). An IFC row can
-  take the original `.ifc`. **Lines instead of the model** below it is the fallback, with *Select lines* as a secondary button.
+  31 also in another model, counted once*), or why nothing (*No walls on this floor*, *Not loaded in Revit*). Models with
+  walls come first and unloaded links last; only a loaded IFC row with walls can take the original `.ifc`. **Lines instead of the model** below it is the fallback, with *Select lines* as a secondary button.
 - The linked models are listed when a project opens and again whenever the window comes to the front; the refresh button
   is only needed when a link changes while the window has the focus. *No linked models* appears after the model has been
   read, not before.

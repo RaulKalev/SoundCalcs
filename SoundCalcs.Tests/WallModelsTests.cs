@@ -32,8 +32,8 @@ namespace SoundCalcs.Tests
             return tris;
         }
 
-        public static List<SectionEdge> Section(Vec2 a, Vec2 b, double t, double z0 = 0, double z1 = 3) =>
-            WallSection.Slice(Bar(a, b, t, z0, z1), Cut);
+        public static List<SectionEdge> Section(Vec2 a, Vec2 b, double t, double z0 = 0, double z1 = 3, double cut = Cut) =>
+            WallSection.Slice(Bar(a, b, t, z0, z1), cut);
 
         public static List<Vec2> Outline(Vec2 a, Vec2 b, double t)
         {
@@ -109,6 +109,42 @@ namespace SoundCalcs.Tests
             SectionFit fit = WallSection.Fit(new WallPiece { Start = new Vec2(0, 0), End = new Vec2(6, 0), ThicknessM = 0.2 }, solids);
             Assert.Empty(fit.Gaps);
         }
+    }
+
+    public class FloorCutTests
+    {
+        // A floor at 39.17 m cut 1.2 m up, whose east part lies at 40.77 m, with the floors under and over it
+        static readonly FloorCut Floor = new FloorCut(39.17, 40.37, new[]
+        {
+            (34.37, 36.47), (39.17, 41.27), (40.77, 42.87), (40.78, 42.88), (40.77, 43.6), (40.06, 41.19), (40.9, 41.7), (43.97, 46.07)
+        });
+
+        [Fact]
+        public void DoorsTellTheHigherPart()
+        {
+            Assert.Equal(new[] { 40.77 }, Floor.RaisedM);
+            Assert.Empty(new FloorCut(39.17, 40.37).RaisedM);
+        }
+
+        [Theory]
+        [InlineData(39.17, 43.97, 40.37)]    // on the floor
+        [InlineData(34.37, 70.0, 40.37)]     // through the storeys
+        [InlineData(39.17, 40.41, 40.37)]    // a low wall
+        [InlineData(39.79, 43.08, 40.37)]    // glass on a sill
+        [InlineData(40.77, 43.6, 41.97)]     // on the higher part
+        [InlineData(40.41, 43.97, 41.97)]    // on its slab
+        [InlineData(40.2, 43.97, 41.97)]     // on its beam, just under the plan's cut
+        public void At_CutsEachWallAboveItsFloor(double baseM, double topM, double cutM) =>
+            Assert.Equal(cutM, Floor.At(baseM, topM).Value.CutM, 6);
+
+        [Theory]
+        [InlineData(34.37, 40.41)]           // carries the higher part
+        [InlineData(39.78, 40.77)]           // its edge
+        [InlineData(34.37, 39.0)]            // the floor below
+        [InlineData(43.97, 48.0)]            // the floor above
+        [InlineData(41.4, 43.6)]             // over a door
+        [InlineData(40.77, 41.7)]            // a parapet on the higher part, under its cut
+        public void At_LeavesOutWhatIsNotOnTheFloor(double baseM, double topM) => Assert.Null(Floor.At(baseM, topM));
     }
 
     public class WallModelsTests
@@ -325,12 +361,139 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
+        public void LowWallsOfAType_AreARowOfTheirOwn()
+        {
+            // The same type as a partition and as a 1.3 m screen, which starts under the floor finish
+            ModelWallBuildResult r = ModelWallBuilder.Build(With(Model("AR", true, Ifc("SS-01 150", new Vec2(0, 0), new Vec2(6, 0), 0.15),
+                Revit("SS-01 150", new Vec2(3, 1), new Vec2(3, 5), 0.15, -0.1, 1.3))), Ground);
+            Assert.Equal(new[] { "SS-01 150 (IFC)", "SS-01 150, low (IFC)" }, r.Groups.Select(g => g.LineStyleName));
+            Assert.Equal(new[] { 0, 1.3 }, r.Groups.Select(g => g.HeightM));
+            WallSegment2D low = Assert.Single(r.Groups[1].Segments);
+            Assert.Equal(0, low.BaseElevationM, 9);
+            Assert.Equal(1.3, low.HeightM, 9);
+            Assert.Equal(r.Groups[0].WallType.Key, r.Groups[1].WallType.Key);
+        }
+
+        [Fact]
+        public void ALowWallWithGlassOnIt_ClosesTheRoom()
+        {
+            // A sill wall just above ear height, the window on it a separate element: the plan's cut meets the sill only
+            ModelWall sill = Revit("Sein 200", new Vec2(0, 0), new Vec2(6, 0), 0.2, 0, 1.25);
+            var window = new ModelWall { Kind = ModelWallKind.Window, GroupName = "Windows", Points = Solid.Outline(new Vec2(0, 0), new Vec2(6, 0), 0.1), BaseZ = 1.25, TopZ = 3 };
+            WallLineGroup g = Assert.Single(ModelWallBuilder.Build(With(Model("AR", false, sill, window)), Ground).Groups);
+            Assert.Equal("Sein 200", g.LineStyleName);
+            Assert.True(JobInputBuilder.IsEnclosing(g));
+
+            // Over a short stretch only, the sill stays a low wall
+            window.Points = Solid.Outline(new Vec2(0, 0), new Vec2(2, 0), 0.1);
+            Assert.Equal(1.25, Assert.Single(ModelWallBuilder.Build(With(Model("AR", false, sill, window)), Ground).Groups).HeightM);
+        }
+
+        [Fact]
+        public void AHigherPartOfTheFloor_HasItsOwnWalls_NotThoseUnderIt()
+        {
+            const double up = 1.6;
+            ModelWall Up(string type, Vec2 a, Vec2 b, double t, double z1 = 4.4)
+            {
+                ModelWall w = Revit(type, a, b, t, up, z1);
+                w.Section = new List<List<SectionEdge>> { Solid.Section(a, b, t, up, z1, up + Solid.Cut) };
+                return w;
+            }
+            ModelWall DoorUp(string mark, Vec2 a, Vec2 b)
+            {
+                ModelWall d = Opening(ModelWallKind.Door, mark, a, b);
+                d.BaseZ = up;
+                d.TopZ = up + 2.1;
+                return d;
+            }
+            ModelWall Window(double x0, double y, double x1, double z0, double z1) => new ModelWall
+            {
+                Kind = ModelWallKind.Window, GroupName = "Windows", Points = Solid.Outline(new Vec2(x0, y), new Vec2(x1, y), 0.1), BaseZ = z0, TopZ = z1
+            };
+
+            // 12 × 6 m on the floor and, east of it, 8 × 6 m half a floor up, in two rooms. The engineer's model has what
+            // carries the higher part: a wall and a column from the floor below that end at its slab.
+            var ar = Model("AR", false, Shell().Select(w => { w.TopZ = 4.4; return w; }).Concat(new[]
+            {
+                Up("Exterior 300", new Vec2(12, 0), new Vec2(20, 0), 0.3), Up("Exterior 300", new Vec2(20, 0), new Vec2(20, 6), 0.3),
+                Up("Exterior 300", new Vec2(20, 6), new Vec2(12, 6), 0.3), Up("SS-01 150", new Vec2(16, 0), new Vec2(16, 6), 0.15),
+                DoorUp("U-1", new Vec2(16, 2), new Vec2(16, 2.9)), DoorUp("U-2", new Vec2(12, 3), new Vec2(12, 3.9)),
+                Window(13, 0, 15, up + 0.9, up + 2.4), Window(2, 0, 5, up + 0.9, up + 2.4)
+            }).ToArray());
+            var ek = Model("EK", false, Revit("Betoon 350", new Vec2(14, 0.5), new Vec2(18, 5.5), 0.35, -4.8, 1.2),
+                Revit("Betoon 200", new Vec2(12.5, 0), new Vec2(12.5, 6), 0.2, 0, 1.25), Column("Post", 18, 3, 0.3));
+            ek.Walls[2].BaseZ = -3.2;
+            ek.Walls[2].TopZ = 1.55;
+            ModelWallBuildResult r = ModelWallBuilder.Build(With(ar, ek), Ground);
+
+            Assert.Equal(new[] { up }, r.Floor.RaisedM);
+            Assert.Equal(3, Rooms(r));
+            PaidOnce(r, 16, 0.4, 5.6);
+            Assert.DoesNotContain(r.Groups, g => g.LineStyleName == "Betoon 350" || g.LineStyleName.StartsWith("Column"));
+            // The wall under the slab's edge starts on this floor: a low one there
+            Assert.Equal(1.25, r.Groups.Single(g => g.LineStyleName == "Betoon 200").HeightM);
+            Assert.Equal(2, r.Groups.Single(g => g.LineStyleName == "Door U").SegmentCount);
+            // Of the windows, the one in the higher part; the other is high up in the main floor's wall
+            WallSegment2D window = Assert.Single(r.Groups.Single(g => g.LineStyleName == "Windows").Segments);
+            Assert.InRange(window.Start.X, 12.9, 15.1);
+            Assert.All(r.Groups.Single(g => g.LineStyleName == "SS-01 150").Segments, s => Assert.Equal(up, s.BaseElevationM));
+        }
+
+        [Theory]
+        [InlineData(0.15, 2)]   // up to the outside wall's inner face
+        [InlineData(0.24, 2)]   // half its own thickness more: the corner touches
+        [InlineData(0.40, 1)]   // a real gap stays one
+        public void AWallThatStopsAtAnothersFace_ClosesTheRoom(double from, int rooms)
+        {
+            // In one model, so nothing says that the two belong together but that they touch
+            var concrete = Revit("Betoon 200", new Vec2(6, from), new Vec2(6, 6), 0.2);
+            Assert.Equal(rooms, Rooms(ModelWallBuilder.Build(With(Model("AR", false, Shell().Append(concrete).ToArray())), Ground)));
+            // Another wall meeting its end there does not close the gap either
+            var lining = Revit("Kips 40", new Vec2(6, from), new Vec2(8, from), 0.04);
+            Assert.Equal(rooms, Rooms(ModelWallBuilder.Build(With(Model("AR", false, Shell().Append(concrete).Append(lining).ToArray())), Ground)));
+        }
+
+        [Fact]
         public void ACurtainWall_IsGlass_WhateverItsName()
         {
             var curtain = new ModelWall { GroupName = "VS-05", IsGlazed = true, Centerline = { new Vec2(0, 0), new Vec2(6, 0) }, TopZ = 3 };
             WallLineGroup g = Assert.Single(ModelWallBuilder.Build(With(Model("AR", false, curtain)), Ground).Groups);
             Assert.Equal("glass_curtain", g.WallType.Key);
             Assert.Equal("VS-05", g.LineStyleName);   // a Revit wall keeps its type's name
+        }
+
+        [Fact]
+        public void Listeners_StandOnTheirRoomsFloor_AndNotInAColumn()
+        {
+            const double up = 1.6;
+            WallSegment2D Seg(double x0, double y0, double x1, double y1, bool raised = false) =>
+                new WallSegment2D { Start = new Vec2(x0, y0), End = new Vec2(x1, y1), RaisedFloorM = raised ? up : (double?)null };
+            // 6 × 6 m on the floor with a column in it, the room east of it half a floor up
+            var walls = new List<WallSegment2D>
+            {
+                Seg(0, 0, 6, 0), Seg(6, 0, 6, 6), Seg(6, 6, 0, 6), Seg(0, 6, 0, 0),
+                Seg(6, 0, 12, 0, true), Seg(12, 0, 12, 6, true), Seg(12, 6, 6, 6, true),
+                Seg(2.75, 2.75, 3.25, 2.75), Seg(3.25, 2.75, 3.25, 3.25), Seg(3.25, 3.25, 2.75, 3.25), Seg(2.75, 3.25, 2.75, 2.75)
+            };
+            var boundary = new RoomPolygon { Vertices = new List<Vec2> { new Vec2(0, 0), new Vec2(12, 0), new Vec2(12, 6), new Vec2(0, 6) } };
+            List<RoomPolygon> rooms = JobInputBuilder.BuildRooms(new[] { boundary }, walls).OrderBy(r => r.FloorElevationM).ToList();
+            Assert.Equal(new[] { 0, up }, rooms.Select(r => r.FloorElevationM));
+            Assert.Equal(new[] { 0, up }, rooms.Select(r => r.RaisedM));
+
+            var (_, receivers) = JobInputBuilder.BuildRoomsAndReceivers(new[] { boundary }, walls,
+                new AnalysisSettings { GridSpacingM = 0.25, ReceiverHeightM = 1.2 });
+            Assert.All(receivers, p => Assert.Equal(p.Position.X > 6 ? up + 1.2 : 1.2, p.Position.Z, 9));
+            Assert.DoesNotContain(receivers, p => Math.Abs(p.Position.X - 3) < 0.24 && Math.Abs(p.Position.Y - 3) < 0.24);
+            Assert.Equal(Enumerable.Range(0, receivers.Count), receivers.Select(p => p.Index));
+
+            // A speaker on that part's own level belongs there; one on the floor above it does not
+            SpeakerInstance S(int id, double x, double level) =>
+                new SpeakerInstance { ElementId = id, Position = new Vec3(x, 3, level + 2.5), LevelName = "L", LevelElevationM = level };
+            var found = SpeakerFinder.InsideBoundary(new[] { S(1, 9, up), S(2, 9, 0), S(3, 9, 4), S(4, 1, up), S(5, 1, 0) }, new[] { boundary }, out int other, rooms);
+            Assert.Equal(new[] { 1, 2, 5 }, found.Select(s => s.ElementId));
+            Assert.Equal(2, other);
+            Assert.True(RunPreflight.IsOnRaisedFloor(S(1, 9, up), rooms));
+            Assert.False(RunPreflight.IsOnRaisedFloor(S(4, 1, up), rooms));
         }
 
         [Fact]

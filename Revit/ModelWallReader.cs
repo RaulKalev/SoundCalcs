@@ -16,20 +16,50 @@ namespace SoundCalcs.Revit
     {
         private readonly Document _doc;
         private readonly ElementId _phase;
-        private readonly double? _cutM;
+
+        /// <summary>The storey read, with its higher parts once <see cref="FindHigherFloors"/> looked for them; null = every storey.</summary>
+        public FloorCut Floor { get; private set; }
 
         /// <summary>Links read so far: the same model linked directly and through another one is read once.</summary>
         private readonly List<(string Path, Transform Place)> _read = new List<(string, Transform)>();
 
         /// <param name="plan">The view whose phase counts: what it shows as demolished or not yet built is left out.</param>
-        /// <param name="cutElevM">Elevation of the plan's cut plane (metres); null reads every floor.</param>
-        public ModelWallReader(Document doc, View plan, double? cutElevM)
+        /// <param name="floor">The plan's floor and cut plane; null reads every floor.</param>
+        public ModelWallReader(Document doc, View plan, FloorCut floor)
         {
             _doc = doc ?? throw new ArgumentNullException(nameof(doc));
-            _cutM = cutElevM;
+            Floor = floor;
             ElementId phase = null;
             try { phase = plan?.get_Parameter(BuiltInParameter.VIEW_PHASE)?.AsElementId(); } catch { }
             _phase = phase != null && doc.GetElement(phase) is Phase ? phase : LastPhase(doc);
+        }
+
+        /// <summary>
+        /// Finds the parts of the storey that lie half a floor higher, from the doors of all the models that will be read.
+        /// Call before reading them: the architect's doors tell how the structural engineer's walls are cut.
+        /// </summary>
+        public void FindHigherFloors(bool openModel, IEnumerable<LinkSelection> links)
+        {
+            if (Floor == null) return;
+            var doors = new List<(double, double)>();
+            void Add(Document doc, Transform place, int depth)
+            {
+                foreach (Element e in Elements(doc, BuiltInCategory.OST_Doors))
+                {
+                    BoundingBoxXYZ box = e.get_BoundingBox(null);
+                    if (box == null || e.DesignOption?.IsPrimary == false) continue;
+                    HeightOf(box, place, out double baseM, out double topM);
+                    doors.Add((baseM, topM));
+                }
+                if (depth >= 3 || doc == _doc) return;
+                foreach (RevitLinkInstance child in AttachedLinks(doc))
+                    if (child.GetLinkDocument() is Document attached) Add(attached, place.Multiply(child.GetTotalTransform()), depth + 1);
+            }
+            if (openModel) Add(_doc, Transform.Identity, 0);
+            foreach (LinkSelection link in links)
+                if (_doc.GetElement(RevitCompat.ToElementId(link.LinkInstanceId)) is RevitLinkInstance instance && instance.GetLinkDocument() is Document doc)
+                    Add(doc, instance.GetTotalTransform(), 0);
+            Floor = new FloorCut(Floor.LevelM, Floor.CutM, doors);
         }
 
         /// <summary>The walls modelled in the open model itself.</summary>
@@ -82,13 +112,14 @@ namespace SoundCalcs.Revit
             sources.Add(source);
 
             if (depth >= 3) return;
-            foreach (RevitLinkInstance child in Elements(doc, typeof(RevitLinkInstance)).Cast<RevitLinkInstance>())
-            {
-                var type = doc.GetElement(child.GetTypeId()) as RevitLinkType;
-                if (type == null || type.AttachmentType != AttachmentType.Attachment) continue;
-                ReadLink(doc, child, place, phase ?? LastPhase(doc), type.Name, topLinkId, null, depth + 1, sources);
-            }
+            foreach (RevitLinkInstance child in AttachedLinks(doc))
+                ReadLink(doc, child, place, phase ?? LastPhase(doc), doc.GetElement(child.GetTypeId()).Name, topLinkId, null, depth + 1, sources);
         }
+
+        /// <summary>The links of a linked model that Revit shows with it.</summary>
+        private static IEnumerable<RevitLinkInstance> AttachedLinks(Document doc) =>
+            Elements(doc, typeof(RevitLinkInstance)).Cast<RevitLinkInstance>()
+                .Where(l => doc.GetElement(l.GetTypeId()) is RevitLinkType type && type.AttachmentType == AttachmentType.Attachment);
 
         private static ElementId LastPhase(Document doc) =>
             doc.Phases != null && doc.Phases.Size > 0 ? doc.Phases.get_Item(doc.Phases.Size - 1).Id : null;
@@ -114,13 +145,14 @@ namespace SoundCalcs.Revit
         private void ReadDocument(Document doc, Transform place, ElementId phase, WallSource source)
         {
             var seen = new HashSet<ElementId>();
-            void Read(Element e, ModelWallKind kind, Func<Element, ModelWall> read)
+            // read: given the element and the height to cut it at
+            void Read(Element e, ModelWallKind kind, Func<Element, double?, ModelWall> read)
             {
                 if (e == null || !seen.Add(e.Id)) return;
                 try
                 {
-                    if (!Stands(e, place, source) || !Exists(e, phase, source)) return;
-                    ModelWall w = read(e);
+                    if (!Stands(e, kind, place, source, out double? cutM) || !Exists(e, phase, source)) return;
+                    ModelWall w = read(e, cutM);
                     if (w == null) { source.Unusable++; return; }
                     w.Kind = kind;
                     w.ElementId = RevitCompat.GetIdValue(e.Id);
@@ -139,10 +171,10 @@ namespace SoundCalcs.Revit
                 {
                     // Each wall it is stacked from stands at its own heights
                     foreach (ElementId id in wall.GetStackedWallMemberIds())
-                        Read(doc.GetElement(id), ModelWallKind.Wall, x => RevitWall(doc, (Wall)x, place));
+                        Read(doc.GetElement(id), ModelWallKind.Wall, (x, cutM) => RevitWall(doc, (Wall)x, place, cutM));
                     continue;
                 }
-                Read(e, ModelWallKind.Wall, x => x is Wall w ? RevitWall(doc, w, place) : Shape(doc, x, ModelWallKind.Wall, place));
+                Read(e, ModelWallKind.Wall, (x, cutM) => x is Wall w ? RevitWall(doc, w, place, cutM) : Shape(doc, x, ModelWallKind.Wall, place, cutM));
             }
             foreach (var (category, kind) in new[]
             {
@@ -152,16 +184,16 @@ namespace SoundCalcs.Revit
                 (BuiltInCategory.OST_Columns, ModelWallKind.Column), (BuiltInCategory.OST_StructuralColumns, ModelWallKind.Column)
             })
                 foreach (Element e in Elements(doc, category))
-                    Read(e, kind, x => kind != ModelWallKind.Column && x is FamilyInstance f ? RevitOpening(doc, f, kind, place) : Shape(doc, x, kind, place));
+                    Read(e, kind, (x, _) => kind != ModelWallKind.Column && x is FamilyInstance f ? RevitOpening(doc, f, kind, place) : Shape(doc, x, kind, place, null));
 
             if (!source.IsIfc) return;
             foreach (Element e in Elements(doc, BuiltInCategory.OST_GenericModel).Where(IsIfcWallProxy))
-                Read(e, ModelWallKind.Wall, x => Shape(doc, x, ModelWallKind.Wall, place));
+                Read(e, ModelWallKind.Wall, (x, cutM) => Shape(doc, x, ModelWallKind.Wall, place, cutM));
             // Curtain wall glass exported as IfcPlate comes in as Structural Framing (with the mullions, which
             // are left out) or as curtain panels
             foreach (Element e in Elements(doc, BuiltInCategory.OST_StructuralFraming).Where(x => IsIfcPlate(doc, x))
                 .Concat(Elements(doc, BuiltInCategory.OST_CurtainWallPanels)))
-                Read(e, ModelWallKind.Window, x => Shape(doc, x, ModelWallKind.Window, place));
+                Read(e, ModelWallKind.Window, (x, _) => Shape(doc, x, ModelWallKind.Window, place, null));
         }
 
         /// <summary>Whether a model has any walls, asked of its first one only.</summary>
@@ -183,16 +215,21 @@ namespace SoundCalcs.Revit
                 return collector.OfClass(type).ToList();
         }
 
-        /// <summary>Whether the plan's cut passes through it, from its box: the other floors' shapes are never read.</summary>
-        private bool Stands(Element e, Transform place, WallSource source)
+        /// <summary>
+        /// Whether it stands on this storey, and where it is cut (<see cref="FloorCut.At"/>), from its box: the other floors'
+        /// shapes are never read.
+        /// </summary>
+        private bool Stands(Element e, ModelWallKind kind, Transform place, WallSource source, out double? cutM)
         {
+            cutM = null;
             BoundingBoxXYZ box = e.get_BoundingBox(null);
             if (box == null) return false;   // nothing modelled (the parent of an IFC curtain wall)
-            if (!(_cutM is double cut)) return true;
+            if (Floor == null) return true;
             HeightOf(box, place, out double baseM, out double topM);
-            if (JobInputBuilder.StandsAt(baseM, topM, cut)) return true;
-            source.OtherLevel++;
-            return false;
+            FloorPlace? at = Floor.At(baseM, topM, kind == ModelWallKind.Window);
+            if (at == null) { source.OtherLevel++; return false; }
+            cutM = at.Value.CutM;
+            return true;
         }
 
         private static void HeightOf(BoundingBoxXYZ box, Transform place, out double baseM, out double topM)
@@ -223,12 +260,12 @@ namespace SoundCalcs.Revit
 
         // ---- Revit's own walls and doors ----
 
-        private ModelWall RevitWall(Document doc, Wall wall, Transform place)
+        private ModelWall RevitWall(Document doc, Wall wall, Transform place, double? cutM)
         {
             bool curtain = wall.WallType?.Kind == WallKind.Curtain;
             Curve line = (wall.Location as LocationCurve)?.Curve;
             if (line == null)
-                return curtain ? null : Shape(doc, wall, ModelWallKind.Wall, place, wall.WallType?.Name);
+                return curtain ? null : Shape(doc, wall, ModelWallKind.Wall, place, cutM, wall.WallType?.Name);
 
             var w = new ModelWall
             {
@@ -243,7 +280,7 @@ namespace SoundCalcs.Revit
             w.TopZ = topM;
             AddMaterials(doc, wall, w);
             // A curtain wall's own geometry is its grid
-            if (!curtain) w.Section = Geometry(wall, ViewDetailLevel.Coarse, place, _cutM).Section;
+            if (!curtain) w.Section = Geometry(wall, ViewDetailLevel.Coarse, place, cutM).Section;
             return w;
         }
 
@@ -289,10 +326,10 @@ namespace SoundCalcs.Revit
 
         // ---- Shapes: IFC elements (Revit rebuilds them as DirectShapes), in-place walls, columns ----
 
-        private ModelWall Shape(Document doc, Element e, ModelWallKind kind, Transform place, string name = null)
+        private ModelWall Shape(Document doc, Element e, ModelWallKind kind, Transform place, double? cutM, string name = null)
         {
             bool isIfc = e is DirectShape;
-            ShapeGeometry shape = Geometry(e, ViewDetailLevel.Fine, place, kind == ModelWallKind.Wall ? _cutM : null);
+            ShapeGeometry shape = Geometry(e, ViewDetailLevel.Fine, place, cutM);
             if (shape.Points.Count < 3) return null;
             if (name == null)
             {

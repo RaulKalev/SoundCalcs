@@ -10,11 +10,15 @@ namespace SoundCalcs.Harness
     /// <summary>
     /// One floor whose walls are spread over three linked models, as real projects have them: the architect's Revit
     /// model (AR), the structural engineer's IFC (EK) and the interior designer's IFC (SA). Put together by
-    /// <see cref="ModelWallBuilder"/>, they must give the same rooms and levels as the same floor modelled once.
+    /// <see cref="ModelWallBuilder"/>, they must give the same rooms and levels as the same floor modelled once. The east
+    /// end of the storey lies half a floor up, over the engineer's walls that carry it.
     /// </summary>
     public static class WallModelScenarios
     {
         const double CutM = 1.2, HeightM = 3.0;
+
+        /// <summary>The floor of the storey's east end, over the main one.</summary>
+        const double UpM = 1.6;
 
         /// <summary>A box of a wall in plan (along a → b, t thick) between two heights.</summary>
         static IEnumerable<(Vec3, Vec3, Vec3)> Box(Vec2 a, Vec2 b, double t, double z0, double z1)
@@ -81,8 +85,26 @@ namespace SoundCalcs.Harness
             Points = Outline(new Vec2(x - size / 2, y), new Vec2(x + size / 2, y), size)
         };
 
-        // 20 × 10 m. Rooms: 6 × 10 m west of the shear wall (only in EK), 6 × 10 m in the middle, and east of the
-        // partition (AR) two rooms of 8 × 5 m either side of a glass wall (only in SA).
+        /// <summary>The same element on the higher part of the floor.</summary>
+        static ModelWall Up(ModelWall w)
+        {
+            w.BaseZ += UpM;
+            w.TopZ += UpM;
+            return w;
+        }
+
+        /// <summary>A wall of the storey below that ends at the higher part's slab.</summary>
+        static ModelWall Under(double x0, double y0, double x1, double y1)
+        {
+            ModelWall w = Ifc("Betoon 350", x0, y0, x1, y1, 0.35);
+            w.BaseZ = -3.4;
+            w.TopZ = UpM - 0.35;
+            return w;
+        }
+
+        // 28 × 10 m, the last 8 m of it half a floor up. Rooms: 6 × 10 m west of the shear wall (only in EK), 6 × 10 m in the middle, and east of the
+        // partition (AR) two rooms of 8 × 5 m either side of a glass wall (only in SA); up the stairs one of 8 × 6 m and
+        // one of 8 × 4 m.
         static WallSource Architecture() => new WallSource
         {
             Name = "AR", LinkInstanceId = 1, Walls =
@@ -91,7 +113,10 @@ namespace SoundCalcs.Harness
                 Revit("VS-01 300", 20, 10, 0, 10, 0.3), Revit("VS-01 300", 0, 10, 0, 0, 0.3),
                 Revit("SS-02 kipssein 100", 12, 0, 12, 10, 0.1, (2.0, 2.9)),
                 Door("U-1", 12, 2.0, 12, 2.9), Door("U-2", 6, 4.0, 6, 5.0),
-                Column("Post viimistlusega", 9, 5, 0.5)
+                Column("Post viimistlusega", 9, 5, 0.5),
+                Up(Revit("VS-01 300", 20, 0, 28, 0, 0.3)), Up(Revit("VS-01 300", 28, 0, 28, 10, 0.3)), Up(Revit("VS-01 300", 28, 10, 20, 10, 0.3)),
+                Up(Revit("SS-02 kipssein 100", 20, 6, 28, 6, 0.1, (2.0, 2.9))), Up(Door("U-1", 22, 6, 22.9, 6)),
+                Up(Door("U-3", 20, 7.5, 20, 8.4))
             }
         };
 
@@ -103,7 +128,8 @@ namespace SoundCalcs.Harness
                 Ifc("Betoon 200", 0, 0.04, 9, 0.04, 0.2), Ifc("Betoon 200", 9, 0.04, 20, 0.04, 0.2),
                 Ifc("Betoon 200", 19.96, 0, 19.96, 10, 0.2), Ifc("Betoon 200", 0, 9.96, 20, 9.96, 0.2),
                 Ifc("Betoon 200", 6, 0, 6, 10, 0.2, (4.0, 5.0)),
-                Column("Betoonpost", 9, 5, 0.4), Column("Betoonpost", 12, 0.05, 0.2)
+                Column("Betoonpost", 9, 5, 0.4), Column("Betoonpost", 12, 0.05, 0.2),
+                Under(20.5, 1, 27.5, 9), Under(22, 0.2, 22, 9.8)
             }
         };
 
@@ -128,7 +154,10 @@ namespace SoundCalcs.Harness
                 Revit("Betoon 200", 6, 0, 6, 10, 0.2), Door("U-2", 6, 4.0, 6, 5.0),
                 Revit("SS-02 kipssein 100", 12, 0, 12, 10, 0.1), Door("U-1", 12, 2.0, 12, 2.9),
                 Revit("Klaasvahesein", 12, 5, 20, 5, 0.06), Door("KU-1", 15.05, 5, 15.95, 5, 0.05),
-                Column("Post viimistlusega", 9, 5, 0.5)
+                Column("Post viimistlusega", 9, 5, 0.5),
+                Up(Revit("VS-01 300", 20, 0, 28, 0, 0.3)), Up(Revit("VS-01 300", 28, 0, 28, 10, 0.3)), Up(Revit("VS-01 300", 28, 10, 20, 10, 0.3)),
+                Up(Revit("SS-02 kipssein 100", 20, 6, 28, 6, 0.1, (2.0, 2.9))), Up(Door("U-1", 22, 6, 22.9, 6)),
+                Up(Door("U-3", 20, 7.5, 20, 8.4))
             }
         };
 
@@ -139,19 +168,24 @@ namespace SoundCalcs.Harness
             Name = name,
             Description = "One floor from three linked models: AR (Revit) with the outside walls, a partition and the doors; EK (IFC) " +
                           "with the concrete core of three outside walls and a shear wall no other model has; SA (IFC) with the " +
-                          "partition again and a glass wall of its own. Every wall must count once, so the rooms and levels must " +
+                          "partition again and a glass wall of its own. The east end lies 1.6 m higher, above the plan's cut, over " +
+                          "concrete walls of the storey below. Every wall must count once, so the rooms and levels must " +
                           "match the same floor modelled in one model.",
-            Boundary = ScenarioSpec.Rectangle(0, 0, 20, 10),
+            Boundary = ScenarioSpec.Rectangle(0, 0, 28, 10),
             Walls = built.Groups.SelectMany(g => g.Segments.Select(s => new WallSpec
             {
                 X1 = s.Start.X, Y1 = s.Start.Y, X2 = s.End.X, Y2 = s.End.Y,
-                WallType = g.WallType.Key, HeightM = g.HeightM, ThicknessM = s.ThicknessM, IsObstacle = g.IsObstacle
+                WallType = g.WallType.Key, HeightM = g.HeightM, ThicknessM = s.ThicknessM, IsObstacle = g.IsObstacle, RaisedFloorM = s.RaisedFloorM
             }))
             // In the order WallGroups() puts them, so equally large rooms get the same numbers in both ways of building the job
             .GroupBy(w => (w.WallType, w.HeightM, w.IsObstacle)).SelectMany(g => g).ToList(),
             Quality = CalculationQuality.Full,
             Environment = new EnvironmentSettings { RT60ByBand = IecReference.Fill(0.8) },
-            Speakers = { new SpeakerSpec { X = 9, Y = 2.5, HeightM = 3.0, Profile = ScenarioSpec.Cone(90, 60, -12) } }
+            Speakers =
+            {
+                new SpeakerSpec { X = 9, Y = 2.5, HeightM = 3.0, Profile = ScenarioSpec.Cone(90, 60, -12) },
+                new SpeakerSpec { X = 24, Y = 3, HeightM = UpM + 3.0, Profile = ScenarioSpec.Cone(90, 60, -12) }
+            }
         };
 
         static int Crossed(ModelWallBuildResult r, double x0, double y0, double x1, double y1)
@@ -177,19 +211,32 @@ namespace SoundCalcs.Harness
                         ("east wall (AR + EK)", 19.0, 7.0, 21.0, 7.1), ("west wall (only AR)", -1.0, 7.0, 1.0, 7.1),
                         ("shear wall (only EK)", 5.0, 7.0, 7.0, 7.1), ("its door (only AR)", 5.0, 4.5, 7.0, 4.6),
                         ("partition (AR + SA)", 11.0, 7.0, 13.0, 7.1), ("its door (AR + SA)", 11.0, 2.4, 13.0, 2.5),
-                        ("glass wall (only SA)", 18.0, 4.0, 18.1, 6.0), ("its door", 15.5, 4.0, 15.6, 6.0)
+                        ("glass wall (only SA)", 18.0, 4.0, 18.1, 6.0), ("its door", 15.5, 4.0, 15.6, 6.0),
+                        ("outside wall half a floor up", 27.0, 3.0, 29.0, 3.1), ("partition half a floor up", 25.0, 5.0, 25.1, 7.0),
+                        ("its door", 22.4, 5.0, 22.5, 7.0)
                     })
                     {
                         int n = Crossed(built, x0, y0, x1, y1);
                         ctx.Assert($"{what}: sound passes one wall, not {(n == 1 ? "two" : n.ToString())}", n == 1, $"{n} wall line(s) crossed");
                     }
+                    ctx.Assert("nothing of the concrete under the higher part",
+                        !built.Groups.Any(g => g.LineStyleName.StartsWith("Betoon 350")) && Crossed(built, 26.0, 0.5, 26.1, 5.5) == 0, built.Summary());
                     ctx.Assert("no opening left without its door", built.EmptyOpenings == 0, built.Summary());
                     ctx.Assert("the column of AR and EK stands once", built.Columns == 1, $"{built.Columns} free column(s)");
 
                     var areas = run.Input.Rooms.Select(r => r.EffectiveAreaM2).OrderByDescending(a => a).ToList();
-                    ctx.Assert("four rooms: 60, 60, 40 and 40 m²",
-                        areas.Count == 4 && areas.Take(2).All(a => Math.Abs(a - 60) < 1.5) && areas.Skip(2).All(a => Math.Abs(a - 40) < 1.5),
+                    ctx.Assert("six rooms: 60, 60, 48, 40, 40 and 32 m²",
+                        areas.Count == 6 && areas.Zip(new[] { 60.0, 60, 48, 40, 40, 32 }, (a, b) => Math.Abs(a - b) < 1.5).All(x => x),
                         string.Join(", ", areas.Select(a => CheckContext.F(a) + " m²")));
+                    ctx.Assert("listeners half a floor up stand on their own floor",
+                        run.Output.Results.All(r => Math.Abs(r.Position.Z - ((r.Position.X > 20 ? UpM : 0) + 1.2)) < 1e-6),
+                        $"heights {string.Join(", ", run.Output.Results.Select(r => CheckContext.F(r.Position.Z)).Distinct())} m");
+                    double Under(double x, double y) => run.Output.Results.OrderBy(r => (r.Position - new Vec3(x, y, r.Position.Z)).Length).First().SplDb;
+                    ctx.Assert("a speaker half a floor up is as loud under it as the one on the main floor", Math.Abs(Under(24, 3) - Under(9, 2.5)) < 1,
+                        $"{CheckContext.F(Under(24, 3))} and {CheckContext.F(Under(9, 2.5))} dB");
+                    var column = new RoomPolygon { Vertices = ScenarioSpec.Rectangle(8.75, 4.75, 9.25, 5.25) };
+                    ctx.Assert("no listener inside the column", !run.Output.Results.Any(r => column.ContainsPoint(new Vec2(r.Position.X, r.Position.Y))),
+                        $"{run.Output.Results.Count} points");
 
                     var one = ScenarioRun.Execute(Spec("wall_models_one", ModelWallBuilder.Build(new[] { OneModel() }, Floor)));
                     var pairs = run.Output.Results.Select(r => (A: r, B: one.Output.Results.FirstOrDefault(o => (o.Position - r.Position).Length < 1e-6))).ToList();

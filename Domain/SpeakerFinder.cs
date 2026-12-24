@@ -29,10 +29,11 @@ namespace SoundCalcs.Domain
 
         /// <summary>
         /// The speakers inside the boundary (or on its edge, as wall speakers are) whose level is the boundary's floor.
-        /// <paramref name="onOtherLevels"/> counts those inside in plan but on another floor.
+        /// <paramref name="onOtherLevels"/> counts those inside in plan but on another floor. <paramref name="rooms"/>: the
+        /// boundary's rooms, for those half a floor up on a level of their own.
         /// </summary>
         public static List<SpeakerInstance> InsideBoundary(IEnumerable<SpeakerInstance> speakers,
-            IList<RoomPolygon> boundary, out int onOtherLevels)
+            IList<RoomPolygon> boundary, out int onOtherLevels, IList<RoomPolygon> rooms = null)
         {
             var inside = new List<SpeakerInstance>();
             onOtherLevels = 0;
@@ -40,7 +41,8 @@ namespace SoundCalcs.Domain
             {
                 var near = boundary.Where(b => RunPreflight.IsInsideOrNear(new[] { b }, s.Position)).ToList();
                 if (near.Count == 0) continue;
-                if (near.Any(b => Math.Abs(s.LevelElevationM - b.FloorElevationM) <= RunPreflight.LevelToleranceM)) inside.Add(s);
+                if (near.Any(b => Math.Abs(s.LevelElevationM - b.FloorElevationM) <= RunPreflight.LevelToleranceM) ||
+                    RunPreflight.IsOnRaisedFloor(s, rooms)) inside.Add(s);
                 else onOtherLevels++;
             }
             return inside;
