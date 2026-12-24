@@ -1349,13 +1349,14 @@
                                     MaxHeight="260"
                                     Margin="0,12,0,0"
                                     AutomationProperties.Name="Rooms"
+                                    HorizontalScrollBarVisibility="Disabled"
                                     ItemsSource="{Binding RoomRows}"
                                     SelectedItem="{Binding SelectedRoomRow}"
                                     Style="{StaticResource DataGrid.Edit}"
                                     Visibility="{Binding RoomRows.Count, Converter={StaticResource CountToVis}}">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn
-                                            Width="130"
+                                            Width="112"
                                             Binding="{Binding RoomName, Mode=OneWay}"
                                             ElementStyle="{StaticResource Grid.EditableText}"
                                             Header="Room"
@@ -1367,7 +1368,7 @@
                                             Header="Area"
                                             IsReadOnly="True" />
                                         <DataGridTextColumn
-                                            Width="84"
+                                            Width="82"
                                             Binding="{Binding CeilingText, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
                                             EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                             ElementStyle="{StaticResource Grid.EditableText}">
@@ -1375,7 +1376,7 @@
                                                 <TextBlock Text="Ceiling (m)" ToolTip="Height of the ceiling above the floor, 1.5 to 60 m. Clear the cell for the automatic height." />
                                             </DataGridTextColumn.Header>
                                         </DataGridTextColumn>
-                                        <DataGridTemplateColumn Width="136" Header="Noise">
+                                        <DataGridTemplateColumn Width="106" Header="Noise">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <ComboBox
@@ -1387,11 +1388,17 @@
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
                                         <DataGridTextColumn
-                                            Width="150"
+                                            Width="*"
+                                            MinWidth="78"
                                             Binding="{Binding CeilingSourceText, Mode=OneWay}"
-                                            ElementStyle="{StaticResource Grid.ReadOnlyText}"
                                             Header="Height from"
-                                            IsReadOnly="True" />
+                                            IsReadOnly="True">
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style BasedOn="{StaticResource Grid.ReadOnlyText}" TargetType="{x:Type TextBlock}">
+                                                    <Setter Property="ToolTip" Value="{Binding CeilingSourceTip}" />
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
                                     </DataGrid.Columns>
                                 </DataGrid>
                                 <TextBlock

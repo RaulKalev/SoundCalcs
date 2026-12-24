@@ -96,7 +96,7 @@ namespace SoundCalcs.UI.ViewModels
         {
             _roomRowsTimer?.Stop();
             List<RoomPolygon> rooms;
-            try { rooms = RoomsWithSettings(); }
+            try { rooms = RoomsWithSettings().OrderByDescending(r => r.EffectiveAreaM2).ToList(); }   // the main rooms first, not the shafts
             catch (Exception ex)
             {
                 FileLogger.Log($"Rooms could not be listed: {ex.Message}");

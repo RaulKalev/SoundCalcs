@@ -10,7 +10,7 @@ namespace SoundCalcs.UI.ViewModels
     /// <summary>One room of the area in the Room page's table: its ceiling height and background noise.</summary>
     public class RoomRowViewModel : INotifyPropertyChanged
     {
-        public const string SameAsArea = "Same as area";
+        public const string SameAsArea = "As area";
         public const string CustomNoise = "Custom";
         public const double MinHeightM = 1.5, MaxHeightM = 60;
 
@@ -74,15 +74,33 @@ namespace SoundCalcs.UI.ViewModels
                 switch (Room.CeilingSource)
                 {
                     case CeilingHeightSource.Entered: return "Typed";
-                    case CeilingHeightSource.ModelCeiling: return "Ceiling in the model";
-                    case CeilingHeightSource.ModelSlab: return "Floor or roof above";
-                    case CeilingHeightSource.RevitRoom: return "Revit room height";
+                    case CeilingHeightSource.ModelCeiling: return "Ceiling";
+                    case CeilingHeightSource.ModelSlab: return "Slab above";
+                    case CeilingHeightSource.RevitRoom: return "Revit room";
+                    case CeilingHeightSource.Speakers:
+                        return "Top speaker";
+                    default: return "Assumed";
+                }
+            }
+        }
+
+        /// <summary>The same in full, as the cell's tooltip.</summary>
+        public string CeilingSourceTip
+        {
+            get
+            {
+                switch (Room.CeilingSource)
+                {
+                    case CeilingHeightSource.Entered: return "The height you typed. Clear the cell for the automatic height.";
+                    case CeilingHeightSource.ModelCeiling: return "The ceiling above the room in the model";
+                    case CeilingHeightSource.ModelSlab: return "The floor or roof above the room in the model";
+                    case CeilingHeightSource.RevitRoom: return "The upper limit of the Revit room";
                     case CeilingHeightSource.Speakers:
                         // The model has something higher: a missing suspended ceiling, or speakers hanging in a tall room
                         return Settings.ModelHeightM > Room.CeilingHeightM + 0.3 && Settings.ModelHeightSource == CeilingHeightSource.ModelSlab
-                            ? "Highest speaker (floor or roof above at " + Settings.ModelHeightM.Value.ToString("0.0#", CultureInfo.InvariantCulture) + " m)"
-                            : "Highest speaker";
-                    default: return "Assumed";
+                            ? "The highest ceiling speaker. The floor or roof above is at " + Settings.ModelHeightM.Value.ToString("0.0#", CultureInfo.InvariantCulture) + " m."
+                            : "The highest ceiling speaker";
+                    default: return "Not found in the model and no ceiling speaker: 3 m is assumed";
                 }
             }
         }
@@ -123,9 +141,10 @@ namespace SoundCalcs.UI.ViewModels
             Raise(nameof(FloorAreaText));
             Raise(nameof(CeilingText));
             Raise(nameof(CeilingSourceText));
+            Raise(nameof(CeilingSourceTip));
         }
 
-        private string Shown() => string.Join("|", RoomName, FloorAreaText, CeilingText, CeilingSourceText);
+        private string Shown() => string.Join("|", RoomName, FloorAreaText, CeilingText, CeilingSourceText, CeilingSourceTip);
 
         private void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 

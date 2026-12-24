@@ -198,8 +198,8 @@ namespace SoundCalcs.Report
             string mean = t.Mean.ToLowerInvariant();
             var cols = new List<SummaryColumn>
             {
-                new SummaryColumn { Column = new TableColumn(t.Room, 2.6f), Cell = (r, a) => PlanFigureBuilder.RoomDisplayName(r.Name) },
-                new SummaryColumn { Column = new TableColumn(t.FloorArea, 0.9f, CellAlign.Right), Cell = (r, a) => r.AreaM2 > 0 ? r.AreaM2.ToString("0.0", Inv) : "–" },
+                new SummaryColumn { Column = new TableColumn(t.Room, 2.5f), Cell = (r, a) => PlanFigureBuilder.RoomDisplayName(r.Name) },
+                new SummaryColumn { Column = new TableColumn(t.FloorArea, 1.05f, CellAlign.Right), Cell = (r, a) => r.AreaM2 > 0 ? r.AreaM2.ToString("0.0", Inv) : "–" },
                 new SummaryColumn { Column = new TableColumn(t.Speakers, 0.8f, CellAlign.Right), Cell = (r, a) => r.SpeakerCount.ToString(Inv) }
             };
             string Range(ModeStatistics m) => F1(m.Mean) + " (" + F1(m.Min) + "–" + F1(m.Max) + ")";
@@ -217,7 +217,7 @@ namespace SoundCalcs.Report
             if (o.InTables(VisualizationMode.C80))
                 cols.Add(new SummaryColumn { Column = new TableColumn("C80 dB " + mean, 1.0f, CellAlign.Right), Cell = (r, a) => F1(r[VisualizationMode.C80].Mean) });
             cols.Add(new SummaryColumn { Column = new TableColumn(t.Rt60At500, 0.9f, CellAlign.Right), Cell = (r, a) => r.Rt60ByBand[2].ToString("0.00", Inv) });
-            cols.Add(new SummaryColumn { Column = new TableColumn(t.Result, 1.1f), Cell = (r, a) => CriteriaEvaluator.OutcomeText(a.Outcome, t), IsResult = true });
+            cols.Add(new SummaryColumn { Column = new TableColumn(t.Result, 1.45f), Cell = (r, a) => CriteriaEvaluator.OutcomeText(a.Outcome, t), IsResult = true });
             return cols;
         }
 
