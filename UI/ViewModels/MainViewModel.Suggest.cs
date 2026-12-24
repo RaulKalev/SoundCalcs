@@ -33,7 +33,7 @@ namespace SoundCalcs.UI.ViewModels
 
         public void SuggestLayout()
         {
-            if (_project == null || !CanEditAreas) return;
+            if (_project == null || !CanStartLongRun) return;
             UpdateRoomRows();   // walls edited a moment ago
             RefreshPreflightItems();
             string blocked = LayoutOptions.BlockedReason ?? (_errors.Count > 0 ? "Some values on the Room page are not valid." : null);
@@ -47,6 +47,7 @@ namespace SoundCalcs.UI.ViewModels
             FileLogger.Log($"SuggestLayout: {request.RoomPoints.Count} room(s) of '{source.Name}' with '{request.Speaker.TypeKey}', " +
                 $"{request.Speaker.Mapping.OnAxisSplDb:F1} dB at 1 m, level >= {request.Criteria.SplMinDbA} dBA, STI >= {request.Criteria.StiMin}");
 
+            _runIsAutomatic = _runIsSuperseded = false;
             IsRunning = true;
             Progress = 0;
             StatusMessage = "Finding a speaker layout...";
@@ -87,6 +88,7 @@ namespace SoundCalcs.UI.ViewModels
             {
                 Progress = 0;
                 StatusMessage = problem;
+                RunAutomaticallySoon();      // what changed meanwhile
                 return;
             }
             AnalysisArea area = suggestion.Area, source = _project?.Find(sourceId);

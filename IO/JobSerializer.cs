@@ -104,6 +104,15 @@ namespace SoundCalcs.IO
         public static bool Exists(string jobId) =>
             !string.IsNullOrEmpty(jobId) && File.Exists(GetInputPath(jobId)) && File.Exists(GetOutputPath(jobId));
 
+        /// <summary>Deletes the job's files. One that cannot be deleted (in use) stays; <see cref="JobCleanup"/> gets it later.</summary>
+        public static void Delete(string jobId)
+        {
+            if (string.IsNullOrEmpty(jobId)) return;
+            foreach (string path in new[] { GetInputPath(jobId), GetOutputPath(jobId) })
+                try { File.Delete(path); }
+                catch (Exception ex) { FileLogger.Log($"Job file {path} not deleted: {ex.Message}"); }
+        }
+
         /// <summary>The job's input and output, or nulls when either file is missing or unreadable.</summary>
         public static (AcousticJobInput Input, AcousticJobOutput Output) TryLoad(string jobId)
         {

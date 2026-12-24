@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 
 namespace SoundCalcs.Domain
 {
@@ -180,6 +181,37 @@ namespace SoundCalcs.Domain
                 g.Instances.AddRange(suggested);
             }
             return result;
+        }
+
+        /// <summary>Largest difference of two numbers that count as the same in <see cref="SameSpeakers"/>.</summary>
+        private const double SameNumber = 1e-5;
+
+        /// <summary>
+        /// Whether two speaker lists say the same: the same speakers with the same places, directions, types and lines, and the
+        /// same family data and settings for each type. The order does not matter.
+        /// </summary>
+        public static bool SameSpeakers(IEnumerable<SpeakerTypeGroup> a, IEnumerable<SpeakerTypeGroup> b)
+        {
+            JToken Type(SpeakerTypeGroup g) => JToken.FromObject(new { g.FamilyData, g.Mapping });
+            List<SpeakerTypeGroup> one = a.ToList(), two = b.ToList();
+            ILookup<string, SpeakerTypeGroup> types = one.ToLookup(g => g.TypeKey ?? "");
+            if (one.Count != two.Count || !two.All(g => types[g.TypeKey ?? ""].Any(t => Same(Type(t), Type(g))))) return false;
+
+            ILookup<int, SpeakerInstance> speakers = one.SelectMany(g => g.Instances).ToLookup(s => s.ElementId);
+            return one.Sum(g => g.Count) == two.Sum(g => g.Count) &&
+                two.SelectMany(g => g.Instances).All(s => speakers[s.ElementId].Any(old => Same(JToken.FromObject(old), JToken.FromObject(s))));
+        }
+
+        private static bool Same(JToken a, JToken b)
+        {
+            bool IsNumber(JToken t) => t.Type == JTokenType.Float || t.Type == JTokenType.Integer;
+            if (IsNumber(a) && IsNumber(b))
+                return a.Value<double>().Equals(b.Value<double>()) || Math.Abs(a.Value<double>() - b.Value<double>()) < SameNumber;
+            if (a is JObject x && b is JObject y)
+                return x.Properties().Select(p => p.Name).Union(y.Properties().Select(p => p.Name))
+                    .All(n => Same(x[n] ?? JValue.CreateNull(), y[n] ?? JValue.CreateNull()));
+            if (a is JArray m && b is JArray k) return m.Count == k.Count && m.Zip(k, Same).All(same => same);
+            return JToken.DeepEquals(a, b);
         }
 
         /// <summary>

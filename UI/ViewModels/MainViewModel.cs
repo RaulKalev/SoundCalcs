@@ -62,6 +62,7 @@ namespace SoundCalcs.UI.ViewModels
             PreloadIfcFiles();
             ValidateStoredValues();
             RefreshPreflight();
+            StartAutomatic();
         }
 
         // Settings saved while a field was out of range come back flagged, so Run stays blocked until fixed.
@@ -99,7 +100,7 @@ namespace SoundCalcs.UI.ViewModels
 
         private void ScheduleSave()
         {
-            if (_loading) return;
+            if (_loading || _closed) return;
             _saveTimer.Stop();
             _saveTimer.Start();
         }
@@ -167,8 +168,11 @@ namespace SoundCalcs.UI.ViewModels
             }
         }
 
-        /// <summary>Areas can be switched, added and deleted while nothing is being calculated.</summary>
-        public bool CanEditAreas => !_isRunning && _runQueue == null;
+        /// <summary>Areas can be switched, added and deleted while nothing is being calculated, or only a run that started by itself (it gives way).</summary>
+        public bool CanEditAreas => !IsUserRun && _runQueue == null;
+
+        /// <summary>Run all areas and Suggest layout: nothing is being calculated, not even by itself.</summary>
+        public bool CanStartLongRun => !_isRunning && CanEditAreas;
 
         public bool CanDeleteArea => CanEditAreas && Areas.Count > 1;
 
@@ -223,6 +227,8 @@ namespace SoundCalcs.UI.ViewModels
                 FileLogger.Log($"Layout from settings.json moved into project '{name}' as '{_project.ActiveArea.Name}'.");
             }
             ShowLinks(null);   // the previous document's
+            _automaticRuns.Clear();          // a copy of a project has areas with the same ids
+            _automaticJobs.Clear();
             ApplyArea(_project.ActiveArea);
             RefreshAreaItems();
             OnPropertyChanged(nameof(ProjectName));
@@ -268,9 +274,10 @@ namespace SoundCalcs.UI.ViewModels
         /// </summary>
         public void CheckActiveDocument()
         {
-            if (_project == null || _isRunning || _runQueue != null) return;
+            if (_project == null || IsUserRun || _runQueue != null) return;
             CurrentProject(out string key, out string name);
-            if (string.IsNullOrEmpty(key) || string.Equals(key, _project.ProjectKey, StringComparison.OrdinalIgnoreCase)) return;
+            if (string.IsNullOrEmpty(key)) return;
+            if (string.Equals(key, _project.ProjectKey, StringComparison.OrdinalIgnoreCase)) { ResumeAutomatic(); return; }
 
             FlushPendingSave();
             SaveSettingsCore();
@@ -321,6 +328,7 @@ namespace SoundCalcs.UI.ViewModels
             OnPropertyChanged(nameof(ActiveAreaNotes));
             OnPropertyChanged(nameof(ActiveAreaStatus));
             if (RefreshComparison()) ShowPicture();
+            RunAutomaticallySoon();
         }
 
         /// <summary>One line about the active area's results, for the Run and Results pages.</summary>
@@ -335,7 +343,7 @@ namespace SoundCalcs.UI.ViewModels
             AnalysisArea target = _project.Find(id);
             if (target == null) return false;
             if (target.Id == _project.ActiveArea.Id) return true;
-            if (_isRunning || (_runQueue != null && !duringRunAll))
+            if (IsUserRun || (_runQueue != null && !duringRunAll))
             {
                 StatusMessage = "Areas can be switched when the calculation has finished.";
                 return false;
@@ -449,6 +457,8 @@ namespace SoundCalcs.UI.ViewModels
         /// <summary>Shows <paramref name="area"/> on the pages (a copy: editing never touches the stored area directly).</summary>
         private void ApplyArea(AnalysisArea area)
         {
+            SupersedeRun();                  // of the area shown before
+            _lostSpeakers.Clear();
             AnalysisArea a = area.DeepCopy();
             bool wasLoading = _loading;
             _loading = true;
@@ -515,6 +525,7 @@ namespace SoundCalcs.UI.ViewModels
                 ValidateStoredValues();
                 PreloadIfcFiles();
                 RefreshPreflight();
+                FollowModelSoon();
             }
             OnPropertyChanged(nameof(ActiveAreaName));
             OnPropertyChanged(nameof(ActiveAreaNotes));
@@ -559,6 +570,7 @@ namespace SoundCalcs.UI.ViewModels
             _runAllSkipped.Clear();
             OnPropertyChanged(nameof(IsRunningAll));
             OnPropertyChanged(nameof(CanEditAreas));
+            OnPropertyChanged(nameof(CanStartLongRun));
             OnPropertyChanged(nameof(CanDeleteArea));
             RunNextQueuedArea();
         }
@@ -588,6 +600,7 @@ namespace SoundCalcs.UI.ViewModels
             OnPropertyChanged(nameof(IsRunningAll));
             OnPropertyChanged(nameof(RunAllProgress));
             OnPropertyChanged(nameof(CanEditAreas));
+            OnPropertyChanged(nameof(CanStartLongRun));
             OnPropertyChanged(nameof(CanDeleteArea));
             if (_runAllReturnId != null) SwitchArea(_runAllReturnId, false);
             string msg = canceled ? $"Calculation canceled after {done} area(s)." : $"Areas calculated: {done} of {_runAllTotal}.";
@@ -630,6 +643,7 @@ namespace SoundCalcs.UI.ViewModels
         {
             if (_project == null) return;
             SaveSettingsCore();
+            _automaticJobs.Clear();          // the copy names the results of now
             string json = ProjectStore.Serialize(_project);
             int count = _project.Areas.Count;
             StatusMessage = "Storing the areas in the model...";
@@ -693,6 +707,7 @@ namespace SoundCalcs.UI.ViewModels
 
             _project.RememberModelJobs(JobCleanup.JobIdsIn(json));
             SaveSettingsCore();
+            _automaticJobs.Clear();          // Undo brings back the results of now
             string before = ProjectStore.Serialize(_project);
             stored.RememberModelJobs(_project.ModelJobIds);
             // The copy belongs to this document now (whatever path it was stored from)
@@ -1613,6 +1628,7 @@ namespace SoundCalcs.UI.ViewModels
             OnPropertyChanged(nameof(PickedSpeakerSummary));
             SaveSettingsCore();
             RefreshPreflight();
+            FollowModelSoon();
             StatusMessage = "Speakers restored.";
         }
 
@@ -1677,7 +1693,7 @@ namespace SoundCalcs.UI.ViewModels
             FileLogger.Log("RefreshSpeakersFromModel: " + string.Join(", ", parts) +
                 (result.MissingIds.Count > 0 ? $"; missing ids {string.Join(",", result.MissingIds)}" : ""));
 
-            OfferUndo("Refreshed from the model: " + string.Join(", ", parts) + ". Re-run to update the results.", "Undo",
+            OfferUndo("Refreshed from the model: " + string.Join(", ", parts) + "." + UnlessAutomatic("Re-run to update the results."), "Undo",
                 () => RestoreSpeakers(groups, ids, key, name));
         }
 
@@ -1724,6 +1740,7 @@ namespace SoundCalcs.UI.ViewModels
 
             RememberMappings();
             _pickedSpeakerIds.Clear();
+            _lostSpeakers.Clear();
             SpeakerGroups.Clear();
             _speakersProjectKey = _speakersProjectName = null;
             OnPropertyChanged(nameof(PickedSpeakerSummary));
@@ -1739,6 +1756,7 @@ namespace SoundCalcs.UI.ViewModels
                 OnPropertyChanged(nameof(PickedSpeakerSummary));
                 SaveSettingsCore();
                 RefreshPreflight();
+                FollowModelSoon();
                 StatusMessage = "Speakers restored.";
             });
         }
@@ -1784,7 +1802,7 @@ namespace SoundCalcs.UI.ViewModels
         public string AbLineParameterName
         {
             get => _abLineParameterName;
-            set { _abLineParameterName = value; OnPropertyChanged(nameof(AbLineParameterName)); }
+            set { _abLineParameterName = value; OnPropertyChanged(nameof(AbLineParameterName)); FollowModelSoon(); }
         }
 
         private double _backgroundNoiseDb = 35.0;
@@ -1958,6 +1976,7 @@ namespace SoundCalcs.UI.ViewModels
                 OnPropertyChanged(nameof(IsRunning));
                 OnPropertyChanged(nameof(CanRun));
                 OnPropertyChanged(nameof(CanEditAreas));
+                OnPropertyChanged(nameof(CanStartLongRun));
                 OnPropertyChanged(nameof(CanDeleteArea));
             }
         }
@@ -2182,7 +2201,7 @@ namespace SoundCalcs.UI.ViewModels
             if (aimed.Any(i => i.IsSuggested))
             {
                 SaveSettingsCore();   // the model has no such speaker
-                StatusMessage = $"Speaker aim set to {angleDeg:F0}°. Re-run the analysis to update the heatmap.";
+                StatusMessage = $"Speaker aim set to {angleDeg:F0}°." + UnlessAutomatic("Re-run the analysis to update the heatmap.");
                 return;
             }
             _unsavedAims.Add(elementId);
@@ -2228,7 +2247,7 @@ namespace SoundCalcs.UI.ViewModels
                 }
             });
             SaveSettingsCore();
-            StatusMessage = $"Speaker aim set to {angleDeg:F0}°. Re-run the analysis to update the heatmap.";
+            StatusMessage = $"Speaker aim set to {angleDeg:F0}°." + UnlessAutomatic("Re-run the analysis to update the heatmap.");
         }
 
         // Speakers aimed in the viewer whose aim is not (yet) stored in the model
@@ -2237,7 +2256,8 @@ namespace SoundCalcs.UI.ViewModels
         /// <summary>
         /// Start the SPL computation job.
         /// </summary>
-        public void StartJob(CalculationQuality quality = CalculationQuality.Full)
+        /// <param name="automatic">Started by a change and not by the user: it gives way to the next change.</param>
+        public void StartJob(CalculationQuality quality = CalculationQuality.Full, bool automatic = false)
         {
             if (IsRunning) return;
 
@@ -2251,7 +2271,10 @@ namespace SoundCalcs.UI.ViewModels
                 return;
             }
 
-            StatusMessage = "Building compute input...";
+            _runningFingerprint = null;      // not known until the area is saved
+            _runIsAutomatic = automatic;
+            _runIsSuperseded = false;
+            SayOfRun("Building compute input...");
             IsRunning = true;
             Progress = 0;
 
@@ -2279,9 +2302,9 @@ namespace SoundCalcs.UI.ViewModels
 
                 if (receivers.Count == 0)
                 {
-                    StatusMessage = _selectedRoom != null
+                    SayOfRun(_selectedRoom != null
                         ? $"No listener points in {_selectedRoom.Name}: it is outside the boundary or smaller than the grid spacing."
-                        : "No receiver points generated. Check grid settings.";
+                        : "No receiver points generated. Check grid settings.");
                     IsRunning = false;
                     return;
                 }
@@ -2292,8 +2315,9 @@ namespace SoundCalcs.UI.ViewModels
                 SaveSettingsCore();
                 _runningAreaId = runArea?.Id;
                 _runningFingerprint = runArea != null ? AreaFingerprint.Compute(runArea) : "";
+                if (runArea != null) _automaticRuns.Started(runArea.Id, _runningFingerprint);
 
-                StatusMessage = $"Job started ({quality}): {sources.Count} sources, {receivers.Count} receivers...";
+                SayOfRun($"Job started ({quality}): {sources.Count} sources, {receivers.Count} receivers...");
 
                 _runningInput = input;
                 _jobRunner.Start(input, ProgressOnPage("Computing..."));
@@ -2316,8 +2340,9 @@ namespace SoundCalcs.UI.ViewModels
                 ?? System.Windows.Threading.Dispatcher.CurrentDispatcher;
             void Show(double p)
             {
+                if (!IsRunning || _runIsSuperseded) return;   // reported before the end, delivered after it
                 Progress = p;
-                StatusMessage = $"{what} {p * 100:F0}%";
+                SayOfRun($"{what} {p * 100:F0}%");
             }
             return new ProgressRelay(p =>
             {
@@ -2359,6 +2384,7 @@ namespace SoundCalcs.UI.ViewModels
         public void CancelJob()
         {
             if (_runQueue != null) _runQueue.Clear();
+            _runIsSuperseded = false;        // the user's word is the last
             _jobRunner.Cancel();
             _suggestCancel?.Cancel();
             StatusMessage = "Cancelling...";
@@ -2375,16 +2401,27 @@ namespace SoundCalcs.UI.ViewModels
                 return;
             }
 
-            IsRunning = false;
+            // The report dialog reads the results anew when a run ends, so it is told after they are stored
+            _isRunning = false;
             AcousticJobInput input = _runningInput;
             _runningInput = null;
+            try
+            {
+                if (_runIsSuperseded) AfterSupersededRun(output.JobId);
+                else TakeOver(input, output);
+            }
+            finally { IsRunning = _isRunning; }
+        }
 
+        private void TakeOver(AcousticJobInput input, AcousticJobOutput output)
+        {
             // A canceled or failed run keeps the results already shown (e.g. the Draft before a canceled Full run)
             if (output.WasCanceled)
             {
                 StatusMessage = LastOutput != null ? "Job canceled. The previous results are still shown." : "Job canceled.";
                 LastRunSummary = $"Canceled after {output.ComputeTimeSeconds:F1}s";
                 FinishRunAll(true);
+                KeepStopped();
                 return;
             }
             if (output.Error != null)
@@ -2409,6 +2446,7 @@ namespace SoundCalcs.UI.ViewModels
                 area.LastRunQuality = output.Quality;
                 area.ResultFingerprint = _runningFingerprint ?? "";
                 ProjectStore.Save(_project);
+                if (_runIsAutomatic) ForgetReplacedJobs(area.Id, output.JobId);
             }
             if (area == null || area.Id == _project.ActiveArea.Id)
             {
@@ -2416,7 +2454,7 @@ namespace SoundCalcs.UI.ViewModels
                 LastRunSummary = RunSummary(output);
             }
             RefreshAreaItems();
-            StatusMessage = $"Results ready{(area != null && _project.Areas.Count > 1 ? $" for '{area.Name}'" : "")}: {DateTime.Now:HH:mm:ss}";
+            SayOfRun($"Results ready{(area != null && _project.Areas.Count > 1 ? $" for '{area.Name}'" : "")}: {DateTime.Now:HH:mm:ss}");
 
             if (_runQueue != null)
             {

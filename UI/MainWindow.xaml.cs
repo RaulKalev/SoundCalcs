@@ -7,6 +7,7 @@ using System.Windows.Input;
 using Autodesk.Revit.UI;
 using SoundCalcs.UI.Shortcuts;
 using SoundCalcs.UI.ViewModels;
+using TextBox = System.Windows.Controls.TextBox;
 
 namespace SoundCalcs.UI
 {
@@ -74,10 +75,12 @@ namespace SoundCalcs.UI
 
             SizeChanged += (s, e) => UpdateLayoutMode();
             // The type card scrolls inside itself, so the table above it keeps a few rows in a low window
-            SpeakersPage.SizeChanged += (s, e) => SpeakerCard.MaxHeight = Math.Max(160, SpeakersPage.ActualHeight - 280);
+            SpeakersPage.SizeChanged += (s, e) => SpeakerCard.MaxHeight = Math.Max(160, SpeakersPage.ActualHeight - 330);
             StateChanged += (s, e) => UpdateMaximizedState();
             PreviewKeyDown += OnPreviewKeyDown;
+            Deactivated += (s, e) => CommitField();
             Closing += OnClosing;
+            Closed += (s, e) => _vm.Close();
         }
 
         private void UpdateDocumentTitle()
@@ -217,12 +220,26 @@ namespace SoundCalcs.UI
 
         private void Settings_Click(object sender, RoutedEventArgs e) => ShowSettings();
 
+        /// <summary>
+        /// Writes the field being edited. Most fields write when they lose the focus, which neither Enter nor going over to Revit
+        /// causes, and "Calculate automatically" would wait for a value that is already typed. A table writes its own cells.
+        /// </summary>
+        private void CommitField()
+        {
+            if (!(FocusManager.GetFocusedElement(this) is TextBox box) || box.TemplatedParent != null) return;
+            for (DependencyObject parent = box; parent != null; parent = System.Windows.Media.VisualTreeHelper.GetParent(parent))
+                if (parent is DataGridCell) return;
+            System.Windows.Data.BindingExpression binding = box.GetBindingExpression(TextBox.TextProperty);
+            if (binding?.IsDirty == true) binding.UpdateSource();      // an untouched field may show a rounded value
+        }
+
         private void ShowSettings() => new SettingsWindow(_theme, _shortcuts) { Owner = this }.ShowDialog();
 
         // ------------------------------------------------------------------ keyboard
 
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (e.Key == Key.Enter) CommitField();
             string action = _shortcuts.ActionOn(ShortcutKeys.Of(e));
             if (action == null) return;
             if (action.StartsWith("Page", StringComparison.Ordinal))
@@ -258,6 +275,7 @@ namespace SoundCalcs.UI
         {
             try
             {
+                CommitField();
                 _vm.FlushPendingSave();
                 _theme.CaptureWindowPlacement();
                 _theme.Preferences.LastPage = _page.ToString();

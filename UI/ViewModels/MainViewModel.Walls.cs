@@ -73,12 +73,12 @@ namespace SoundCalcs.UI.ViewModels
         /// </summary>
         public void UpdateLinks()
         {
-            if (_isRunning || _runQueue != null) return;
+            if (IsUserRun || _runQueue != null) return;
             _dispatcher.Enqueue(uiApp =>
             {
                 Document doc = uiApp.ActiveUIDocument?.Document;
                 if (doc == null || _projectDocument == null || !doc.Equals(_projectDocument)) return;
-                if (!_isRunning && _runQueue == null) UpdateLinksFrom(doc);
+                if (!IsUserRun && _runQueue == null) UpdateLinksFrom(doc);
             });
         }
 

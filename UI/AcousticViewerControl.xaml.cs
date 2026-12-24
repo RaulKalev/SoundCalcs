@@ -404,10 +404,11 @@ namespace SoundCalcs.UI
             }
         }
 
-        // Profile changes (e.g. Conical → Wall Mounted) change which speakers can be aimed
+        // Profile changes (e.g. Conical → Wall Mounted) change which speakers can be aimed; speakers moved in the model are drawn
+        // at their new places without fitting the view again
         void OnSpeakerGroupPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName != nameof(SpeakerGroupViewModel.ProfileSource)) return;
+            if (e.PropertyName != nameof(SpeakerGroupViewModel.ProfileSource) && e.PropertyName != nameof(SpeakerGroupViewModel.Instances)) return;
             RebuildGeometry();
             Refresh();
         }
