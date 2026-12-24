@@ -198,8 +198,8 @@ namespace SoundCalcs.Report
             string mean = t.Mean.ToLowerInvariant();
             var cols = new List<SummaryColumn>
             {
-                new SummaryColumn { Column = new TableColumn(t.Room, 2.6f), Cell = (r, a) => PlanFigureBuilder.RoomDisplayName(r.Name) },
-                new SummaryColumn { Column = new TableColumn(t.FloorArea, 0.9f, CellAlign.Right), Cell = (r, a) => r.AreaM2 > 0 ? r.AreaM2.ToString("0.0", Inv) : "–" },
+                new SummaryColumn { Column = new TableColumn(t.Room, 2.5f), Cell = (r, a) => PlanFigureBuilder.RoomDisplayName(r.Name) },
+                new SummaryColumn { Column = new TableColumn(t.FloorArea, 1.05f, CellAlign.Right), Cell = (r, a) => r.AreaM2 > 0 ? r.AreaM2.ToString("0.0", Inv) : "–" },
                 new SummaryColumn { Column = new TableColumn(t.Speakers, 0.8f, CellAlign.Right), Cell = (r, a) => r.SpeakerCount.ToString(Inv) }
             };
             string Range(ModeStatistics m) => F1(m.Mean) + " (" + F1(m.Min) + "–" + F1(m.Max) + ")";
@@ -217,7 +217,7 @@ namespace SoundCalcs.Report
             if (o.InTables(VisualizationMode.C80))
                 cols.Add(new SummaryColumn { Column = new TableColumn("C80 dB " + mean, 1.0f, CellAlign.Right), Cell = (r, a) => F1(r[VisualizationMode.C80].Mean) });
             cols.Add(new SummaryColumn { Column = new TableColumn(t.Rt60At500, 0.9f, CellAlign.Right), Cell = (r, a) => r.Rt60ByBand[2].ToString("0.00", Inv) });
-            cols.Add(new SummaryColumn { Column = new TableColumn(t.Result, 1.1f), Cell = (r, a) => CriteriaEvaluator.OutcomeText(a.Outcome, t), IsResult = true });
+            cols.Add(new SummaryColumn { Column = new TableColumn(t.Result, 1.45f), Cell = (r, a) => CriteriaEvaluator.OutcomeText(a.Outcome, t), IsResult = true });
             return cols;
         }
 
@@ -324,7 +324,12 @@ namespace SoundCalcs.Report
             var table = new TableBlock { Caption = t.BandsCaption, TextScale = 0.9f };
             table.Columns.Add(new TableColumn(t.Band, 2.4f));
             foreach (string l in OctaveBands.Labels) table.Columns.Add(new TableColumn(l + " Hz", 1f, CellAlign.Right));
-            table.AddRow(new[] { t.BackgroundNoise }.Concat((e.BackgroundNoiseByBand ?? new double[7]).Select(v => v.ToString("0", Inv))).ToArray());
+            var ownNoise = (input.Rooms ?? new List<RoomPolygon>()).Where(r => r.BackgroundNoiseByBand != null).ToList();
+            string[] Noise(string label, double[] bands) =>
+                new[] { label }.Concat((bands ?? new double[7]).Select(v => v.ToString("0", Inv))).ToArray();
+            table.AddRow(Noise(t.BackgroundNoise + (ownNoise.Count > 0 ? " (" + t.WholeArea + ")" : ""), e.BackgroundNoiseByBand));
+            foreach (RoomPolygon r in ownNoise)
+                table.AddRow(Noise(t.BackgroundNoise + ", " + PlanFigureBuilder.RoomDisplayName(r.Name), r.BackgroundNoiseByBand));
             table.AddRow(new[] { t.Rt60 + (perRoom ? " (" + t.Entered + ")" : "") }.Concat((e.RT60ByBand ?? new double[7]).Select(v => v.ToString("0.00", Inv))).ToArray());
             b.Add(table);
         }
@@ -461,6 +466,13 @@ namespace SoundCalcs.Report
 
         // ------------------------------------------------------------------ room
 
+        /// <summary>"NC-30, 38 dBA", or only the level for a spectrum typed by hand.</summary>
+        static string NoiseText(RoomStatistics r)
+        {
+            string preset = NoisePresets.Match(r.BackgroundByBand)?.Name;
+            return (preset != null ? preset + ", " : "") + r.BackgroundDbA.ToString("0", Inv) + " dBA";
+        }
+
         static void AddRoom(Blocks b, AreaAnalysis a, int index, ReportOptions o, ReportText t,
             Dictionary<VisualizationMode, (double, double)> ranges)
         {
@@ -475,7 +487,9 @@ namespace SoundCalcs.Report
                 void KV(string k, string v) => kv.Items.Add(new KeyValuePair<string, string>(k, v));
                 KV(t.FloorArea.Replace(" m²", ""), r.AreaM2.ToString("0.0", Inv) + " m²");
                 KV(t.Volume.Replace(" m³", ""), r.VolumeM3.ToString("0", Inv) + " m³");
-                KV(t.Ceiling, r.CeilingHeightM.ToString("0.0#", Inv) + " m");
+                string from = t.CeilingSourceName(r.CeilingSource);
+                KV(t.Ceiling, r.CeilingHeightM.ToString("0.0#", Inv) + " m" + (from.Length > 0 ? " (" + from + ")" : ""));
+                KV(t.NoiseUsed, NoiseText(r));
                 KV(t.Enclosure, (r.EnclosureRatio * 100).ToString("0", Inv) + " %");
                 KV(t.Points, r.ReceiverCount.ToString(Inv));
                 KV(t.Speakers, r.SpeakerCount.ToString(Inv));

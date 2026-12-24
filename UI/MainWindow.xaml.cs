@@ -397,6 +397,11 @@ namespace SoundCalcs.UI
             _vm.EstimateRT60();
         }
 
+        private void ReadRooms_Click(object sender, RoutedEventArgs e)
+        {
+            _vm.ReadRoomsFromModel();
+        }
+
         // ============ Run page ============
 
         private void StartDraft_Click(object sender, RoutedEventArgs e)

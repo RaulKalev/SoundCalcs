@@ -121,6 +121,7 @@ namespace SoundCalcs.Harness
                 ScreenDiffraction(),
                 TwoRooms(),
                 SelectedRoom(),
+                RoomHeightAndNoise(),
                 OpenOutline(),
                 DirectivityData(),
                 ReverberantRoom(),
@@ -920,6 +921,99 @@ namespace SoundCalcs.Harness
         // -----------------------------------------------------------------
         // 5e2. Calculating one picked room of the layout
         // -----------------------------------------------------------------
+        static Scenario RoomHeightAndNoise()
+        {
+            var walls = ScenarioSpec.RectangleWalls(0, 0, 24, 12, 50, "concrete_200");
+            walls.Add(new WallSpec { X1 = 16, Y1 = 0, X2 = 16, Y2 = 12, WallType = "concrete_200" });
+            var hall = new RoomSettings { AnchorX = 8, AnchorY = 6, CeilingHeightM = 7.0, Name = "Hall" };
+            var plant = new RoomSettings
+            {
+                AnchorX = 20, AnchorY = 6, BackgroundNoiseByBand = (double[])NoisePresets.Find("NC-60").Bands.Clone(), Name = "Plant room"
+            };
+            var spec = new ScenarioSpec
+            {
+                Name = "room_height_and_noise",
+                Description = "A bare 16×12 m concrete hall, 7 m high (typed on the Room page), next to a 8×12 m room with NC-60 " +
+                              "noise. Only wall speakers, so without the typed height 3 m would be assumed: the hall's volume, RT60 " +
+                              "and level must follow the 7 m, and the noise may change STI in its own room only.",
+                Walls = walls,
+                Quality = CalculationQuality.Full,
+                AutoRt60PerRoom = true,
+                Environment = new EnvironmentSettings { FloorSurface = WallAbsorptionPreset.Concrete, CeilingSurface = WallAbsorptionPreset.Concrete },
+                Speakers =
+                {
+                    new SpeakerSpec { X = 0.2, Y = 6, HeightM = 2.5, FacingX = 1, Profile = ScenarioSpec.WallMount(95) },
+                    new SpeakerSpec { X = 23.8, Y = 6, HeightM = 2.5, FacingX = -1, Profile = ScenarioSpec.WallMount(95) }
+                },
+                RoomSettings = { hall, plant }
+            };
+
+            return new Scenario
+            {
+                Spec = spec,
+                ViewerModes = new[] { VisualizationMode.SPL, VisualizationMode.STI },
+                Checks = (run, ctx) =>
+                {
+                    var rooms = run.Input.Rooms;
+                    int hallIdx = rooms.FindIndex(r => r.Name == "Hall"), plantIdx = rooms.FindIndex(r => r.Name == "Plant room");
+                    ctx.Assert("both rooms take their name from their settings", hallIdx >= 0 && plantIdx >= 0,
+                        string.Join(", ", rooms.Select(r => r.Name)));
+                    ctx.Near("typed ceiling height used", rooms[hallIdx].CeilingHeightM, 7.0, 1e-9, " m");
+                    ctx.Assert("a room without height or ceiling speakers says it is assumed",
+                        rooms[plantIdx].CeilingSource == CeilingHeightSource.Assumed, rooms[plantIdx].CeilingSource.ToString());
+
+                    // Eyring for the hall worked out here: V = 16·12·7, all surfaces concrete, 4mV air
+                    double[] a = OctaveBands.AbsorptionPresets[WallAbsorptionPreset.Concrete];
+                    double[] air = Air(run.Spec);
+                    double v = 16 * 12 * 7, surface = 2 * 16 * 12 + 2 * (16 + 12) * 7;
+                    double expected = 0.161 * v / (-surface * Math.Log(1 - a[2]) + 4 * air[2] / 4.342944819 * v);
+                    ctx.Near("hall RT60 at 500 Hz follows its 7 m volume (Eyring)", rooms[hallIdx].RT60ByBand[2], expected, 0.05 * expected, " s");
+
+                    ScenarioRun With(Action<ScenarioSpec> change, string suffix)
+                    {
+                        var other = run.Spec.Clone(suffix);
+                        change(other);
+                        return ScenarioRun.Execute(other);
+                    }
+                    double Mean(ScenarioRun r, int room, Func<ReceiverResult, double> f) => r.Output.Results.Where(x => x.RoomIndex == room).Average(f);
+
+                    var assumed = With(sp => sp.RoomSettings[0].CeilingHeightM = null, "_assumed");
+                    double dSti = Mean(run, hallIdx, r => r.Sti) - Mean(assumed, hallIdx, r => r.Sti);
+                    double dSpl = Mean(run, hallIdx, r => r.SplDb) - Mean(assumed, hallIdx, r => r.SplDb);
+                    ctx.Assert("the 7 m height lowers STI in the hall compared with the assumed 3 m", dSti < -0.02,
+                        $"STI {CheckContext.F(dSti)}, SPL {CheckContext.F(dSpl)} dB, RT60 500 Hz {CheckContext.F(assumed.Input.Rooms[hallIdx].RT60ByBand[2])} → {CheckContext.F(rooms[hallIdx].RT60ByBand[2])} s");
+
+                    var fromSlab = With(sp =>
+                    {
+                        sp.RoomSettings[0].CeilingHeightM = null;
+                        sp.RoomSettings[0].ModelHeightM = 7.0;
+                        sp.RoomSettings[0].ModelHeightSource = CeilingHeightSource.ModelSlab;
+                    }, "_slab");
+                    ctx.Assert("a height read from the model gives the same results as typing it",
+                        fromSlab.Output.Results.Zip(run.Output.Results, (x, y) => x.SplDb == y.SplDb && x.Sti == y.Sti).All(b => b), "");
+
+                    // Noise: the plant room as if the whole area had NC-60, the hall as if nobody had
+                    var quiet = With(sp => sp.RoomSettings[1].BackgroundNoiseByBand = null, "_quiet");
+                    var loud = With(sp =>
+                    {
+                        sp.RoomSettings[1].BackgroundNoiseByBand = null;
+                        sp.Environment.BackgroundNoiseByBand = (double[])NoisePresets.Find("NC-60").Bands.Clone();
+                    }, "_loud");
+                    int wrong = 0;
+                    for (int i = 0; i < run.Output.Results.Count; i++)
+                    {
+                        ReceiverResult r = run.Output.Results[i];
+                        var same = r.RoomIndex == plantIdx ? loud : quiet;
+                        if (r.Sti != same.Output.Results[i].Sti || r.SplDb != quiet.Output.Results[i].SplDb) wrong++;
+                    }
+                    ctx.Assert("a room's own noise changes STI in that room only, and no levels", wrong == 0, $"{wrong} points differ");
+                    ctx.Assert("NC-60 lowers STI in the plant room",
+                        Mean(run, plantIdx, r => r.Sti) < Mean(quiet, plantIdx, r => r.Sti) - 0.02,
+                        $"{CheckContext.F(Mean(quiet, plantIdx, r => r.Sti))} → {CheckContext.F(Mean(run, plantIdx, r => r.Sti))}");
+                }
+            };
+        }
+
         static Scenario SelectedRoom()
         {
             Scenario whole = TwoRooms();

@@ -15,7 +15,7 @@ using SoundCalcs.Visualization;
 
 namespace SoundCalcs.UI.ViewModels
 {
-    public class MainViewModel : INotifyPropertyChanged, INotifyDataErrorInfo
+    public partial class MainViewModel : INotifyPropertyChanged, INotifyDataErrorInfo
     {
         private readonly UIApplication _uiApp;
 
@@ -129,6 +129,7 @@ namespace SoundCalcs.UI.ViewModels
         private void OnRowChanged(object sender, PropertyChangedEventArgs e)
         {
             ScheduleSave();
+            ScheduleRoomRows();   // an opened wall joins two rooms; a speaker's profile says whether it is on the ceiling
             // The checklist looks at these two
             if (e.PropertyName == nameof(SpeakerGroupViewModel.ProfileSource) || e.PropertyName == nameof(SpeakerGroupViewModel.DirectivityFilePath))
                 RefreshPreflight();
@@ -395,6 +396,7 @@ namespace SoundCalcs.UI.ViewModels
             area.BoundaryLineIds = _boundaryLineIds.ToList();
             area.WallsDetected = _wallsDetected;
             area.SelectedRoom = _selectedRoom?.Clone();
+            area.RoomSettings = CaptureRoomSettings();
             foreach (SpeakerGroupViewModel g in SpeakerGroups) g.GetMapping();   // stamps the type key on the mapping
             area.SpeakerGroups = SpeakerGroups.Select(vm => vm.GetGroup()).ToList();
             area.SpeakerLineFilter = _speakerLineFilter;
@@ -454,6 +456,8 @@ namespace SoundCalcs.UI.ViewModels
                 _boundaryLineIds = a.BoundaryLineIds ?? new List<int>();
                 _wallsDetected = a.WallsDetected;
                 SetSelectedRoom(a.SelectedRoom);
+                _roomSettings = a.RoomSettings ?? new List<RoomSettings>();
+                UpdateRoomRows();
 
                 // The area's last results, if their files are still there
                 var (_, output) = JobSerializer.TryLoad(area.LastJobId);
@@ -718,6 +722,12 @@ namespace SoundCalcs.UI.ViewModels
         /// <summary>Recomputes the checklist from the current inputs.</summary>
         public void RefreshPreflight()
         {
+            ScheduleRoomRows();
+            RefreshPreflightItems();
+        }
+
+        private void RefreshPreflightItems()
+        {
             if (_loading) return;
             var all = SpeakerGroups.SelectMany(g => g.GetGroup().Instances).ToList();
             string lineName = _speakerLineFilter == SpeakerLineFilterType.ALine ? "A line"
@@ -740,6 +750,7 @@ namespace SoundCalcs.UI.ViewModels
                 LayoutProjectName = _layoutProjectName,
                 SpeakersProjectKey = _speakersProjectKey,
                 SpeakersProjectName = _speakersProjectName,
+                Rooms = RoomRows.Select(r => r.Room).ToList(),
                 InvalidFieldCount = _errors.Count
             });
 
@@ -1158,6 +1169,7 @@ namespace SoundCalcs.UI.ViewModels
             // Auto-persist so walls survive window close/reopen
             SaveSettingsCore();
             RefreshPreflight();
+            ReadRoomsFromModel(quiet: true);
             RoomPolygon boundary = DetectedRooms[0];
             StatusMessage = $"Boundary selected: {boundary.Area:F0} m², {WallLineGroups.Count} line style(s), " +
                 $"{groups.Sum(g => g.SegmentCount)} segments." + (roomNote != null ? " " + roomNote + "." : "");
@@ -1241,6 +1253,7 @@ namespace SoundCalcs.UI.ViewModels
             // Auto-persist so walls survive window close/reopen
             SaveSettingsCore();
             RefreshPreflight();
+            ReadRoomsFromModel(quiet: true);
             StatusMessage = $"Detected {WallLineGroups.Count} wall type(s), {totalSegs} segment(s){WallFloorNote()}" +
                 (_lastIfcReport != null ? $" ({_lastIfcReport})" : "") +
                 (boundaryFromWalls ? $"; boundary {DetectedRooms[0].Area:F0} m² from the walls" : "") +
@@ -1341,6 +1354,7 @@ namespace SoundCalcs.UI.ViewModels
 
             SaveSettingsCore();
             RefreshPreflight();
+            ReadRoomsFromModel(quiet: true);
             OfferUndo("Refreshed from the model: " + string.Join("; ", parts) + ". Wall types kept.", "Undo", () =>
             {
                 WallLineGroups.Clear();
@@ -1486,6 +1500,7 @@ namespace SoundCalcs.UI.ViewModels
             SetSelectedRoom(room);
             SaveSettingsCore();
             RefreshPreflight();
+            if (boundaryAdded) ReadRoomsFromModel(quiet: true);
             FileLogger.Log($"Calculation room: '{room.Name}' ({room.Source}, id {room.ElementId}, link {room.LinkInstanceId}), " +
                 $"{room.Polygon.Area:F1} m², picked at ({point.X:F2}, {point.Y:F2})");
 
@@ -2109,23 +2124,19 @@ namespace SoundCalcs.UI.ViewModels
                 return;
             }
 
-            // Same geometry steps as a run: ceiling height from ceiling speakers, and how much of
-            // the boundary is backed by (non-opening) wall lines.
-            var rooms = DetectedRooms.ToList();
-            JobInputBuilder.ApplyCeilingHeights(rooms,
-                SpeakerGroups
-                    .Where(g => g.GetMapping().ProfileSource != ProfileSourceType.WallMounted)
-                    .SelectMany(g => g.GetGroup().Instances));
-            var enclosingSegs = WallLineGroups
-                .Where(w => JobInputBuilder.IsEnclosing(w.GetGroup()))
-                .SelectMany(w => w.GetGroup().Segments)
-                .ToList();
-            RoomDetector.ComputeEnclosureRatios(rooms, enclosingSegs);
+            // Same geometry steps as a run: every room's own ceiling height, and how much of the boundary is backed by
+            // (non-opening) wall lines.
+            List<RoomPolygon> parts = RoomsWithSettings();
+            var rooms = DetectedRooms.Select(r => r.Clone()).ToList();
+            RoomDetector.ComputeEnclosureRatios(rooms, EnclosingSegments());
 
             double floorArea = rooms.Sum(r => r.Area);
             double perimeter = rooms.Sum(r => r.Perimeter);
             double covered = rooms.Sum(r => r.WallCoverageM);
-            double ceilingH = rooms.Where(r => r.CeilingHeightM > 0.5).Select(r => r.CeilingHeightM).DefaultIfEmpty(3.0).Average();
+            // The height that gives the rooms' total volume
+            double partsArea = parts.Sum(r => r.EffectiveAreaM2);
+            double ceilingH = partsArea <= 0 ? SPLCalculator.DefaultCeilingHeightM : parts.Sum(r => r.EffectiveAreaM2 *
+                (r.CeilingHeightM > 0.5 ? r.CeilingHeightM : SPLCalculator.DefaultCeilingHeightM)) / partsArea;
 
             // Every wall line counts with its type's surface material ("Open" absorbs fully)
             var wallLines = WallLineGroups
@@ -2636,11 +2647,8 @@ namespace SoundCalcs.UI.ViewModels
                 // Enclosure ratio: how much of each room's perimeter is backed by walls.
                 RoomDetector.ComputeEnclosureRatios(analysisRooms, allWallSegs);
 
-                // Derive ceiling height per room from the tallest ceiling speaker in each room.
-                JobInputBuilder.ApplyCeilingHeights(analysisRooms,
-                    SpeakerGroups
-                        .Where(g => g.GetMapping().ProfileSource != ProfileSourceType.WallMounted)
-                        .SelectMany(g => g.GetGroup().Instances));
+                // Each room's ceiling height (typed, from the model, from its speakers) and background noise.
+                JobInputBuilder.ApplyRoomSettings(analysisRooms, CeilingSpeakers(), _roomSettings);
 
                 if (AutoRt60PerRoom)
                 {
@@ -2656,7 +2664,7 @@ namespace SoundCalcs.UI.ViewModels
 
                 foreach (RoomPolygon room in analysisRooms)
                     FileLogger.Log($"'{room.Name}': {receivers.Count(r => analysisRooms.IndexOf(room) == r.RoomIndex)} grid pts, " +
-                        $"area={room.EffectiveAreaM2:F1}m², ceiling={room.CeilingHeightM:F2}m, enclosure={room.EnclosureRatio:F2}" +
+                        $"area={room.EffectiveAreaM2:F1}m², ceiling={room.CeilingHeightM:F2}m ({room.CeilingSource}), enclosure={room.EnclosureRatio:F2}" +
                         (room.RT60ByBand != null ? $", RT60(500Hz)={room.RT60ByBand[2]:F2}s" : ""));
                 FileLogger.Log($"Analysis: {analysisRooms.Count} room(s), " +
                     $"{sources.Count} speakers, {receivers.Count} receiver points");
@@ -3008,6 +3016,7 @@ namespace SoundCalcs.UI.ViewModels
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
             if (PersistedProperties.Contains(name)) ScheduleSave();
+            if (!_settingAreaNoise && name.StartsWith("Noise_", StringComparison.Ordinal)) OnPropertyChanged(nameof(AreaNoiseChoice));
         }
     }
 
