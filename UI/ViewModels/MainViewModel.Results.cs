@@ -46,6 +46,7 @@ namespace SoundCalcs.UI.ViewModels
                 FileLogger.Log($"The rooms could not be judged: {ex}");
                 RoomResults = null;
             }
+            RefreshComparison(true);
         }
     }
 }

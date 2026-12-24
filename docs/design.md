@@ -72,6 +72,18 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   one is red and says what it needs (*STI 0.42, needs ≥ 0.50*). Rooms that fail come first, rooms without speakers last.
   The headline counts them, and *Criteria…* opens the report dialog at its criteria. The list and the PDF use the same
   `Report/CriteriaEvaluator.cs`, so they always agree.
+- **Compare layouts**, above the rooms: *Compare with* lists the project's other calculated areas (a duplicated area starts
+  with the one it was copied from), and with nothing to compare the card says how to get there. The headline counts the
+  rooms that got better or worse; under it are the rooms that meet the criteria in each layout, what was changed (*2
+  speakers moved, 1 removed*), the change of the quantity on the plan, and warnings when more than the speakers differs.
+  Rooms that changed are listed with both values (*Variation 6.0 → 3.8 dB better*), worse ones first; the others share one
+  line. Everything reads from the other layout to this one. A change below 0.03 STI or 1 dB is *no real change*, and a level
+  or signal to noise that already meets its target is not better for being higher. Logic: `Report/AreaComparison.cs`.
+- The plan shows *This area*, *Side by side* or *Difference* (segmented). Side by side has one colour range and one legend
+  for both; the plans pan, zoom and show pinned points together, and are placed beside or above each other, whichever makes
+  them larger. The difference map is teal for higher and orange for lower with a grey middle, never the heatmap's
+  red to green: higher is not always better. Hollow rings with a dashed line show where moved or removed speakers stood. A
+  caption at the bottom right names the layout.
 - The results summary shows ranges (min – max) for SPL, dBA and STI.
 - The Model page ends with **Areas in the Revit model**: *Store in model* (secondary) writes a copy of every area and
   the report settings to a DataStorage element in one transaction; *Load from model* (plain) replaces the areas with

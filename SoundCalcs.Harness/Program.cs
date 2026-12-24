@@ -226,6 +226,7 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
                 {
                     var sw = Stopwatch.StartNew();
                     run = ScenarioRun.Execute(sc.Spec);
+                    if (sc.Before != null) run.Before = ScenarioRun.Execute(sc.Before);
                     report.ComputeSeconds = sw.Elapsed.TotalSeconds;
                 }
 
@@ -245,6 +246,11 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
                     Directory.CreateDirectory(dir);
                     File.WriteAllText(Path.Combine(dir, "input.json"), JsonConvert.SerializeObject(run.Input, Json));
                     File.WriteAllText(Path.Combine(dir, "output.json"), JsonConvert.SerializeObject(run.Output, Json));
+                    if (run.Before != null)
+                    {
+                        File.WriteAllText(Path.Combine(dir, "before_input.json"), JsonConvert.SerializeObject(run.Before.Input, Json));
+                        File.WriteAllText(Path.Combine(dir, "before_output.json"), JsonConvert.SerializeObject(run.Before.Output, Json));
+                    }
 
                     if (images)
                     {
@@ -254,6 +260,13 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
                             ViewerImage.Render(run.Input, run.Output, mode, HeatmapMath.ViewerGridSpacing(run.Output.Results), sc.Spec.Name, file);
                             report.Images.Add(Rel(outDir, file));
                         }
+                        foreach (var mode in run.Before != null ? sc.ViewerModes : new VisualizationMode[0])
+                            foreach (bool difference in new[] { false, true })
+                            {
+                                string file = Path.Combine(dir, $"compare_{(difference ? "difference" : "side_by_side")}_{mode}.png");
+                                ViewerImage.RenderComparison(run.CompareWith(run.Before), run.Input, mode, difference, file);
+                                report.Images.Add(Rel(outDir, file));
+                            }
                         foreach (var mode in sc.RevitModes)
                         {
                             string file = Path.Combine(dir, $"revit_{mode}.png");

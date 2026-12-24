@@ -52,6 +52,7 @@ namespace SoundCalcs.Tests
             p.Areas.Add(Layout("Ground floor"));
             p.Areas.Add(Layout("First floor"));
             p.ActiveAreaId = p.Areas[1].Id;
+            p.Areas[1].CompareAreaId = p.Areas[0].Id;
             p.ProjectInfo.ProjectNumber = "P-42";
             p.Criteria.StiMin = 0.45;
             p.ReportOptions.Language = ReportLanguage.Estonian;
@@ -65,6 +66,7 @@ namespace SoundCalcs.Tests
             Assert.Single(q.Areas[0].BoundaryRooms[0].Holes);
             Assert.Same(WallTypeCatalog.All[2], q.Areas[0].WallGroups[0].WallType);   // catalog entry, for the combo box
             Assert.Equal(new Vec3(4, 3, 2.8), q.Areas[0].SpeakerGroups[0].Instances[0].Position);
+            Assert.Equal(q.Areas[0].Id, q.Areas[1].CompareAreaId);
             Assert.Equal("P-42", q.ProjectInfo.ProjectNumber);
             Assert.Equal(0.45, q.Criteria.StiMin);
             Assert.Equal(ReportLanguage.Estonian, q.ReportOptions.Language);

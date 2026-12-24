@@ -51,6 +51,12 @@ namespace SoundCalcs.Domain
         /// <summary><see cref="AreaFingerprint"/> of the inputs the last calculation used.</summary>
         public string ResultFingerprint { get; set; } = "";
 
+        /// <summary>
+        /// The area this one is compared with on the Results page; empty = none. It changes no result, so it is not in
+        /// <see cref="AreaFingerprint"/>.
+        /// </summary>
+        public string CompareAreaId { get; set; } = "";
+
         public bool HasResults => !string.IsNullOrEmpty(LastJobId);
 
         /// <summary>Whether the last results still match the inputs (none, current or outdated).</summary>
@@ -58,7 +64,10 @@ namespace SoundCalcs.Domain
             !HasResults ? AreaResultStatus.NotCalculated
             : ResultFingerprint == AreaFingerprint.Compute(this) ? AreaResultStatus.Current : AreaResultStatus.Outdated;
 
-        /// <summary>A deep copy with a new id and no results (Duplicate).</summary>
+        /// <summary>
+        /// A deep copy with a new id and no results (Duplicate). It is compared with this area once it is calculated:
+        /// an area is copied to try another layout.
+        /// </summary>
         public AnalysisArea CloneAsNew(string name)
         {
             AnalysisArea c = DeepCopy();
@@ -68,6 +77,7 @@ namespace SoundCalcs.Domain
             c.LastRunUtc = null;
             c.LastRunQuality = null;
             c.ResultFingerprint = "";
+            c.CompareAreaId = Id;
             return c;
         }
 

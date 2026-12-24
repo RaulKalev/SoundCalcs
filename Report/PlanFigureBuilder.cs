@@ -248,21 +248,32 @@ namespace SoundCalcs.Report
         public static List<FigureIsoline> Isolines(HeatmapGrid grid, AcousticJobOutput output, VisualizationMode mode, double min, double max) =>
             Isolines(grid, CellRooms(grid, output), mode, min, max, null);
 
-        static List<FigureIsoline> Isolines(HeatmapGrid grid, int[] cellRoom, VisualizationMode mode, double min, double max, int? onlyRoom)
+        /// <summary>
+        /// Lines of equal change on a difference map (<see cref="HeatmapMath.DifferenceLevels"/>), traced per room like the
+        /// contour lines of one layout.
+        /// </summary>
+        public static List<FigureIsoline> DifferenceIsolines(HeatmapGrid grid, AcousticJobOutput output, VisualizationMode mode, List<double> levels) =>
+            Isolines(grid, CellRooms(grid, output), levels, l => HeatmapMath.SignedLabel(l, mode, true).Replace(" dB", ""), null);
+
+        static List<FigureIsoline> Isolines(HeatmapGrid grid, int[] cellRoom, VisualizationMode mode, double min, double max, int? onlyRoom) =>
+            Isolines(grid, cellRoom, HeatmapMath.ContourLevels(min, max, mode),
+                l => mode == VisualizationMode.STI ? l.ToString("0.00", Inv) : l.ToString("0.#", Inv), onlyRoom);
+
+        static List<FigureIsoline> Isolines(HeatmapGrid grid, int[] cellRoom, List<double> levels, Func<double, string> label, int? onlyRoom)
         {
             var result = new List<FigureIsoline>();
             if (grid?.Values == null) return result;
             var rooms = onlyRoom.HasValue ? new List<int> { onlyRoom.Value }
                 : Enumerable.Range(0, cellRoom.Length).Where(i => grid.Filled[i]).Select(i => cellRoom[i]).Distinct().ToList();
             var grids = rooms.Select(ri => HeatmapMath.MaskGrid(grid, i => cellRoom[i] == ri)).ToList();
-            foreach (double level in HeatmapMath.ContourLevels(min, max, mode))
+            foreach (double level in levels)
             {
                 var lines = grids.SelectMany(g => HeatmapMath.Contour(g, level)).ToList();
                 if (lines.Count == 0) continue;
                 result.Add(new FigureIsoline
                 {
                     Level = level,
-                    Label = mode == VisualizationMode.STI ? level.ToString("0.00", Inv) : level.ToString("0.#", Inv),
+                    Label = label(level),
                     Lines = lines
                 });
             }
