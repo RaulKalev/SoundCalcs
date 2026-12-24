@@ -136,7 +136,7 @@ namespace SoundCalcs.Domain
                         Start = w.Start + u * fl, End = w.Start + u * fh,
                         StcRating = w.StcRating, InsulationByBand = w.InsulationByBand,
                         HalfThicknessM = w.HalfThicknessM, HeightM = w.HeightM,
-                        BaseElevationM = w.BaseElevationM, AbsorptionByBand = w.AbsorptionByBand
+                        BaseElevationM = w.BaseElevationM, IsObstacle = w.IsObstacle, AbsorptionByBand = w.AbsorptionByBand
                     });
                 }
             }
