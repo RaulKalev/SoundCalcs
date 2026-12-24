@@ -32,7 +32,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - **Body**: the page on the left, the live plan on the right in a rounded surface. The splitter between them shows
   an accent line on hover; its position is remembered.
 - **Area bar** above the pages: the project's areas in a list (each with a glyph and a caption: calculated with
-  date and quality, *Changed since calculated*, *Not calculated*) and icon buttons to add, duplicate, rename (the
+  date and quality, *Out of date*, *Not calculated*) and icon buttons to add, duplicate, rename (the
   list turns into a text field: Enter or leaving it renames, Esc cancels) and delete (red; Undo on the status
   line). Every page edits the area chosen here and the plan shows it. The bar is disabled while a calculation runs.
 - **Status line** under the content: the last result with a glyph, and the progress while running. After a
@@ -67,6 +67,11 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - The speaker line filter (All / A line / B line) is a segmented control.
 - Empty states say what to do: *No walls yet*, *No speakers yet*, *No results yet* (with *Go to Run* and
   *Import latest*).
+- The Results page lists every **room** of the area against the project's criteria, above the heatmap settings: a glyph and
+  *Pass* / *Fail* / *Not assessed* in the status colours, floor area and speakers, and the value of each criterion. A failed
+  one is red and says what it needs (*STI 0.42, needs ≥ 0.50*). Rooms that fail come first, rooms without speakers last.
+  The headline counts them, and *Criteria…* opens the report dialog at its criteria. The list and the PDF use the same
+  `Report/CriteriaEvaluator.cs`, so they always agree.
 - The results summary shows ranges (min – max) for SPL, dBA and STI.
 - The Model page ends with **Areas in the Revit model**: *Store in model* (secondary) writes a copy of every area and
   the report settings to a DataStorage element in one transaction; *Load from model* (plain) replaces the areas with

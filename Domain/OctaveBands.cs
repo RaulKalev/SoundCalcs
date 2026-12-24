@@ -29,37 +29,23 @@ namespace SoundCalcs.Domain
         };
 
         /// <summary>
-        /// IEC 60268-16:2011 male-speech octave weighting factors α_k (Table A.1).
+        /// IEC 60268-16:2020 male-speech octave weighting factors α_k (Table A.1; same as in the 2011 edition).
         /// STI = Σ α_k·MTI_k − Σ β_k·√(MTI_k·MTI_k+1); Σα − Σβ = 1.
         /// </summary>
         public static readonly double[] MaleAlpha =
             { 0.085, 0.127, 0.230, 0.233, 0.309, 0.224, 0.173 };
 
-        /// <summary>IEC 60268-16:2011 male-speech redundancy factors β_k (6 adjacent-band pairs).</summary>
+        /// <summary>IEC 60268-16:2020 male-speech redundancy factors β_k (Table A.1, 6 adjacent-band pairs).</summary>
         public static readonly double[] MaleBeta =
             { 0.085, 0.078, 0.065, 0.011, 0.047, 0.095 };
 
-        /// <summary>IEC 60268-16:2011 female-speech octave weighting factors α_k (125 Hz unused).</summary>
-        public static readonly double[] FemaleAlpha =
-            { 0.000, 0.117, 0.223, 0.216, 0.328, 0.250, 0.194 };
-
-        /// <summary>IEC 60268-16:2011 female-speech redundancy factors β_k.</summary>
-        public static readonly double[] FemaleBeta =
-            { 0.000, 0.099, 0.066, 0.062, 0.025, 0.076 };
-
         /// <summary>
-        /// IEC 60268-16:2011 standard male speech spectrum: octave-band levels in dB relative
-        /// to the broadband speech level (125 Hz – 8 kHz). Used as the STI test signal.
+        /// IEC 60268-16:2020 standard male speech spectrum (Table A.4): octave-band levels in dB relative
+        /// to the A-weighted speech level (125 Hz – 8 kHz). Used as the STI test signal. The 2011 edition had
+        /// 5.4 dB more at 125 Hz and 2.4 dB more at 250 Hz. Female speech is not part of the 2020 edition.
         /// </summary>
         public static readonly double[] MaleSpeechSpectrumDb =
-            { 2.9, 2.9, -0.8, -6.8, -12.8, -18.8, -24.8 };
-
-        /// <summary>
-        /// IEC 60268-16:2011 standard female speech spectrum (125 Hz is not part of female
-        /// speech: effectively silent).
-        /// </summary>
-        public static readonly double[] FemaleSpeechSpectrumDb =
-            { -100, 5.3, -1.9, -9.1, -15.8, -16.7, -18.0 };
+            { -2.5, 0.5, 0, -6, -12, -18, -24 };
 
         /// <summary>
         /// Fraction of broadband energy per band for a spectrum given as relative dB levels
@@ -80,14 +66,14 @@ namespace SoundCalcs.Domain
         }
 
         /// <summary>
-        /// IEC 60268-16:2011 absolute speech reception threshold per octave band, dB SPL
+        /// IEC 60268-16:2020 absolute speech reception threshold per octave band, dB SPL
         /// (Table A.3). Adds to the effective noise so very quiet signals lose intelligibility.
         /// </summary>
         public static readonly double[] ReceptionThresholdDb =
             { 46, 27, 12, 6.5, 7.5, 8, 12 };
 
         /// <summary>
-        /// IEC 60268-16:2011 level-dependent auditory masking: the band below masks band k
+        /// IEC 60268-16:2020 level-dependent auditory masking (Table A.2, same as in 2011): the band below masks band k
         /// with intensity I_{k-1}·10^(amdB/10), where amdB depends on that band's level L (dB).
         /// </summary>
         public static double AuditoryMaskingDb(double lowerBandLevelDb)

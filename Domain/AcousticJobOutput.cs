@@ -30,7 +30,7 @@ namespace SoundCalcs.Domain
         public double[] SplDbByBand { get; set; }
 
         /// <summary>
-        /// Speech Transmission Index (0.0 – 1.0), computed via IEC 60268-16 MTF.
+        /// Speech Transmission Index (0.0 – 1.0), computed via IEC 60268-16:2020 MTF.
         /// </summary>
         public double Sti { get; set; } = 0.0;
 

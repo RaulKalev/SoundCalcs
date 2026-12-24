@@ -23,7 +23,8 @@ namespace SoundCalcs.UI
         private readonly ThemeManager _theme;
         private string _lastPdf;
 
-        public ReportWindow(MainViewModel main)
+        /// <param name="showCriteria">Opens the options scrolled to the criteria (from the Results page's room list).</param>
+        public ReportWindow(MainViewModel main, bool showCriteria = false)
         {
             InitializeComponent();
             _theme = new ThemeManager(this);
@@ -49,6 +50,8 @@ namespace SoundCalcs.UI
 
             PreviewKeyDown += OnPreviewKeyDown;
             Closed += (s, e) => _vm.Dispose();
+            if (showCriteria)
+                Loaded += (s, e) => OptionsScroll.ScrollToVerticalOffset(CriteriaTitle.TranslatePoint(new Point(), (UIElement)OptionsScroll.Content).Y);
         }
 
         /// <summary>Lets the binding write the value first, then rebuilds assessments and the preview.</summary>

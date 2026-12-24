@@ -144,9 +144,7 @@ namespace SoundCalcs.Compute
             // response only shapes the spectrum; the broadband level stays OnAxisSplAtOneMeter.
             // For STI/C80/D50 the program is standard IEC speech played through that response:
             // speechFactor rescales each band from the program spectrum to the speech spectrum.
-            double[] speechDb = input.Environment.SpeechWeightType == SpeechWeightType.Female
-                ? OctaveBands.FemaleSpeechSpectrumDb
-                : OctaveBands.MaleSpeechSpectrumDb;
+            double[] speechDb = OctaveBands.MaleSpeechSpectrumDb;
             double[][] sourceBand = new double[numSources][];
             double[][] speechFactor = new double[numSources][];
             for (int s = 0; s < numSources; s++)

@@ -38,7 +38,8 @@ namespace SoundCalcs.UI
         internal SkiaSharp.Views.WPF.SKElement PreviewCanvas = null;
         internal CheckBox CsvCheck = null;
         internal Button OpenButton = null;
-        internal TextBlock ExportStatus = null;
+        internal TextBlock ExportStatus = null, CriteriaTitle = null;
+        internal ScrollViewer OptionsScroll = null;
         public void InitializeComponent() { }
     }
 }

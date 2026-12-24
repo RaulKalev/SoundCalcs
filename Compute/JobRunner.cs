@@ -124,12 +124,11 @@ namespace SoundCalcs.Compute
             var calculator = new SPLCalculator();
             var (results, bandData) = calculator.Calculate(input, token, progress);
 
-            // Full IEC 60268-16 MTF-based STI computation
+            // Full IEC 60268-16:2020 MTF-based STI computation
             STICalculator.Calculate(
                 results, bandData,
                 input.Environment.BackgroundNoiseByBand,
                 input.Environment.RT60ByBand,
-                input.Environment.SpeechWeightType,
                 input.Rooms);
 
             // Clarity (C80) and Definition (D50) from early/late energy split

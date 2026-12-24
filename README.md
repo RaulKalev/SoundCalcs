@@ -6,7 +6,7 @@ A Revit plugin for room acoustics analysis. Calculates per-receiver SPL and Spee
 
 - **SPL heatmap** — broadband Sound Pressure Level, red (quiet) → dark green (loud)
 - **Per-octave-band heatmaps** — individual SPL maps at 125 / 250 / 500 / 1k / 2k / 4k / 8k Hz
-- **STI heatmap** — IEC 60268-16:2011 Speech Transmission Index (indirect method: MTF of the computed impulse response incl. arrival times, male/female α/β weighting, auditory masking and reception threshold) with IEC intelligibility categories (Bad < 0.30 … Excellent ≥ 0.75)
+- **STI heatmap** — IEC 60268-16:2020 Speech Transmission Index (indirect method: MTF of the computed impulse response incl. arrival times, male-speech α/β weighting, auditory masking and reception threshold) with IEC intelligibility categories (Bad < 0.30 … Excellent ≥ 0.75)
 - **Wall types** — detail lines in the plan view act as wall boundaries; each line style is assigned a wall type with its sound insulation R per octave band (typical values for the type, or your own typed or pasted from a datasheet; 5 dB is taken off for flanking, and each wall in a path adds its own loss) and a surface material (concrete, brick, drywall, glass, wood, curtain, open) used for reflections and the RT60 estimate 
 - **Floor & ceiling finishes** — chosen on the Room page (hard floor, wood, carpet; plasterboard, concrete, wood, acoustic tiles, acoustic panels), used for floor/ceiling reflections and the RT60 estimate
 - **Reflections** — image-source method: first-order wall reflections (plus second-order and floor/ceiling in Full quality), 3D path lengths, transmission loss on every leg
@@ -15,7 +15,7 @@ A Revit plugin for room acoustics analysis. Calculates per-receiver SPL and Spee
 - **Room-shape-aware reverberation** — in Full quality, rooms that are (near-)rectangular (≥ 90 % of their fitted box) use a shoebox image-source lattice instead of the diffuse model: the specular reflections of all six surfaces up to 150 ms, with each wall side's own material (uncovered parts count as open), calibrated so the room still decays at its RT60, plus 20 % scattering per reflection into a diffuse field that starts with the direct sound. In flat rooms and corridors the level therefore follows the room's shape (reflective walls, channelling along a corridor) instead of a single diffuse level; L-shaped and irregular rooms, the open remainder and Draft quality keep Barron's model
 - **Clarity** — C80 (80 ms split) and D50 (50 ms split) over the 500 Hz / 1 kHz bands
 - **Speaker frequency response** — per-type preset (flat, typical ceiling / column / horn) or custom per-band values; normalised so the SPL column stays the broadband level
-- **STI test signal** — IEC 60268-16 standard male/female speech spectrum played through each speaker's response
+- **STI test signal** — IEC 60268-16:2020 standard male speech spectrum (the 2020 edition removed female speech) played through each speaker's response
 - **RT60 estimate** — Eyring from the actual boundary perimeter, wall lines (internal partitions count both faces, open boundary absorbs fully), floor/ceiling/wall materials, occupancy and air absorption
 - **Air absorption** — frequency-dependent attenuation per IEC
 - **Speaker directivity** — cone angle, datasheet coverage angles per octave band, or a measured polar table CSV (see `docs/examples/polar_table_example.csv`); omnidirectional. GLL files can't be read
@@ -51,7 +51,8 @@ The output DLL is signed with a code-signing certificate.
 5. **Switch visualization modes** — choose broadband SPL, any octave band, or STI. The heatmap updates in-place without re-running the analysis.
 6. **Read the legend** — each colour band shows the exact dB (or STI) range it covers.
 7. **Add areas** — the Area bar above the pages adds, duplicates, renames and deletes areas; every page edits the area chosen there. *Run all areas* calculates them in turn.
-8. **Create the report** — Results → *Create report…*: tick areas and rooms, choose contents, criteria and project details, check the pages in the preview and save the PDF.
+8. **Check the rooms** — Results lists every room with pass or fail against the project's criteria and, for a failed one, what is missing. *Criteria…* changes the limits.
+9. **Create the report** — Results → *Create report…*: tick areas and rooms, choose contents, criteria and project details, check the pages in the preview and save the PDF.
 
 ## Project Structure
 

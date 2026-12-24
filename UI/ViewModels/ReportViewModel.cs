@@ -94,7 +94,7 @@ namespace SoundCalcs.UI.ViewModels
 
         public string StatusText =>
             !Data.HasResults ? "Not calculated"
-            : Data.Status == AreaResultStatus.Outdated ? "Changed since calculated"
+            : Data.Status == AreaResultStatus.Outdated ? "Out of date"
             : "Calculated " + Data.Output.Timestamp.ToLocalTime().ToString("d MMM HH:mm", CultureInfo.CurrentCulture) + ", " + Data.Output.Quality;
 
         public ObservableCollection<ReportRoomNode> Rooms { get; } = new ObservableCollection<ReportRoomNode>();
