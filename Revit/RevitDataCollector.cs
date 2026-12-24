@@ -319,7 +319,6 @@ namespace SoundCalcs.Revit
                     if (view != null)
                     {
                         _doc.Regenerate();
-                        // One for all rooms: each new one goes through the linked models again, about a second in a big project
                         var filter = new ElementMulticategoryFilter(CeilingCategories.Select(c => (BuiltInCategory)c).ToList());
                         using (var intersector = new ReferenceIntersector(filter, FindReferenceTarget.All, view) { FindReferencesInRevitLinks = true })
                             for (int i = 0; i < rooms.Count; i++) CastRays(intersector, rooms[i], result[i]);
@@ -343,6 +342,16 @@ namespace SoundCalcs.Revit
             View3D view = View3D.CreateIsometric(_doc, type.Id);
             // The view type's default template could hide what the rays look for
             view.ViewTemplateId = ElementId.InvalidElementId;
+            // Only what a ceiling can be stays visible, in the links too: the rays pass by every visible element, and
+            // the pipes and cables of a whole building take most of the time
+            view.AreAnnotationCategoriesHidden = view.AreImportCategoriesHidden = view.AreAnalyticalModelCategoriesHidden = true;
+            foreach (Category c in _doc.Settings.Categories)
+            {
+                int id = RevitCompat.GetIdValue(c.Id);
+                if (c.CategoryType == CategoryType.Model && !CeilingCategories.Contains(id) && id != (int)BuiltInCategory.OST_RvtLinks &&
+                    view.CanCategoryBeHidden(c.Id))
+                    view.SetCategoryHidden(c.Id, true);
+            }
             return view;
         }
 
