@@ -2381,7 +2381,7 @@ namespace SoundCalcs.UI.ViewModels
                 Progress = p;
                 StatusMessage = $"{what} {p * 100:F0}%";
             }
-            return new Progress<double>(p =>
+            return new ProgressRelay(p =>
             {
                 if (dispatcher.CheckAccess()) Show(p);
                 else dispatcher.BeginInvoke(new Action(() => Show(p)));

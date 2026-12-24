@@ -112,7 +112,7 @@ namespace SoundCalcs.Compute
                 AcousticJobInput input = JobInputBuilder.BuildForArea(area, CalculationQuality.Full);
                 double from = ShareOfSearch + (1 - ShareOfSearch) * (1 - Math.Pow(0.5, round));
                 AcousticJobOutput output = JobRunner.Compute(input, token, progress == null ? null
-                    : new Relay(f => progress.Report(from + f * (1 - from) / 2)));
+                    : new ProgressRelay(f => progress.Report(from + f * (1 - from) / 2)));
 
                 List<RoomAssessment> rooms = CriteriaEvaluator.AssessRooms(input, output, request.Criteria, Text);
                 bool Passes(int i) => rooms.Any(r => r.Room.RoomIndex == i && r.Outcome == RoomOutcome.Pass);
@@ -239,13 +239,6 @@ namespace SoundCalcs.Compute
             public bool Met;
             public string Note = "";
             public List<SpeakerLayout> Layouts;
-        }
-
-        class Relay : IProgress<double>
-        {
-            readonly Action<double> _to;
-            public Relay(Action<double> to) { _to = to; }
-            public void Report(double value) => _to(value);
         }
 
         class Search
