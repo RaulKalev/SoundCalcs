@@ -151,12 +151,12 @@ namespace SoundCalcs.UI.ViewModels
         {
             if (DetectedRooms.Count == 0)
             {
-                if (!quiet) StatusMessage = "No boundary yet. Detect the walls on the Model page first.";
+                if (!quiet) SayProblem("No boundary yet. Detect the walls on the Model page first.");
                 return;
             }
             if (!FromCurrentProject(_layoutProjectKey, _layoutProjectName, "boundary", out string why))
             {
-                if (!quiet) StatusMessage = why;
+                if (!quiet) SayProblem(why);
                 return;
             }
 
@@ -174,7 +174,7 @@ namespace SoundCalcs.UI.ViewModels
                 try
                 {
                     Document doc = uiApp.ActiveUIDocument?.Document;
-                    if (doc == null) { if (!quiet) SetStatusFromRevitThread("No active document."); return; }
+                    if (doc == null) { if (!quiet) SetStatusFromRevitThread("No active document.", problem: true); return; }
                     CurrentProject(out string keyNow, out _);
                     if (!string.Equals(keyNow, projectKey, StringComparison.OrdinalIgnoreCase)) return;
                     var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -184,7 +184,7 @@ namespace SoundCalcs.UI.ViewModels
                 catch (Exception ex)
                 {
                     FileLogger.Log($"Reading the rooms from the model failed: {ex}");
-                    if (!quiet) SetStatusFromRevitThread($"The ceiling heights could not be read: {ex.Message}");
+                    if (!quiet) SetStatusFromRevitThread($"The ceiling heights could not be read: {ex.Message}", problem: true);
                     return;
                 }
                 _uiDispatcher?.Invoke(() => ApplyModelRooms(rows, found, areaId, quiet));
@@ -196,7 +196,7 @@ namespace SoundCalcs.UI.ViewModels
             // Another area was opened, or the user started a calculation with the old values, in the meantime
             if (_project?.ActiveArea?.Id != areaId || IsUserRun)
             {
-                if (!quiet) StatusMessage = "The ceiling heights were not taken over: the area changed or a calculation is running. Read them again.";
+                if (!quiet) SayProblem("The ceiling heights were not taken over: the area changed or a calculation is running. Read them again.");
                 return;
             }
             for (int i = 0; i < rows.Count; i++)

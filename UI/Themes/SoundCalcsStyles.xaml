@@ -174,6 +174,64 @@
         </Setter>
     </Style>
 
+    <ControlTemplate x:Key="Button.Primary.Template" TargetType="{x:Type ButtonBase}">
+        <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
+            <Border
+                x:Name="Bd"
+                Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="{StaticResource Radius.Control}" />
+            <Border
+                x:Name="HoverLayer"
+                Background="{DynamicResource Accent.Hover}"
+                CornerRadius="{StaticResource Radius.Control}"
+                Opacity="0" />
+            <Border
+                Padding="{TemplateBinding Padding}"
+                BorderBrush="Transparent"
+                BorderThickness="{TemplateBinding BorderThickness}">
+                <ContentPresenter
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    RecognizesAccessKey="True"
+                    TextElement.Foreground="{TemplateBinding Foreground}" />
+            </Border>
+        </Grid>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Trigger.EnterActions>
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="HoverLayer" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.1" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="HoverLayer" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </Trigger.ExitActions>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Accent.Pressed}" />
+                <Setter TargetName="HoverLayer" Property="Background" Value="{DynamicResource Accent.Pressed}" />
+                <Setter TargetName="Root" Property="RenderTransform">
+                    <Setter.Value>
+                        <ScaleTransform ScaleX="0.97" ScaleY="0.97" />
+                    </Setter.Value>
+                </Setter>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Control.Fill}" />
+                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Control.Stroke}" />
+                <Setter Property="Foreground" Value="{DynamicResource Text.Disabled}" />
+                <Setter TargetName="Bd" Property="Opacity" Value="0.6" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
     <!--  Primary: the one action the current task leads to  -->
     <Style
         x:Key="Button.Primary"
@@ -183,68 +241,23 @@
         <Setter Property="Background" Value="{DynamicResource Accent}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type ButtonBase}">
-                    <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
-                        <Border
-                            x:Name="Bd"
-                            Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="{StaticResource Radius.Control}" />
-                        <Border
-                            x:Name="HoverLayer"
-                            Background="{DynamicResource Accent.Hover}"
-                            CornerRadius="{StaticResource Radius.Control}"
-                            Opacity="0" />
-                        <Border
-                            Padding="{TemplateBinding Padding}"
-                            BorderBrush="Transparent"
-                            BorderThickness="{TemplateBinding BorderThickness}">
-                            <ContentPresenter
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                RecognizesAccessKey="True"
-                                TextElement.Foreground="{TemplateBinding Foreground}" />
-                        </Border>
-                    </Grid>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Trigger.EnterActions>
-                                <BeginStoryboard>
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverLayer" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.1" />
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </Trigger.EnterActions>
-                            <Trigger.ExitActions>
-                                <BeginStoryboard>
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="HoverLayer" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15" />
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </Trigger.ExitActions>
-                        </Trigger>
-                        <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Accent.Pressed}" />
-                            <Setter TargetName="HoverLayer" Property="Background" Value="{DynamicResource Accent.Pressed}" />
-                            <Setter TargetName="Root" Property="RenderTransform">
-                                <Setter.Value>
-                                    <ScaleTransform ScaleX="0.97" ScaleY="0.97" />
-                                </Setter.Value>
-                            </Setter>
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Control.Fill}" />
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Control.Stroke}" />
-                            <Setter Property="Foreground" Value="{DynamicResource Text.Disabled}" />
-                            <Setter TargetName="Bd" Property="Opacity" Value="0.6" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
+        <Setter Property="Template" Value="{StaticResource Button.Primary.Template}" />
+    </Style>
+
+    <!--  Secondary until it is what to do next: Tag True (a step's state) makes it the page's primary button  -->
+    <Style
+        x:Key="Button.Next"
+        BasedOn="{StaticResource Button.Secondary}"
+        TargetType="{x:Type ButtonBase}">
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource Text.OnAccent}" />
+                <Setter Property="Background" Value="{DynamicResource Accent}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Template" Value="{StaticResource Button.Primary.Template}" />
+            </DataTrigger>
+        </Style.Triggers>
     </Style>
 
     <!--  Plain (borderless) – secondary actions inside cards, links like "Clear"  -->
@@ -1683,6 +1696,32 @@
         <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Padding" Value="0,0,10,0" />
+        <Setter Property="ui:PageWheel.MovesPage" Value="True" />
+    </Style>
+
+    <!--  How far a step of the set-up is (DataContext: its StepStatus). Nothing while it has not been started.  -->
+    <Style x:Key="StepMark" TargetType="{x:Type materialDesign:PackIcon}">
+        <Setter Property="Width" Value="14" />
+        <Setter Property="Height" Value="14" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Kind" Value="CheckCircle" />
+        <Setter Property="Foreground" Value="{DynamicResource Status.Ok}" />
+        <Setter Property="ToolTip" Value="Done" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsToDo}" Value="True">
+                <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsWarning}" Value="True">
+                <Setter Property="Kind" Value="AlertCircle" />
+                <Setter Property="Foreground" Value="{DynamicResource Status.Warning}" />
+                <Setter Property="ToolTip" Value="{Binding Tip}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsError}" Value="True">
+                <Setter Property="Kind" Value="CloseCircle" />
+                <Setter Property="Foreground" Value="{DynamicResource Status.Error}" />
+                <Setter Property="ToolTip" Value="{Binding Tip}" />
+            </DataTrigger>
+        </Style.Triggers>
     </Style>
 
 </ResourceDictionary>

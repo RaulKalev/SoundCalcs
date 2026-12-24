@@ -26,7 +26,10 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 ## Layout
 
 - **Sidebar** in workflow order: *Set up* (Model, Speakers, Room) then *Analysis* (Run, Results). Ctrl+1…5 switch
-  pages (unless the user changed the keys). The Speakers item counts the speaker types; Run shows the progress while an analysis runs. Below 1240 px
+  pages (unless the user changed the keys). Each step shows how far it is with one mark at the right (`StepMark`): a green
+  tick, an orange or red sign with what is open in its tooltip, and nothing while the step has not been started, because
+  that is no fault. The marks come from the Run checklist (`RunPreflight.StatusOf`), so the two always agree. Run shows
+  the progress while an analysis runs, then whether the shown area's results are current. Below 1240 px
   the sidebar is icon-only. *Settings* sits at the bottom.
 - **Settings window** (`SettingsWindow`, Ctrl+comma; the same as in LightCalcs): sections in a sidebar, *General* (dark or
   light appearance) and *Keyboard shortcuts*. It holds what belongs to the user; what belongs to an area stays on the pages.
@@ -41,15 +44,24 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   date and quality, *Out of date*, *Not calculated*) and icon buttons to add, duplicate, rename (the
   list turns into a text field: Enter or leaving it renames, Esc cancels) and delete (red; Undo on the status
   line). Every page edits the area chosen here and the plan shows it. The bar is disabled while a calculation runs.
+- **Problem bar** between the area bar and the page: in red, why what the user asked for did not happen (`SayProblem`).
+  It stays until the next message or until it is closed. What went well, was cancelled or is going on belongs on the
+  status line. What SoundCalcs does by itself never covers a problem that is still to be read.
+- **Next bar** under the set-up pages: *Continue to …*, always in the same place, however far the page is scrolled.
 - **Status line** under the content: the last result with a glyph, and the progress while running. After a
   destructive action it offers **Undo** (or *Draw again* after *Remove from view*) for 15 s or until the next
   message; Ctrl+Z does the same outside text fields. Destructive actions never ask first.
 
 ## Pages
 
-- Each page has one primary (filled) button for its next step: *Detect walls*, *Pick speakers*,
-  *Continue to Run*, *Run analysis*, *Draw in Revit*. Other actions are secondary; destructive ones (*Clear*,
+- Each page has one primary (filled) button: what to do next. On the set-up pages it moves with the work
+  (`Button.Next`, primary while its `Tag` is true): *Detect walls* until there is a boundary, *All in boundary* until there
+  are speakers, *Choose…* for a speaker type without data, then *Continue to …*. *Continue* always works, only its look
+  changes. Then *Run analysis* and *Draw in Revit*. Other actions are secondary; destructive ones (*Clear*,
   *Remove from view*) are red plain buttons set apart on the right.
+- Results open by themselves when a run started by the user ends, if they are still on the Run page.
+- The mouse wheel moves the page (`PageWheel`, in `PageScroll`): a table with more rows than it shows scrolls first, and a
+  closed list never changes its value under the wheel.
 - There is no Save button: every change is written to `settings.json` 0.6 s after it is made (and on close).
 - Settings are grouped cards with the label (and a short hint) on the left and the value on the right. Numbers are
   right aligned with the unit after the field. RT60 and background noise share one octave-band table.
@@ -73,8 +85,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   type: speaker library, sensitivity and tap power (which calculate the SPL column), tilt of wall speakers, directivity
   CSV, then response (dB) and the datasheet's horizontal and vertical opening angle (°) per band, one field per band.
   The vertical fields show the horizontal angle as a placeholder until one is typed; *Vertical as horizontal* clears
-  them again. The card scrolls inside itself so
-  the table keeps a few rows. The GLL profile is only listed for types that already have it, with a warning. The category list uses Revit's
+  them again. The page scrolls as a whole; the table shows about six rows and scrolls when there are more. The GLL profile is only listed for types that already have it, with a warning. The category list uses Revit's
   names (*Data Devices*, …).
 - **Speaker library** (its own window; *Open…* on the Speakers page to look, *Choose…* on a type to pick one for it):
   the list with a search and a maker filter on the left, the chosen speaker's data sheet on the right: octave table,
@@ -86,8 +97,9 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   offer Undo in a row above the list. *Use this speaker* is the one primary button, and is only there for a type.
 - The Run page opens with **Before you run**: the boundary and speakers the run will use, and warnings when they
   do not belong together (speakers outside the boundary, on another level, or picked in another project; boundary
-  from another project) with a *Go to …* button. Blockers (no boundary, no speakers, invalid fields) disable Run,
-  and the reason is shown under the buttons. The sidebar's Run item counts the open items. The checks are
+  from another project) with a button that goes where it is fixed. A speaker type nobody has given data is one of them
+  (*1 speaker type has no data*): it is calculated as a general 90 dB speaker, so its button opens the library for it.
+  Blockers (no boundary, no speakers, invalid fields) disable Run, and the reason is shown under the buttons. The checks are
   `Domain/RunPreflight.cs` (unit tested).
 - The speaker line filter (All / A line / B line) is a segmented control.
 - Empty states say what to do: *No walls yet*, *No speakers yet*, *No results yet* (with *Go to Run* and

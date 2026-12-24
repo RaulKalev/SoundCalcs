@@ -62,7 +62,7 @@ namespace SoundCalcs.UI.ViewModels
         public void RefreshLinks()
         {
             Document doc = _uiApp.ActiveUIDocument?.Document;
-            if (doc == null) { StatusMessage = "No active document."; return; }
+            if (doc == null) { SayProblem("No active document."); return; }
             StatusMessage = UpdateLinksFrom(doc)
                 ? $"Found {_links.Count} linked model(s)."
                 : "The linked models could not be read (details in the log).";
@@ -193,23 +193,23 @@ namespace SoundCalcs.UI.ViewModels
         public void AutoDetectWalls()
         {
             Document doc = _uiApp.ActiveUIDocument?.Document;
-            if (doc == null) { StatusMessage = "No active document."; return; }
+            if (doc == null) { SayProblem("No active document."); return; }
             if (_links == null) UpdateLinksFrom(doc);
             if (!WallModels.Any(m => m.IsUsed))
             {
-                StatusMessage = "Tick at least one model to read the walls from.";
+                SayProblem("Tick at least one model to read the walls from.");
                 return;
             }
             if (!ResolveWallFloor(doc))
             {
-                StatusMessage = "Open the floor's plan view in Revit, then detect the walls: they are read where that plan is cut.";
+                SayProblem("Open the floor's plan view in Revit, then detect the walls: they are read where that plan is cut.");
                 return;
             }
 
             List<WallLineGroup> groups = DetectWallGroups(doc, sameFloor: false);
             if (groups.Count == 0)
             {
-                StatusMessage = $"No walls found{WallFloorNote()} in the ticked models. Check the plan view's floor, or draw the walls as detail lines.";
+                SayProblem($"No walls found{WallFloorNote()} in the ticked models. Check the plan view's floor, or draw the walls as detail lines.");
                 return;
             }
 

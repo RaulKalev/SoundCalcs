@@ -12,10 +12,12 @@ namespace SoundCalcs.UI.ViewModels
     public class SpeakerGroupViewModel : INotifyPropertyChanged
     {
         private readonly SpeakerTypeGroup _group;
+        private bool _hadData;
 
         public SpeakerGroupViewModel(SpeakerTypeGroup group)
         {
             _group = group;
+            _hadData = HasData;
             AvailableProfiles = new List<ProfileSourceType>
                 { ProfileSourceType.SimpleOmni, ProfileSourceType.SimpleConical, ProfileSourceType.WallMounted };
             if (group.Mapping.ProfileSource == ProfileSourceType.GllFile) AvailableProfiles.Add(ProfileSourceType.GllFile);
@@ -137,6 +139,9 @@ namespace SoundCalcs.UI.ViewModels
                 return SpeakerLibrary.HasProductData(m) ? m.Product : m.Product + ", values changed here";
             }
         }
+
+        /// <summary>Whether a speaker was chosen or its values typed. Without either the calculation takes a general speaker.</summary>
+        public bool HasData => !_group.Mapping.IsDefault;
 
         /// <summary>Where the library speaker's data are from; empty without one.</summary>
         public string ProductSourceText => string.IsNullOrEmpty(_group.Mapping.Product) ? "" : _group.Mapping.ProductSource ?? "";
@@ -382,6 +387,11 @@ namespace SoundCalcs.UI.ViewModels
             // Any value may make the data differ from the library speaker's
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ProductText)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ProductSourceText)));
+            if (HasData != _hadData)
+            {
+                _hadData = HasData;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasData)));
+            }
         }
     }
 }
