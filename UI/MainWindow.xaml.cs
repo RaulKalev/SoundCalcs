@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Autodesk.Revit.UI;
+using SoundCalcs.UI.Shortcuts;
 using SoundCalcs.UI.ViewModels;
 
 namespace SoundCalcs.UI
@@ -26,17 +27,19 @@ namespace SoundCalcs.UI
 
         private readonly MainViewModel _vm;
         private readonly ThemeManager _theme;
+        private readonly ShortcutMap _shortcuts;
         private SoundCalcsPage _page = SoundCalcsPage.Model;
 
         public MainWindow(UIApplication uiApp)
         {
-            InitializeComponent();
             _theme = new ThemeManager(this);
-            _theme.ApplyTheme();
-            _theme.ThemeChanged += (s, e) => OnAppearanceChanged();
-            UpdateThemeButton();
-
             var prefs = _theme.Preferences;
+            _shortcuts = new ShortcutMap(prefs.Shortcuts);
+            ShortcutTip.Map = _shortcuts;                        // the XAML's tooltips show the keys
+            InitializeComponent();
+            _theme.ApplyTheme();
+            _theme.ThemeChanged += (s, e) => AcousticViewer.ApplyAppearance();
+
             Width = Math.Max(MinWidth, prefs.WindowWidth);
             Height = Math.Max(MinHeight, prefs.WindowHeight);
             Left = Math.Max(SystemParameters.VirtualScreenLeft, Math.Min(SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - Width, prefs.WindowLeft));
@@ -209,40 +212,33 @@ namespace SoundCalcs.UI
         private void Splitter_DragCompleted(object sender, DragCompletedEventArgs e)
             => _theme.Preferences.PanelWidth = PageColumn.ActualWidth;
 
-        // ------------------------------------------------------------------ appearance
+        // ------------------------------------------------------------------ settings
 
-        private void OnAppearanceChanged()
-        {
-            UpdateThemeButton();
-            AcousticViewer.ApplyAppearance();
-        }
+        private void Settings_Click(object sender, RoutedEventArgs e) => ShowSettings();
 
-        private void UpdateThemeButton()
-        {
-            ThemeIcon.Kind = _theme.IsDarkMode ? MaterialDesignThemes.Wpf.PackIconKind.WeatherNight : MaterialDesignThemes.Wpf.PackIconKind.WhiteBalanceSunny;
-            ThemeText.Text = _theme.IsDarkMode ? "Dark appearance" : "Light appearance";
-        }
-
-        private void ToggleTheme_Click(object sender, RoutedEventArgs e) => _theme.ToggleTheme();
+        private void ShowSettings() => new SettingsWindow(_theme, _shortcuts) { Owner = this }.ShowDialog();
 
         // ------------------------------------------------------------------ keyboard
 
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
-            Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-            if (Keyboard.Modifiers != ModifierKeys.Control) return;
-            switch (key)
+            string action = _shortcuts.ActionOn(ShortcutKeys.Of(e));
+            if (action == null) return;
+            if (action.StartsWith("Page", StringComparison.Ordinal))
+            {
+                ShowPage((SoundCalcsPage)Enum.Parse(typeof(SoundCalcsPage), action.Substring("Page".Length)));
+                e.Handled = true;
+                return;
+            }
+            switch (action)
             {
                 // Text fields keep their own Ctrl+Z (typing undo).
-                case Key.Z when _vm.CanUndo && !(Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase):
-                    _vm.Undo(); e.Handled = true; break;
-                case Key.D1: case Key.NumPad1: ShowPage(SoundCalcsPage.Model); e.Handled = true; break;
-                case Key.D2: case Key.NumPad2: ShowPage(SoundCalcsPage.Speakers); e.Handled = true; break;
-                case Key.D3: case Key.NumPad3: ShowPage(SoundCalcsPage.Room); e.Handled = true; break;
-                case Key.D4: case Key.NumPad4: ShowPage(SoundCalcsPage.Run); e.Handled = true; break;
-                case Key.D5: case Key.NumPad5: ShowPage(SoundCalcsPage.Results); e.Handled = true; break;
-                case Key.S: _vm.SaveSettings(); e.Handled = true; break;
+                case "Undo" when _vm.CanUndo && !(Keyboard.FocusedElement is TextBoxBase): _vm.Undo(); break;
+                case "Save": _vm.SaveSettings(); break;
+                case "Settings": e.Handled = true; ShowSettings(); return;
+                default: return;
             }
+            e.Handled = true;
         }
 
         // ------------------------------------------------------------------ chrome

@@ -7,7 +7,7 @@
     Title="SoundCalcs report"
     Width="1320"
     Height="880"
-    MinWidth="1000"
+    MinWidth="1080"
     MinHeight="620"
     Background="{DynamicResource Window.Background}"
     ShowInTaskbar="False"
@@ -25,13 +25,6 @@
                 <ResourceDictionary Source="pack://application:,,,/SoundCalcs;component/UI/Themes/DarkTheme.xaml" />
                 <ResourceDictionary Source="pack://application:,,,/SoundCalcs;component/UI/Themes/SoundCalcsStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
-
-            <Style x:Key="PageScroll" TargetType="{x:Type ScrollViewer}">
-                <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
-                <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
-                <Setter Property="Focusable" Value="False" />
-                <Setter Property="Padding" Value="0,0,10,0" />
-            </Style>
         </ResourceDictionary>
     </Window.Resources>
 

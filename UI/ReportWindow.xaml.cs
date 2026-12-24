@@ -27,6 +27,7 @@ namespace SoundCalcs.UI
         public ReportWindow(MainViewModel main, bool showCriteria = false)
         {
             InitializeComponent();
+            DialogFrame.Apply(this);
             _theme = new ThemeManager(this);
             _theme.ApplyTheme();
 

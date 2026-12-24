@@ -23,14 +23,26 @@ namespace SoundCalcs.UI
         internal TextBox AreaNameBox = null;
         internal Grid RootGrid = null, SpeakersPage = null;
         internal ColumnDefinition SidebarColumn = null, PageColumn = null;
-        internal TextBlock DocumentTitleText = null, ThemeText = null, PageTitleText = null, PageSubtitleText = null;
+        internal TextBlock DocumentTitleText = null, PageTitleText = null, PageSubtitleText = null;
         internal Border SpeakerCard = null;
-        internal PackIcon ThemeIcon = null, MaximizeIcon = null;
-        internal Button ThemeButton = null, MaximizeButton = null;
+        internal PackIcon MaximizeIcon = null;
+        internal Button MaximizeButton = null;
         internal RadioButton NavModel = null, NavSpeakers = null, NavRoom = null, NavRun = null, NavResults = null;
         internal ScrollViewer ModelPage = null, RoomPage = null, RunPage = null, ResultsPage = null;
         internal Border ViewerFrame = null, SidebarBorder = null, AreaBar = null;
         internal DockPanel TitleArea = null, StatusLine = null;
+        public void InitializeComponent() { }
+    }
+    public partial class SettingsWindow
+    {
+        internal ComboBox ThemeCombo = null;
+        internal TextBlock ShortcutHint = null, PageTitleText = null;
+        internal RadioButton NavGeneral = null, NavKeys = null;
+        internal ScrollViewer GeneralPage = null, KeysPage = null;
+        internal Border SidebarBorder = null;
+        internal Grid ContentGrid = null;
+        internal Button ResetAllButton = null;
+        internal StackPanel ShortcutRows = null;
         public void InitializeComponent() { }
     }
     public partial class ReportWindow
