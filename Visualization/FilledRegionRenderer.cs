@@ -15,7 +15,8 @@ namespace SoundCalcs.Visualization
     /// <summary>
     /// Renders acoustic analysis results as colored FilledRegion elements in the active Revit
     /// plan view.  The heatmap is one picture element, because Revit takes seconds to
-    /// save the thousands of outline lines of filled regions. If the picture can't be placed, each
+    /// save the thousands of outline lines of filled regions. If the picture can't be placed or the view
+    /// hides pictures, each
     /// dB band is drawn as one FilledRegion holding the outlines of all its areas.
     ///
     /// Must be called on the Revit API thread inside a Transaction.
@@ -55,14 +56,17 @@ namespace SoundCalcs.Visualization
             double minSti, double maxSti)
             => HeatmapMath.GetStiLegendBands(minSti, maxSti);
 
-        public void Render(Document doc, View view, AcousticJobOutput output,
+        /// <summary>
+        /// Draws the heatmap in a plan view. Returns a note for the user when it had to be drawn the slow way, else null.
+        /// </summary>
+        public string Render(Document doc, View view, AcousticJobOutput output,
             VisualizationMode mode = VisualizationMode.SPL,
             double? minSplThreshold = null)
         {
             if (output == null || output.Results.Count == 0)
             {
                 Debug.WriteLine("[SoundCalcs] No results to visualize.");
-                return;
+                return null;
             }
 
             // Range, per-receiver bands and band outlines are decided in pure
@@ -71,7 +75,7 @@ namespace SoundCalcs.Visualization
             if (plan == null)
             {
                 Debug.WriteLine("[SoundCalcs] All points below SPL threshold — nothing to render.");
-                return;
+                return null;
             }
 
             int octaveBandIdx = plan.OctaveBandIndex;
@@ -85,6 +89,13 @@ namespace SoundCalcs.Visualization
             if (!(view is ViewPlan))
                 throw new InvalidOperationException("Heatmaps can be drawn in plan views (floor or ceiling plans) only. Open a plan view and try again.");
 
+            // View templates often hide pictures: one placed there would never be seen
+            bool picturesHidden = IsHidden(view, BuiltInCategory.OST_RasterImages);
+            if (picturesHidden && IsHidden(view, BuiltInCategory.OST_DetailComponents))
+                throw new InvalidOperationException(
+                    "This view hides both Raster Images and Detail Items, so a heatmap would not be visible. " +
+                    "Turn one of them on in Visibility/Graphics (or in the view template) and try again.");
+
             Stopwatch clock = Stopwatch.StartNew();
             using (Transaction tx = new Transaction(doc, "SoundCalcs: Render Heatmap"))
             {
@@ -94,7 +105,7 @@ namespace SoundCalcs.Visualization
                     ClearOldRegions(doc, view);
 
                     int created = 0;
-                    if (TryPlaceImage(doc, view, plan, mode))
+                    if (!picturesHidden && TryPlaceImage(doc, view, plan, mode))
                         created = 1;
                     else
                     {
@@ -140,6 +151,9 @@ namespace SoundCalcs.Visualization
                         modeLabel = "SPL";
                     Debug.WriteLine($"[SoundCalcs] {modeLabel} heatmap rendered. " +
                         $"{output.Results.Count} pts, range {minVal:F2}\u2013{maxVal:F2}");
+                    return picturesHidden
+                        ? "Drawn as filled regions, because this view hides Raster Images. Turn them on in Visibility/Graphics for faster drawing."
+                        : null;
                 }
                 catch (Exception ex)
                 {
@@ -150,6 +164,9 @@ namespace SoundCalcs.Visualization
                 }
             }
         }
+
+        private static bool IsHidden(View view, BuiltInCategory category)
+            => view.AreModelCategoriesHidden || view.GetCategoryHidden(new ElementId(category));
 
         /// <summary>
         /// Places the heatmap as one picture stored in the project. Returns false, with nothing left behind, when Revit
@@ -302,6 +319,7 @@ namespace SoundCalcs.Visualization
                     if (tx.GetStatus() == TransactionStatus.Started)
                         tx.RollBack();
                     Debug.WriteLine($"[SoundCalcs] Clear failed: {ex.Message}");
+                    throw;
                 }
             }
         }
@@ -310,7 +328,8 @@ namespace SoundCalcs.Visualization
         // FilledRegionType management
         // -----------------------------------------------------------------------
 
-        /// <summary>Deletes the SoundCalcs pictures and regions of this view only: other views keep their heatmaps.</summary>
+        /// <summary>Deletes the SoundCalcs pictures and regions of this view only: other views keep their heatmaps.
+        /// Looks them up by owner, because a collector on the view leaves out what the view hides.</summary>
         private static void ClearOldRegions(Document doc, View view)
         {
             ClearOldImages(doc, view);
@@ -318,7 +337,7 @@ namespace SoundCalcs.Visualization
             HashSet<ElementId> scTypeIds = GetSoundCalcsRegionTypeIds(doc);
             if (scTypeIds.Count == 0) return;
 
-            using (var coll = new FilteredElementCollector(doc, view.Id))
+            using (var coll = new FilteredElementCollector(doc).OwnedByView(view.Id))
             {
                 List<ElementId> toDelete = coll
                     .OfClass(typeof(FilledRegion))
@@ -353,7 +372,7 @@ namespace SoundCalcs.Visualization
             if (types.Count == 0) return;
 
             List<ElementId> images;
-            using (var coll = new FilteredElementCollector(doc, view.Id).OfClass(typeof(ImageInstance)))
+            using (var coll = new FilteredElementCollector(doc).OwnedByView(view.Id).OfClass(typeof(ImageInstance)))
                 images = coll.Where(i => types.Contains(i.GetTypeId())).Select(i => i.Id).ToList();
             foreach (ElementId id in images)
             {
