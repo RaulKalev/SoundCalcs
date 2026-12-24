@@ -4,7 +4,7 @@ namespace SoundCalcs.Harness
 {
     /// <summary>
     /// Independent, textbook implementation of the indirect STI method of
-    /// IEC 60268-16:2011 (rev. 4), used only as a yard-stick for the plugin's
+    /// IEC 60268-16:2020 (edition 5), used only as a yard-stick for the plugin's
     /// STICalculator. Includes level-dependent auditory masking and the absolute
     /// speech reception threshold (Annex A); tables are typed in here separately
     /// from OctaveBands on purpose.
@@ -16,9 +16,12 @@ namespace SoundCalcs.Harness
     /// </summary>
     public static class IecReference
     {
-        // Male speech, IEC 60268-16:2011 Table A.1 (125 Hz .. 8 kHz)
+        // Male speech, IEC 60268-16:2020 Table A.1 (125 Hz .. 8 kHz)
         public static readonly double[] MaleAlpha = { 0.085, 0.127, 0.230, 0.233, 0.309, 0.224, 0.173 };
         public static readonly double[] MaleBeta = { 0.085, 0.078, 0.065, 0.011, 0.047, 0.095 };
+
+        /// <summary>Male speech spectrum, dB relative to the A-weighted speech level (Table A.4).</summary>
+        public static readonly double[] MaleSpectrum = { -2.5, 0.5, 0, -6, -12, -18, -24 };
 
         static readonly double[] ReceptionThreshold = { 46, 27, 12, 6.5, 7.5, 8, 12 };
 

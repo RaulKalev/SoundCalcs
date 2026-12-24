@@ -2334,7 +2334,7 @@ namespace SoundCalcs.UI.ViewModels
                                "human hearing sensitivity — mid-range counts more, very low and very high less. " +
                                "Used for noise exposure regulations. Typical occupational limit: 85 dBA (8 hr).";
                     case VisualizationMode.STI:
-                        return "Speech Transmission Index per IEC 60268-16. Scale: " +
+                        return "Speech Transmission Index per IEC 60268-16:2020. Scale: " +
                                "Bad < 0.30 | Poor 0.30–0.45 | Fair 0.45–0.60 | Good 0.60–0.75 | Excellent > 0.75. " +
                                "Target for PA/VA systems: ≥ 0.50. Critical venues (emergency, courtrooms): ≥ 0.65.";
                     case VisualizationMode.C80:
@@ -2971,7 +2971,7 @@ namespace SoundCalcs.UI.ViewModels
             try
             {
                 // The active area's latest results; else (results saved before areas) the latest of any run, which
-                // then becomes this area's results, marked as changed since calculated (its inputs are unknown)
+                // then becomes this area's results, marked as out of date (its inputs are unknown)
                 AnalysisArea area = _project?.ActiveArea;
                 AcousticJobOutput output = area != null ? JobSerializer.LoadLatestOutputForArea(area.Id) : null;
                 if (output == null)

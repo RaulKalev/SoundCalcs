@@ -317,7 +317,7 @@ namespace SoundCalcs.Report
             KV(t.CeilingFinish, SurfaceMaterialCatalog.Find(SurfaceMaterialCatalog.CeilingOptions, e.CeilingSurface)?.DisplayName ?? e.CeilingSurface.ToString());
             bool perRoom = s?.AutoRt60PerRoom ?? (input.Rooms != null && input.Rooms.Any(r => r.RT60ByBand != null));
             KV(t.Rt60Mode, perRoom ? t.Rt60PerRoom : t.Rt60Global);
-            KV(t.SpeechSpectrum, e.SpeechWeightType == SpeechWeightType.Female ? t.SpeechFemale : t.SpeechMale);
+            KV(t.SpeechSpectrum, t.SpeechMale);
             KV(t.RoomShapeModel, e.UseRoomShapeModel ? t.On : t.Off);
             b.Add(kv);
 

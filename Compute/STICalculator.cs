@@ -5,7 +5,7 @@ using SoundCalcs.Domain;
 namespace SoundCalcs.Compute
 {
     /// <summary>
-    /// Computes Speech Transmission Index (STI) per IEC 60268-16:2011 (indirect method)
+    /// Computes Speech Transmission Index (STI) per IEC 60268-16:2020 (indirect method)
     /// over 7 octave bands (125 Hz – 8 kHz) and 14 modulation frequencies (0.63 – 12.5 Hz).
     ///
     /// For each band k and modulation frequency F:
@@ -15,7 +15,7 @@ namespace SoundCalcs.Compute
     ///   m'         = m · I_k/(I_k + I_am + I_rt)              (auditory masking, reception threshold)
     ///   SNR_eff    = 10·log10(m'/(1−m')) clipped to ±15 dB, TI = (SNR_eff + 15)/30
     ///   MTI_k      = mean TI over the 14 modulation frequencies
-    ///   STI        = Σ α_k·MTI_k − Σ β_k·√(MTI_k·MTI_k+1)   (male or female weighting)
+    ///   STI        = Σ α_k·MTI_k − Σ β_k·√(MTI_k·MTI_k+1)
     /// </summary>
     public static class STICalculator
     {
@@ -30,14 +30,12 @@ namespace SoundCalcs.Compute
         /// arriving at once and the late energy as an exponential tail with the band's RT60.</param>
         /// <param name="backgroundNoiseByBand">Per-band ambient noise in dB SPL (7 elements).</param>
         /// <param name="rt60ByBand">Per-band RT60 in seconds (7 elements); only used without modulation data.</param>
-        /// <param name="speechWeightType">Male or Female speech weighting (default Male).</param>
         /// <param name="rooms">The job's rooms: a receiver in a room with its own background noise uses that.</param>
         public static void Calculate(
             List<ReceiverResult> results,
             List<ReceiverBandData> bandData,
             double[] backgroundNoiseByBand,
             double[] rt60ByBand,
-            SpeechWeightType speechWeightType = SpeechWeightType.Male,
             IList<RoomPolygon> rooms = null)
         {
             for (int i = 0; i < results.Count; i++)
@@ -46,7 +44,7 @@ namespace SoundCalcs.Compute
                 double[] own = rooms != null && ri >= 0 && ri < rooms.Count ? rooms[ri].BackgroundNoiseByBand : null;
                 double[] noise = own != null && own.Length == OctaveBands.Count ? own : backgroundNoiseByBand;
                 results[i].Sti = Math.Round(
-                    ComputeSti(bandData[i], noise, rt60ByBand, speechWeightType), 3);
+                    ComputeSti(bandData[i], noise, rt60ByBand), 3);
             }
         }
 
@@ -54,13 +52,12 @@ namespace SoundCalcs.Compute
         public static double ComputeSti(
             ReceiverBandData bd,
             double[] backgroundNoiseByBand,
-            double[] rt60ByBand,
-            SpeechWeightType speechWeightType = SpeechWeightType.Male)
+            double[] rt60ByBand)
         {
             int nb = OctaveBands.Count;
             double[] modFreqs = OctaveBands.ModulationFrequencies;
-            double[] alpha = speechWeightType == SpeechWeightType.Female ? OctaveBands.FemaleAlpha : OctaveBands.MaleAlpha;
-            double[] beta = speechWeightType == SpeechWeightType.Female ? OctaveBands.FemaleBeta : OctaveBands.MaleBeta;
+            double[] alpha = OctaveBands.MaleAlpha;
+            double[] beta = OctaveBands.MaleBeta;
 
             var signal = new double[nb];
             var noise = new double[nb];
