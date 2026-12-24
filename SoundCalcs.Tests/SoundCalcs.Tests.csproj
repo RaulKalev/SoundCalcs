@@ -42,6 +42,9 @@
     <Compile Include="../IO/JobSerializer.cs" />
     <Compile Include="../IO/JobCleanup.cs" />
 
+    <!-- The window's keyboard shortcuts (no WPF in this file) -->
+    <Compile Include="../UI/Shortcuts/ShortcutMap.cs" />
+
     <!-- Acoustic compute engine (pure math, no Revit references) -->
     <Compile Include="../Compute/ISpeakerDirectivityProvider.cs" />
     <Compile Include="../Compute/SimpleOmniProvider.cs" />
@@ -62,8 +65,6 @@
 
     <!-- Report content (statistics, builder, criteria); the Skia painter in Report/Pdf is not included here -->
     <Compile Include="../Report/*.cs" />
-    <!-- The window's keyboard shortcuts (no WPF in this file) -->
-    <Compile Include="../UI/Shortcuts/ShortcutMap.cs" />
   </ItemGroup>
 
 </Project>
