@@ -457,7 +457,8 @@ namespace SoundCalcs.UI
         // A row chosen from the plan may be out of sight
         private void WallTable_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (WallTable.SelectedItem != null) WallTable.ScrollIntoView(WallTable.SelectedItem);
+            // The lists in the rows say so too, whenever a row comes into view: the table would jump back to the selected walls
+            if (e.OriginalSource == WallTable && WallTable.SelectedItem != null) WallTable.ScrollIntoView(WallTable.SelectedItem);
         }
 
         private void PasteWallInsulation_Click(object sender, RoutedEventArgs e)
