@@ -55,7 +55,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 ## Pages
 
 - Each page has one primary (filled) button: what to do next. On the set-up pages it moves with the work
-  (`Button.Next`, primary while its `Tag` is true): *Detect walls* until there is a boundary, *All in boundary* until there
+  (`Button.Next`, primary while its `Tag` is true): *Detect walls* until there is a boundary, *Add all on this floor* until there
   are speakers, *Choose…* for a speaker type without data, then *Continue to …*. *Continue* always works, only its look
   changes. Then *Run analysis* and *Draw in Revit*. Other actions are secondary; destructive ones (*Clear*,
   *Remove from view*) are red plain buttons set apart on the right.
@@ -64,7 +64,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   closed list never changes its value under the wheel.
 - There is no Save button: every change is written to `settings.json` 0.6 s after it is made (and on close).
 - Settings are grouped cards with the label (and a short hint) on the left and the value on the right. Numbers are
-  right aligned with the unit after the field. RT60 and background noise share one octave-band table.
+  right aligned with the unit after the field. Reverberation and background noise share one octave-band table.
 - **Validation is inline**: a value out of range or not a number turns the field red and replaces the hint under
   its label with what to enter (`FieldHint`); an octave-band table shows the first bad band on a line under it.
   The typed value stays as typed, and the Run checklist blocks until it is fixed.
@@ -72,21 +72,31 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   it holds the selected walls' R (dB) per octave band: the type's typical values until one is typed or *Paste* reads
   them from the clipboard (octaves, or 1/3 octaves that are combined). *Use type values* and choosing a wall type go
   back to the type's; *Paste* and *Use type values* offer Undo.
-- **Update automatically** (Speakers page, first row of the card) and **Calculate automatically** (Run page, under the
+- **Follow changes in Revit** (Speakers page, above the table) and **Calculate automatically** (Run page, under the
   progress bar) are the user's choices for every project on the computer and start off. The first follows the listed speakers of
   the model: moved, turned, given another type, deleted, and back again after Undo. New speakers are still added with *Pick* or
-  *All in boundary*. The rows stay in place, so an edit going on and the plan's zoom are not disturbed. The second runs the
+  *Add all on this floor*. The rows stay in place, so an edit going on and the plan's zoom are not disturbed. The second runs the
   shown area in Full quality after a quiet moment whenever its results no longer match its inputs. It never asks and never
   blocks: a new change, another area or the user's own action ends it, and one the user cancels does not start again until
   something changes. Its messages don't take an Undo away. Logic: `MainViewModel.Automatic.cs`, `Domain/AutomaticRuns.cs`,
   `ModelSync.SameSpeakers` (unit tested), `Revit/ModelWatcher.cs`.
 - A field that waits for the end of typing is written when it loses the focus, on Enter, and when the window is left for Revit.
-- The Speakers table shows each type's response preset and coverage model; the card under it edits the selected
-  type: speaker library, sensitivity and tap power (which calculate the SPL column), tilt of wall speakers, directivity
-  CSV, then response (dB) and the datasheet's horizontal and vertical opening angle (°) per band, one field per band.
-  The vertical fields show the horizontal angle as a placeholder until one is typed; *Vertical as horizontal* clears
-  them again. The page scrolls as a whole; the table shows about six rows and scrolls when there are more. The GLL profile is only listed for types that already have it, with a warning. The category list uses Revit's
-  names (*Data Devices*, …).
+- The **Speakers** page asks one thing of each type: *Which speaker is it?* The table shows the type, how many there are,
+  where its data comes from (*Not chosen yet* with a warning, the speaker's name, or *Own data*) and its level. The card
+  under it has *Choose…* (the library), the power, how it is mounted (*Ceiling*, *Wall*, *All directions*; the tilt shows
+  for a wall only) and a fold *Enter the data yourself*: sensitivity, level, cone angle, directivity CSV, response (dB) and
+  the datasheet's horizontal and vertical opening angle (°) per band, one field per band. The vertical fields show the
+  horizontal angle as a placeholder until one is typed; *Vertical as horizontal* clears them again. How a speaker is mounted
+  is not data about it: a type stays *Not chosen yet* until it has some (`SpeakerProfileMapping.HasData`). The table shows about
+  six rows and scrolls when there are more. A type that uses the GLL profile keeps it, with a warning. Under Details are the
+  library and *Where speakers are in the model*: the category, with Revit's names (*Data Devices*, …), and the parameter
+  that holds the A/B line.
+- The **Room** page starts from good values and says so. Open are the reverberation (*Automatic* estimates it for each room
+  from its size and surfaces, *Own values* opens the octave bands), the background noise as a named curve, floor, ceiling and
+  people, and the **ceiling heights**: how many are known, what is assumed for the rest and *Read from model*. Folded are the
+  heights and noise room by room, the values per octave band, the listening points and the air humidity. A field that is out
+  of range opens its fold. A new area starts with *Automatic* (`AnalysisSettings.ForNewArea`); an area that exists keeps
+  what it has. The texts at the folds' right ends are `Domain/PageSummaries.cs` (unit tested).
 - **Speaker library** (its own window; *Open…* on the Speakers page to look, *Choose…* on a type to pick one for it):
   the list with a search and a maker filter on the left, the chosen speaker's data sheet on the right: octave table,
   polar diagram (`Curve.*` colours; 500 Hz is `Text.Secondary`; where bands coincide they take turns along the line; a
@@ -114,7 +124,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   `Report/RoomResultList.cs` (unit tested); the list and the PDF use the same `Report/CriteriaEvaluator.cs`, so they always
   agree. A failed value that would round to its limit gets another decimal.
 - When something changed since the run, a row above the answer says so and has *Run again*.
-- Under it **Show on the plan** (the quantity, with one line on how to read it; the plan has its own legend and its own
+- Under it **Show on the plan** (the quantity, with one line on how to read it, and the level below which areas are hidden; the plan has its own legend and its own
   tools for the display, so the page repeats neither) and **Use the result** (*Draw in Revit*, *Create PDF report…*) with
   the rest folded: more about drawing in Revit, comparing layouts, all figures (ranges for SPL, dBA and STI).
 - **Compare with another layout** (a fold that opens by itself when there is something to compare): *Compare with* lists the

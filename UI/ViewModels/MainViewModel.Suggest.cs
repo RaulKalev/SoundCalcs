@@ -36,7 +36,7 @@ namespace SoundCalcs.UI.ViewModels
             if (_project == null || !CanStartLongRun) return;
             UpdateRoomRows();   // walls edited a moment ago
             RefreshPreflightItems();
-            string blocked = LayoutOptions.BlockedReason ?? (_errors.Count > 0 ? "Some values on the Room page are not valid." : null);
+            string blocked = LayoutOptions.BlockedReason ?? (InvalidFieldCount > 0 ? "Some values on the Room page are not valid." : null);
             if (blocked != null) { SayProblem(blocked); return; }
 
             _saveTimer.Stop();

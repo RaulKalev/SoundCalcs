@@ -18,9 +18,6 @@ namespace SoundCalcs.UI.ViewModels
         {
             _group = group;
             _hadData = HasData;
-            AvailableProfiles = new List<ProfileSourceType>
-                { ProfileSourceType.SimpleOmni, ProfileSourceType.SimpleConical, ProfileSourceType.WallMounted };
-            if (group.Mapping.ProfileSource == ProfileSourceType.GllFile) AvailableProfiles.Add(ProfileSourceType.GllFile);
             Response = new BandFields(
                 () => _group.Mapping.SpectrumShapeByBand ?? new double[OctaveBands.Count],
                 v => { _group.Mapping.SpectrumShapeByBand = v; OnPropertyChanged(nameof(ResponsePreset)); OnPropertyChanged(nameof(ResponseText)); },
@@ -56,7 +53,6 @@ namespace SoundCalcs.UI.ViewModels
             m.VerticalAngleByBandDeg = vertical;
             m.FitOffAxisToAngles(wasColumn);
             OnPropertyChanged(nameof(CoverageText));
-            OnPropertyChanged(nameof(CoverageSummary));
             OnPropertyChanged(nameof(OffAxisAttenuationDb));
             Coverage.Refresh();
             Vertical.Refresh();
@@ -71,14 +67,20 @@ namespace SoundCalcs.UI.ViewModels
         /// <summary>The same in the vertical plane, when it differs (columns, line arrays); empty = as <see cref="Coverage"/>.</summary>
         public BandFields Vertical { get; }
 
-        /// <summary>Header of the detail card.</summary>
-        public string DisplayName => $"{FamilyName} : {TypeName}";
+        private bool _namesFamily;
 
-        /// <summary>Short description of the coverage model for the table.</summary>
-        public string CoverageSummary => HasDirectivityFile ? "CSV file"
-            : _group.Mapping.CoverageAngleByBandDeg != null
-            ? "Datasheet"
-            : $"Cone {_group.Mapping.ConeHalfAngleDeg:0.#}°";
+        /// <summary>Whether the table names the family too: another type in it has the same name.</summary>
+        public bool NamesFamily
+        {
+            get => _namesFamily;
+            set { if (_namesFamily == value) return; _namesFamily = value; OnPropertyChanged(nameof(RowName)); }
+        }
+
+        /// <summary>The type's name in the table.</summary>
+        public string RowName => NamesFamily ? DisplayName : TypeName;
+
+        /// <summary>Family and type.</summary>
+        public string DisplayName => $"{FamilyName} : {TypeName}";
 
         public bool HasDirectivityFile => DirectivityFilePath.Length > 0;
 
@@ -89,7 +91,6 @@ namespace SoundCalcs.UI.ViewModels
             OnPropertyChanged(nameof(DirectivityFilePath));
             OnPropertyChanged(nameof(HasDirectivityFile));
             OnPropertyChanged(nameof(DirectivityFileText));
-            OnPropertyChanged(nameof(CoverageSummary));
         }
 
         /// <summary>Placeholder of empty coverage fields: the full angle the cone model uses.</summary>
@@ -122,29 +123,39 @@ namespace SoundCalcs.UI.ViewModels
 
         // --- Level, tilt and family data ---
 
-        /// <summary>Profiles to choose from. GLL files can't be read, so only a type that already has that profile lists it.</summary>
-        public List<ProfileSourceType> AvailableProfiles { get; }
-
         /// <summary>What the Revit family says: "From the family: Bosch LB1-UM06E-1, 6 W". Empty when it says nothing.</summary>
         public string FamilyDataText =>
             string.IsNullOrEmpty(_group.FamilyData?.Summary) ? "" : "From the family: " + _group.FamilyData.Summary;
 
-        /// <summary>The library speaker whose data the type has, or that it has none.</summary>
-        public string ProductText
+        /// <summary>Whether a speaker was chosen or its values typed. Without either the calculation takes a general speaker.</summary>
+        public bool HasData => _group.Mapping.HasData;
+
+        private bool HasProduct => !string.IsNullOrEmpty(_group.Mapping.Product);
+
+        /// <summary>Where the type's data are from, for the table: the library speaker, the user, or nowhere yet.</summary>
+        public string DataText => !HasData ? "Not chosen yet" : HasProduct ? _group.Mapping.Product : "Own values";
+
+        /// <summary>The same as the card's first line, which asks when there is no answer yet.</summary>
+        public string DataTitle => HasData ? DataText : "Which speaker is it?";
+
+        /// <summary>What that means for the calculation, or where the library speaker's data are from.</summary>
+        public string DataHint
         {
             get
             {
-                SpeakerProfileMapping m = _group.Mapping;
-                if (string.IsNullOrEmpty(m.Product)) return m.IsDefault ? "None chosen: calculated as a general speaker" : "None chosen: the values below are your own";
-                return SpeakerLibrary.HasProductData(m) ? m.Product : m.Product + ", values changed here";
+                if (!HasData) return $"Until you choose one, it is counted as a general {Text(OnAxisSplDb)} dB speaker";
+                if (!HasProduct) return "Typed below, or read from the family";
+                return SpeakerLibrary.HasProductData(_group.Mapping) ? _group.Mapping.ProductSource ?? "" : "From the library, with values changed below";
             }
         }
 
-        /// <summary>Whether a speaker was chosen or its values typed. Without either the calculation takes a general speaker.</summary>
-        public bool HasData => !_group.Mapping.IsDefault;
+        public string ChooseText => HasData ? "Change…" : "Choose…";
 
-        /// <summary>Where the library speaker's data are from; empty without one.</summary>
-        public string ProductSourceText => string.IsNullOrEmpty(_group.Mapping.Product) ? "" : _group.Mapping.ProductSource ?? "";
+        /// <summary>The level at 1 m, for the table.</summary>
+        public string LevelAt1mText => OnAxisSplDb.ToString("0.#", CultureInfo.InvariantCulture) + " dB";
+
+        /// <summary>Family and level, under the type's name.</summary>
+        public string FamilyText => string.IsNullOrEmpty(LevelName) ? FamilyName : $"{FamilyName}, {LevelName}";
 
         /// <summary>Datasheet sensitivity (dB, 1 W / 1 m); empty = the SPL column is typed.</summary>
         public string SensitivityText
@@ -160,17 +171,43 @@ namespace SoundCalcs.UI.ViewModels
             set { _group.Mapping.TapPowerW = Optional(value, 0.05, 5000, "W"); LevelChanged(); }
         }
 
-        /// <summary>How the SPL column came about, or what is missing to calculate it.</summary>
+        /// <summary>What the power does to the level: nothing until the sensitivity is known too.</summary>
+        public string PowerHint
+        {
+            get
+            {
+                SpeakerProfileMapping m = _group.Mapping;
+                if (m.LevelIsCalculated) return $"The tap on the transformer. Gives {Text(m.OnAxisSplDb)} dB at 1 m";
+                if (m.SensitivityDb != null) return $"The tap on the transformer. Until it is known, the speaker counts as {Text(m.OnAxisSplDb)} dB";
+                return HasData ? "The tap on the transformer. It counts once the sensitivity is known" : "The tap on the transformer. It counts once a speaker is chosen";
+            }
+        }
+
+        /// <summary>The level at 1 m as text; typing one replaces the calculated one.</summary>
+        public string OnAxisText
+        {
+            get => Text(OnAxisSplDb);
+            set => OnAxisSplDb = Optional(value, 20, 160, "dB") ?? throw new ArgumentException("Enter a number.");
+        }
+
+        /// <summary>The cone's half-angle as text.</summary>
+        public string ConeText
+        {
+            get => Text(ConeHalfAngleDeg);
+            set => ConeHalfAngleDeg = Optional(value, 5, 180, "°") ?? throw new ArgumentException("Enter a number.");
+        }
+
+        /// <summary>How the level at 1 m came about, or what is missing to calculate it.</summary>
         public string LevelText
         {
             get
             {
                 SpeakerProfileMapping m = _group.Mapping;
                 if (m.LevelIsCalculated)
-                    return $"SPL at 1 m: {Text(m.OnAxisSplDb)} dB, from {Text(m.SensitivityDb)} dB at {Text(m.TapPowerW)} W.";
-                if (m.SensitivityDb != null) return $"Enter the tap power too. Until then the SPL stays {Text(m.OnAxisSplDb)} dB.";
-                if (m.TapPowerW != null) return $"Enter the sensitivity to calculate the SPL. Until then it stays {Text(m.OnAxisSplDb)} dB.";
-                return "Enter both to calculate the SPL, or type it in the table.";
+                    return $"The level at 1 m is {Text(m.SensitivityDb)} dB at {Text(m.TapPowerW)} W. Typing one instead replaces the sensitivity.";
+                if (m.SensitivityDb != null) return $"Enter the power above too. Until then the level at 1 m stays {Text(m.OnAxisSplDb)} dB.";
+                if (m.TapPowerW != null) return "Enter the sensitivity to calculate the level at 1 m from the power, or type that level.";
+                return "Enter the sensitivity and the power above to calculate the level at 1 m, or type that level.";
             }
         }
 
@@ -190,8 +227,12 @@ namespace SoundCalcs.UI.ViewModels
             _group.Mapping.UpdateLevel();
             OnPropertyChanged(nameof(SensitivityText));
             OnPropertyChanged(nameof(TapPowerText));
-            OnPropertyChanged(nameof(OnAxisSplDb));
-            OnPropertyChanged(nameof(LevelText));
+            LevelTextsChanged();
+        }
+
+        private void LevelTextsChanged()
+        {
+            foreach (string name in new[] { nameof(OnAxisSplDb), nameof(OnAxisText), nameof(LevelAt1mText), nameof(LevelText) }) OnPropertyChanged(name);
         }
 
         private static string Text(double? v) => v?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
@@ -220,15 +261,24 @@ namespace SoundCalcs.UI.ViewModels
                     _group.Mapping.ProfileSource = value;
                     OnPropertyChanged(nameof(ProfileSource));
                     OnPropertyChanged(nameof(IsGllFile));
-                    OnPropertyChanged(nameof(IsSimpleConical));
-                    OnPropertyChanged(nameof(IsWallMounted));
+                    MountingChanged();
                 }
             }
         }
 
         public bool IsGllFile => ProfileSource == ProfileSourceType.GllFile;
-        public bool IsSimpleConical => ProfileSource == ProfileSourceType.SimpleConical;
-        public bool IsWallMounted => ProfileSource == ProfileSourceType.WallMounted;
+
+        // How it is mounted, as three buttons of which one is on (none for an old type that names a GLL file)
+        public bool IsAllDirections { get => ProfileSource == ProfileSourceType.SimpleOmni; set { if (value) ProfileSource = ProfileSourceType.SimpleOmni; } }
+        public bool IsCeilingMounted { get => ProfileSource == ProfileSourceType.SimpleConical; set { if (value) ProfileSource = ProfileSourceType.SimpleConical; } }
+        public bool IsWallMounted { get => ProfileSource == ProfileSourceType.WallMounted; set { if (value) ProfileSource = ProfileSourceType.WallMounted; } }
+
+        private void MountingChanged()
+        {
+            OnPropertyChanged(nameof(IsAllDirections));
+            OnPropertyChanged(nameof(IsCeilingMounted));
+            OnPropertyChanged(nameof(IsWallMounted));
+        }
 
         public double OnAxisSplDb
         {
@@ -308,7 +358,7 @@ namespace SoundCalcs.UI.ViewModels
             {
                 _group.Mapping.ConeHalfAngleDeg = value;
                 OnPropertyChanged(nameof(ConeHalfAngleDeg));
-                OnPropertyChanged(nameof(CoverageSummary));
+                OnPropertyChanged(nameof(ConeText));
                 OnPropertyChanged(nameof(ConeFullAngleText));
             }
         }
@@ -341,7 +391,7 @@ namespace SoundCalcs.UI.ViewModels
             _group.Instances = fresh.Instances;
             _group.FamilyData = fresh.FamilyData;
             if (!ReferenceEquals(fresh.Mapping, _group.Mapping)) ApplyMapping(fresh.Mapping);
-            foreach (string name in new[] { nameof(Count), nameof(SampleElementId), nameof(LevelName), nameof(FamilyDataText), nameof(Instances) })
+            foreach (string name in new[] { nameof(Count), nameof(SampleElementId), nameof(LevelName), nameof(FamilyText), nameof(FamilyDataText), nameof(Instances) })
                 OnPropertyChanged(name);
         }
 
@@ -354,19 +404,17 @@ namespace SoundCalcs.UI.ViewModels
             _group.Mapping = mapping;
             OnPropertyChanged(nameof(ProfileSource));
             OnPropertyChanged(nameof(IsGllFile));
-            OnPropertyChanged(nameof(IsSimpleConical));
-            OnPropertyChanged(nameof(OnAxisSplDb));
+            MountingChanged();
             OnPropertyChanged(nameof(SensitivityText));
             OnPropertyChanged(nameof(TapPowerText));
-            OnPropertyChanged(nameof(LevelText));
+            LevelTextsChanged();
             OnPropertyChanged(nameof(TiltText));
             OnPropertyChanged(nameof(ConeHalfAngleDeg));
+            OnPropertyChanged(nameof(ConeText));
             OnPropertyChanged(nameof(OffAxisAttenuationDb));
-            OnPropertyChanged(nameof(IsWallMounted));
             OnPropertyChanged(nameof(ResponsePreset));
             OnPropertyChanged(nameof(ResponseText));
             OnPropertyChanged(nameof(CoverageText));
-            OnPropertyChanged(nameof(CoverageSummary));
             OnPropertyChanged(nameof(ConeFullAngleText));
             DirectivityChanged();
             Response.Refresh();
@@ -385,12 +433,13 @@ namespace SoundCalcs.UI.ViewModels
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
             // Any value may make the data differ from the library speaker's
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ProductText)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ProductSourceText)));
+            foreach (string text in new[] { nameof(DataText), nameof(DataTitle), nameof(DataHint), nameof(PowerHint) })
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(text));
             if (HasData != _hadData)
             {
                 _hadData = HasData;
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasData)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ChooseText)));
             }
         }
     }

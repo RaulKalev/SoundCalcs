@@ -92,15 +92,22 @@ namespace SoundCalcs.Domain
         /// <summary>
         /// Whether nothing acoustic was ever set for the type (the tap power and tilt say nothing about the product).
         /// </summary>
-        public bool IsDefault
+        public bool IsDefault => ProfileSource == new SpeakerProfileMapping().ProfileSource && !HasData;
+
+        /// <summary>
+        /// Whether the type has a speaker's data: chosen from the library, read from the family or typed. How it is mounted is
+        /// not that, so choosing the ceiling or the wall does not make a guess look like data.
+        /// </summary>
+        [JsonIgnore]
+        public bool HasData
         {
             get
             {
                 var d = new SpeakerProfileMapping();
-                return ProfileSource == d.ProfileSource && OnAxisSplDb == d.OnAxisSplDb && SensitivityDb == null
+                return !(OnAxisSplDb == d.OnAxisSplDb && SensitivityDb == null
                     && ConeHalfAngleDeg == d.ConeHalfAngleDeg && OffAxisAttenuationDb == d.OffAxisAttenuationDb
                     && (SpectrumShapeByBand == null || Array.TrueForAll(SpectrumShapeByBand, v => v == 0))
-                    && CoverageAngleByBandDeg == null && VerticalAngleByBandDeg == null && string.IsNullOrEmpty(DirectivityFilePath) && string.IsNullOrEmpty(GllFilePath);
+                    && CoverageAngleByBandDeg == null && VerticalAngleByBandDeg == null && string.IsNullOrEmpty(DirectivityFilePath) && string.IsNullOrEmpty(GllFilePath));
             }
         }
 

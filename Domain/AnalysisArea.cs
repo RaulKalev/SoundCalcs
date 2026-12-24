@@ -184,7 +184,7 @@ namespace SoundCalcs.Domain
         public void Normalise()
         {
             if (Areas == null) Areas = new List<AnalysisArea>();
-            if (Areas.Count == 0) Areas.Add(new AnalysisArea { Name = "Area 1" });
+            if (Areas.Count == 0) Areas.Add(new AnalysisArea { Name = "Area 1", Settings = new AnalysisSettings().ForNewArea() });
             foreach (AnalysisArea a in Areas)
             {
                 if (string.IsNullOrEmpty(a.Id)) a.Id = Guid.NewGuid().ToString("N");

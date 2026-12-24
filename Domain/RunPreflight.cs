@@ -160,14 +160,14 @@ namespace SoundCalcs.Domain
             else if (included.Count == 0)
             {
                 items.Add(Blocker($"No speakers on the {input.LineFilterName ?? "selected line"}",
-                    "Choose All above, or check the A/B line parameter on the Room page and press Refresh on the Speakers page.", "Speakers"));
+                    "Choose All above, or check the A/B line parameter on the Speakers page and press Refresh there.", "Speakers"));
             }
             else
             {
                 string detail = input.LineFilterName != null
                     ? $"{included.Count} of {total} ({input.LineFilterName})"
                     : $"{included.Count} speaker{Plural(included.Count)}";
-                var withoutData = (input.SpeakerTypes ?? new List<SpeakerProfileMapping>()).Where(m => m.IsDefault).ToList();
+                var withoutData = (input.SpeakerTypes ?? new List<SpeakerProfileMapping>()).Where(m => !m.HasData).ToList();
                 if (withoutData.Count == 0) items.Add(Ok("Speakers", detail, "Speakers"));
                 else items.Add(WithoutData(withoutData, included));
 

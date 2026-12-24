@@ -25,6 +25,16 @@ namespace SoundCalcs.Domain
             return c;
         }
 
+        /// <summary>
+        /// These values for a new area. It estimates the reverberation of each room by itself, whatever the area before it did;
+        /// areas that exist keep their choice, because it changes their results.
+        /// </summary>
+        public AnalysisSettings ForNewArea()
+        {
+            AnalysisSettings c = Clone();
+            c.AutoRt60PerRoom = true;
+            return c;
+        }
 
         /// <summary>
         /// Distance between receiver grid points in meters.
