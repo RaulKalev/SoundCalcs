@@ -397,6 +397,19 @@ namespace SoundCalcs.UI
             _vm.EstimateRT60();
         }
 
+        private void PasteWallInsulation_Click(object sender, RoutedEventArgs e)
+        {
+            string text = "";
+            try { text = Clipboard.GetText(); }
+            catch (System.Runtime.InteropServices.ExternalException) { }   // another program holds the clipboard: reads as empty
+            _vm.PasteWallInsulation(text);
+        }
+
+        private void ResetWallInsulation_Click(object sender, RoutedEventArgs e)
+        {
+            _vm.ResetWallInsulation();
+        }
+
         private void ReadRooms_Click(object sender, RoutedEventArgs e)
         {
             _vm.ReadRoomsFromModel();

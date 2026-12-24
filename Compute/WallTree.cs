@@ -26,6 +26,7 @@ namespace SoundCalcs.Compute
         }
 
         private readonly List<ComputeWall> _walls;
+        private readonly double[][] _lossByBand;
         private readonly int[] _order;
         private readonly Node[] _nodes;
 
@@ -38,6 +39,8 @@ namespace SoundCalcs.Compute
             for (int i = 0; i < walls.Count; i++)
                 if (walls[i].StcRating > 0) blocking.Add(i);
             _order = blocking.ToArray();
+            _lossByBand = new double[walls.Count][];
+            foreach (int i in blocking) _lossByBand[i] = SPLCalculator.WallLossByBand(walls[i]);
 
             var nodes = new List<Node>();
             if (_order.Length > 0) Build(nodes, 0, _order.Length, wallsPerLeaf);
@@ -45,6 +48,9 @@ namespace SoundCalcs.Compute
         }
 
         public ComputeWall this[int index] => _walls[index];
+
+        /// <summary>In-situ transmission loss per band of a sound-blocking wall (one a query returned).</summary>
+        public double[] LossByBand(int index) => _lossByBand[index];
 
         private void Build(List<Node> nodes, int first, int count, int wallsPerLeaf)
         {

@@ -21,6 +21,7 @@ namespace SoundCalcs.CompileCheck
             MaterialDesignThemes.Wpf.PackIconKind.Close,
             MaterialDesignThemes.Wpf.PackIconKind.CloseCircle,
             MaterialDesignThemes.Wpf.PackIconKind.ContentCopy,
+            MaterialDesignThemes.Wpf.PackIconKind.ContentPaste,
             MaterialDesignThemes.Wpf.PackIconKind.CrosshairsGps,
             MaterialDesignThemes.Wpf.PackIconKind.CursorDefaultClickOutline,
             MaterialDesignThemes.Wpf.PackIconKind.DatabaseExportOutline,

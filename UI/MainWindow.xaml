@@ -725,6 +725,7 @@
                                 <DataGrid
                                     AutomationProperties.Name="Walls"
                                     ItemsSource="{Binding WallLineGroups}"
+                                    SelectedItem="{Binding SelectedWallGroup}"
                                     Style="{StaticResource DataGrid.Edit}"
                                     Visibility="{Binding WallLineGroups.Count, Converter={StaticResource CountToVis}}">
                                     <DataGrid.Columns>
@@ -767,6 +768,15 @@
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
+                                        <DataGridTextColumn
+                                            Width="84"
+                                            Binding="{Binding RatingText, Mode=OneWay}"
+                                            ElementStyle="{StaticResource Grid.ReadOnlyText}"
+                                            IsReadOnly="True">
+                                            <DataGridTextColumn.Header>
+                                                <TextBlock Text="Insulation" ToolTip="The wall type's STC, or the Rw of the values entered for these walls. The values per band are under the table." />
+                                            </DataGridTextColumn.Header>
+                                        </DataGridTextColumn>
                                     </DataGrid.Columns>
                                 </DataGrid>
                                 <!--  Empty state  -->
@@ -787,6 +797,97 @@
                                         TextAlignment="Center" />
                                 </StackPanel>
                             </Grid>
+                        </Border>
+
+                        <!--  The selected walls' sound insulation per octave band  -->
+                        <Border
+                            Margin="0,12,0,0"
+                            Style="{StaticResource Card}"
+                            Visibility="{Binding SelectedWallGroup, Converter={StaticResource NotEmptyToVis}}">
+                            <StackPanel>
+                                <DockPanel>
+                                    <StackPanel
+                                        VerticalAlignment="Top"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <Button
+                                            Height="28"
+                                            Margin="8,0,0,0"
+                                            AutomationProperties.Name="Use the wall type's sound insulation"
+                                            Click="ResetWallInsulation_Click"
+                                            Style="{StaticResource Button.Plain}"
+                                            ToolTip="Go back to the wall type's values (you can undo this)"
+                                            Visibility="{Binding SelectedWallGroup.HasOwnInsulation, Converter={StaticResource BoolToVis}}">
+                                            Use type values
+                                        </Button>
+                                        <Button
+                                            Margin="8,0,0,0"
+                                            AutomationProperties.Name="Paste sound insulation values"
+                                            Click="PasteWallInsulation_Click"
+                                            IsEnabled="{Binding SelectedWallGroup.CanEditInsulation}"
+                                            Style="{StaticResource Button.Secondary}"
+                                            ToolTip="Paste R values copied from a datasheet or test report: octave bands from 125 Hz, or 1/3 octaves from 100 Hz (they are combined into octaves)">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="ContentPaste" Style="{StaticResource ButtonIconLabel}" />
+                                                <TextBlock Text="Paste" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock
+                                            Style="{StaticResource Type.RowLabel}"
+                                            Text="{Binding SelectedWallGroup.LineStyleName, StringFormat='Sound insulation of {0}'}"
+                                            TextTrimming="CharacterEllipsis"
+                                            TextWrapping="NoWrap"
+                                            ToolTip="{Binding SelectedWallGroup.LineStyleName}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding SelectedWallGroup.InsulationNote}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Grid x:Name="WallInsulationTable" Margin="0,12,0,0" IsEnabled="{Binding SelectedWallGroup.CanEditInsulation}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="84" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <Grid.Resources>
+                                        <Style BasedOn="{StaticResource Type.Caption}" TargetType="{x:Type TextBlock}">
+                                            <Setter Property="Margin" Value="0,0,4,4" />
+                                            <Setter Property="TextAlignment" Value="Center" />
+                                        </Style>
+                                    </Grid.Resources>
+                                    <TextBlock Grid.Column="0" TextAlignment="Left" Text="Hz" />
+                                    <TextBlock Grid.Column="1" Text="125" />
+                                    <TextBlock Grid.Column="2" Text="250" />
+                                    <TextBlock Grid.Column="3" Text="500" />
+                                    <TextBlock Grid.Column="4" Text="1k" />
+                                    <TextBlock Grid.Column="5" Text="2k" />
+                                    <TextBlock Grid.Column="6" Text="4k" />
+                                    <TextBlock Grid.Column="7" Text="8k" />
+                                    <TextBlock Grid.Row="1" VerticalAlignment="Center" Style="{StaticResource Type.Label}" Text="R (dB)" />
+                                    <TextBox Grid.Row="1" Grid.Column="1" AutomationProperties.Name="Sound insulation at 125 Hz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[0], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                    <TextBox Grid.Row="1" Grid.Column="2" AutomationProperties.Name="Sound insulation at 250 Hz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[1], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                    <TextBox Grid.Row="1" Grid.Column="3" AutomationProperties.Name="Sound insulation at 500 Hz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[2], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                    <TextBox Grid.Row="1" Grid.Column="4" AutomationProperties.Name="Sound insulation at 1 kHz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[3], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                    <TextBox Grid.Row="1" Grid.Column="5" AutomationProperties.Name="Sound insulation at 2 kHz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[4], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                    <TextBox Grid.Row="1" Grid.Column="6" AutomationProperties.Name="Sound insulation at 4 kHz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[5], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                    <TextBox Grid.Row="1" Grid.Column="7" Margin="0" AutomationProperties.Name="Sound insulation at 8 kHz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[6], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                </Grid>
+                                <TextBlock
+                                    Margin="0,8,0,0"
+                                    ui:FieldHint.For="{Binding ElementName=WallInsulationTable}"
+                                    Style="{StaticResource Type.RowHint}"
+                                    Text="Enter laboratory values (R). The calculation takes off 5 dB in every band for flanking paths and leaks on site."
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
                         </Border>
 
                         <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Areas in the Revit model" />

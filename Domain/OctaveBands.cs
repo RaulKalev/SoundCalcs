@@ -103,7 +103,7 @@ namespace SoundCalcs.Domain
         /// Per-band transmission loss of a wall relative to its single-number rating, in dB: the reference
         /// contour that defines the rating (ASTM E413 STC contour; the ISO 717-1 Rw reference curve has the same
         /// octave values), 0 at 500 Hz, flat above 1.25 kHz; 8 kHz continues the flat top.
-        /// TL for band k ≈ max(0, rating + StcBandOffsets[k] − field penalty), per wall.
+        /// Used for walls only the rating is known of; the catalogue's wall types have their own values per band.
         /// </summary>
         public static readonly double[] StcBandOffsets =
             { -16, -7, 0, 3, 4, 4, 4 };
