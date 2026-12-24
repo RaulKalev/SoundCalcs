@@ -200,8 +200,8 @@ namespace SoundCalcs.Harness
     }
 
     /// <summary>
-    /// Draws what FilledRegionRenderer puts into the Revit plan view: one filled
-    /// region per colour band, made of the band's outlines, plus the panel legend.
+    /// Draws what FilledRegionRenderer puts into the Revit plan view: the
+    /// see-through picture over the plan, every cell in its band's colour, plus the panel legend.
     /// </summary>
     public static class RevitImage
     {
@@ -220,19 +220,6 @@ namespace SoundCalcs.Harness
             var view = ViewTransform.Fit(ViewerImage.ContentPoints(input, output), 0, 0, Width - legendW, Height);
             FilledRegionPlan plan = HeatmapMath.PlanFilledRegions(output.Results, mode, minSplThreshold);
 
-            int regions = 0;
-            if (plan != null)
-            {
-                foreach (var kv in plan.Areas)
-                {
-                    if (kv.Value.Count == 0) continue;
-                    var (_, r, g, b) = HeatmapMath.RevitBandColors[kv.Key];
-                    img.FillLoops(kv.Value.SelectMany(a => a.Loops)
-                        .Select(l => l.Select(p => view.ToScreen(p.X, p.Y)).ToList()), new Rgba(r, g, b));
-                    regions++;
-                }
-            }
-
             foreach (var w in input.Walls)
             {
                 var (ax, ay) = view.ToScreen(w.Start.X, w.Start.Y);
@@ -245,6 +232,17 @@ namespace SoundCalcs.Harness
                 img.StrokeCircle(cx, cy, 6, Ink, 2);
                 img.Line(cx - 4, cy, cx + 4, cy, Ink, 1);
                 img.Line(cx, cy - 4, cx, cy + 4, Ink, 1);
+            }
+
+            if (plan != null)
+            {
+                BandImage pic = HeatmapMath.BuildBandImage(plan);
+                var (left, top) = view.ToScreen(pic.X0, pic.Y1);
+                var (right, bottom) = view.ToScreen(pic.X1, pic.Y0);
+                for (int y = (int)Math.Ceiling(top - 0.5); y + 0.5 < bottom; y++)
+                    for (int x = (int)Math.Ceiling(left - 0.5); x + 0.5 < right; x++)
+                        img.Blend(x, y, pic.Pixels[(int)((y + 0.5 - top) / (bottom - top) * pic.Height) * pic.Width +
+                                                   (int)((x + 0.5 - left) / (right - left) * pic.Width)]);
             }
 
             if (plan != null)
@@ -266,9 +264,9 @@ namespace SoundCalcs.Harness
 
             img.Text(10, 10, title, Ink, 2);
             img.Text(10, 30, plan == null
-                ? $"REVIT FILLED REGIONS  MODE {mode}  NOTHING TO DRAW"
-                : $"REVIT FILLED REGIONS  MODE {mode}  RANGE {ViewerImage.Fmt(plan.MinVal, mode)} TO " +
-                  $"{ViewerImage.Fmt(plan.MaxVal, mode)} (MIN-MAX)  {regions} REGIONS", Dim);
+                ? $"REVIT HEATMAP  MODE {mode}  NOTHING TO DRAW"
+                : $"REVIT HEATMAP  MODE {mode}  RANGE {ViewerImage.Fmt(plan.MinVal, mode)} TO " +
+                  $"{ViewerImage.Fmt(plan.MaxVal, mode)} (MIN-MAX)", Dim);
             img.SavePng(path);
         }
     }

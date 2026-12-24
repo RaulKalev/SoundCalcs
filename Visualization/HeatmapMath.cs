@@ -73,6 +73,23 @@ namespace SoundCalcs.Visualization
         public double Z { get; set; }
     }
 
+    /// <summary>
+    /// The Revit heatmap as a picture: whole cells in their band's colour, see-through enough that the plan stays readable
+    /// under them, and fully transparent where no point was calculated.
+    /// </summary>
+    public class BandImage
+    {
+        public int Width { get; set; }
+        public int Height { get; set; }
+        /// <summary>Row 0 is the top (largest Y).</summary>
+        public Rgba[] Pixels { get; set; }
+        /// <summary>World rectangle the picture covers (metres).</summary>
+        public double X0 { get; set; }
+        public double Y0 { get; set; }
+        public double X1 { get; set; }
+        public double Y1 { get; set; }
+    }
+
     /// <summary>One connected area (cells sharing an edge) of a colour band.</summary>
     public class BandArea
     {
@@ -658,6 +675,43 @@ namespace SoundCalcs.Visualization
 
                 strips[b] = merged;
             }
+        }
+
+        /// <summary>Longest side of the Revit heatmap picture in pixels, unless the grid itself has more cells.</summary>
+        public const int BandImageMaxPx = 2048;
+
+        /// <summary>
+        /// Opacity of the picture's cells (70 %). It lies on top of the model, so walls and speakers must show through.
+        /// </summary>
+        public const byte BandImageAlpha = 179;
+
+        /// <summary>
+        /// The plan's cells as a picture. Every cell is a block of up to 16 pixels, so its edges stay sharp when Revit
+        /// smooths the picture on screen or in print.
+        /// </summary>
+        public static BandImage BuildBandImage(FilledRegionPlan plan)
+        {
+            double s = plan.GridSpacingM;
+            double xMin = plan.Results.Min(r => r.Position.X), yMin = plan.Results.Min(r => r.Position.Y);
+            int cols = plan.Results.Max(r => Quantise(r.Position.X, xMin, s)) + 1;
+            int rows = plan.Results.Max(r => Quantise(r.Position.Y, yMin, s)) + 1;
+            int block = Math.Max(1, Math.Min(16, BandImageMaxPx / Math.Max(cols, rows)));
+            var img = new BandImage
+            {
+                Width = cols * block, Height = rows * block, Pixels = new Rgba[cols * block * rows * block],
+                X0 = xMin - s / 2, Y0 = yMin - s / 2, X1 = xMin + (cols - 0.5) * s, Y1 = yMin + (rows - 0.5) * s
+            };
+            for (int i = 0; i < plan.Results.Count; i++)
+            {
+                var (_, r, g, b) = RevitBandColors[plan.BandIndex[i]];
+                var colour = new Rgba(r, g, b, BandImageAlpha);
+                int left = Quantise(plan.Results[i].Position.X, xMin, s) * block;
+                int top = (rows - 1 - Quantise(plan.Results[i].Position.Y, yMin, s)) * block;
+                for (int y = top; y < top + block; y++)
+                    for (int x = left; x < left + block; x++)
+                        img.Pixels[y * img.Width + x] = colour;
+            }
+            return img;
         }
 
         /// <summary>How far two outline corners that meet in one point are cut back (metres).</summary>

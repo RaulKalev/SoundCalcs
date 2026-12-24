@@ -170,6 +170,23 @@ namespace SoundCalcs.Tests
             }
         }
 
+        [Fact]
+        public void BandImage_CoversTheCellsAndLeavesGapsTransparent()
+        {
+            var results = Grid(3, 2, 0.5, (c, r) => 60 + 10 * r);
+            results.RemoveAt(results.FindIndex(r => r.Position.X > results[0].Position.X + 0.9 && r.SplDb == 70));   // top right cell
+            BandImage img = HeatmapMath.BuildBandImage(HeatmapMath.PlanFilledRegions(results, VisualizationMode.SPL, null));
+            Assert.Equal((48, 32), (img.Width, img.Height));
+            Assert.Equal(1.5, img.X1 - img.X0, 9);
+            Assert.Equal(1.0, img.Y1 - img.Y0, 9);
+            Assert.Equal(results.Min(r => r.Position.X) - 0.25, img.X0, 9);
+            var (_, _, topGreen, _) = HeatmapMath.RevitBandColors[7];
+            Assert.Equal(topGreen, img.Pixels[0].G);             // loud row at the top
+            Assert.Equal(HeatmapMath.BandImageAlpha, img.Pixels[0].A);
+            Assert.Equal(0, img.Pixels[47].A);                   // removed cell
+            Assert.Equal(210, img.Pixels[31 * 48 + 47].R);       // quiet row at the bottom
+        }
+
         // Rows from the top: '#' loud, '.' quiet
         private static List<List<BandArea>> AreasOf(params string[] rows)
         {

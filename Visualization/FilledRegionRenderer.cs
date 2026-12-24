@@ -1,19 +1,22 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Windows.Media.Imaging;
 using Autodesk.Revit.DB;
 using SoundCalcs.Domain;
 using SoundCalcs.Revit;
 using SoundCalcs.UI.ViewModels;
+using PixelFormats = System.Windows.Media.PixelFormats;
 
 namespace SoundCalcs.Visualization
 {
     /// <summary>
     /// Renders acoustic analysis results as colored FilledRegion elements in the active Revit
-    /// plan view.  Each dB band gets its own FilledRegionType with a solid fill color and
-    /// one FilledRegion holding the outlines of all its areas, so a heatmap is at most eight elements
-    /// however many rooms it covers.
+    /// plan view.  The heatmap is one picture element, because Revit takes seconds to
+    /// save the thousands of outline lines of filled regions. If the picture can't be placed, each
+    /// dB band is drawn as one FilledRegion holding the outlines of all its areas.
     ///
     /// Must be called on the Revit API thread inside a Transaction.
     /// </summary>
@@ -28,6 +31,7 @@ namespace SoundCalcs.Visualization
 
         private const string RegionTypePrefix = "SC_SPL_";
         private const string StiRegionTypePrefix = "SC_STI_";
+        private const string ImageTypePrefix = "SC_Heatmap_";
 
         // Cached across calls within a session so we don't re-query the pattern every render
 
@@ -89,29 +93,34 @@ namespace SoundCalcs.Visualization
                 {
                     ClearOldRegions(doc, view);
 
-                    ElementId[] regionTypeIds;
-                    if (mode == VisualizationMode.STI)
-                        regionTypeIds = EnsureStiFilledRegionTypes(doc, minVal, maxVal);
-                    else if (isPerBand)
-                        regionTypeIds = EnsureBandFilledRegionTypes(doc, minVal, maxVal, octaveBandIdx);
-                    else
-                        regionTypeIds = EnsureFilledRegionTypes(doc, minVal, maxVal);
-                    // SPL_A and C80 reuse the broadband FilledRegionTypes (same color ramp)
-
                     int created = 0;
-                    ElementId invisibleStyle = GetInvisibleLinesStyleId(doc);
-
-                    for (int band = 0; band < numBands; band++)
+                    if (TryPlaceImage(doc, view, plan, mode))
+                        created = 1;
+                    else
                     {
-                        ElementId typeId = regionTypeIds[band];
-                        if (typeId == ElementId.InvalidElementId) continue;
-                        created += CreateBand(doc, view, typeId, invisibleStyle, plan, band);
+                        ElementId[] regionTypeIds;
+                        if (mode == VisualizationMode.STI)
+                            regionTypeIds = EnsureStiFilledRegionTypes(doc, minVal, maxVal);
+                        else if (isPerBand)
+                            regionTypeIds = EnsureBandFilledRegionTypes(doc, minVal, maxVal, octaveBandIdx);
+                        else
+                            regionTypeIds = EnsureFilledRegionTypes(doc, minVal, maxVal);
+                        // SPL_A and C80 reuse the broadband FilledRegionTypes (same color ramp)
+
+                        ElementId invisibleStyle = GetInvisibleLinesStyleId(doc);
+
+                        for (int band = 0; band < numBands; band++)
+                        {
+                            ElementId typeId = regionTypeIds[band];
+                            if (typeId == ElementId.InvalidElementId) continue;
+                            created += CreateBand(doc, view, typeId, invisibleStyle, plan, band);
+                        }
                     }
 
                     if (created == 0)
                         throw new InvalidOperationException("No heatmap region could be created in this view (details in the log).");
                     tx.Commit();
-                    IO.FileLogger.Log($"Heatmap drawn: {output.Results.Count} points, {created} filled regions, {clock.ElapsedMilliseconds} ms");
+                    IO.FileLogger.Log($"Heatmap drawn: {output.Results.Count} points, {created} element(s), {clock.ElapsedMilliseconds} ms");
 
                     // Write back the exact range used so the UI legend matches.
                     output.RenderedMinVal = minVal;
@@ -140,6 +149,82 @@ namespace SoundCalcs.Visualization
                     throw;
                 }
             }
+        }
+
+        /// <summary>
+        /// Places the heatmap as one picture stored in the project. Returns false, with nothing left behind, when Revit
+        /// doesn't accept it.
+        /// </summary>
+        private static bool TryPlaceImage(Document doc, View view, FilledRegionPlan plan, VisualizationMode mode)
+        {
+            string path = Path.Combine(Path.GetTempPath(), $"{ImageTypePrefix}{mode}_{DateTime.Now:yyyyMMdd_HHmmssfff}.png");
+            using (var step = new SubTransaction(doc))
+            {
+                try
+                {
+                    step.Start();
+                    BandImage img = HeatmapMath.BuildBandImage(plan);
+                    SavePng(img, path);
+
+                    double mToFt = UnitConversion.MetersToFeet;
+                    var corner = new XYZ(img.X0 * mToFt, img.Y0 * mToFt, plan.Z * mToFt);
+                    double width = (img.X1 - img.X0) * mToFt, height = (img.Y1 - img.Y0) * mToFt;
+
+                    ImageType type = ImageType.Create(doc, new ImageTypeOptions(path, false, ImageTypeSource.Import));
+                    ImageInstance image = ImageInstance.Create(doc, view, type.Id,
+                        new ImagePlacementOptions(corner, BoxPlacement.BottomLeft));
+                    // In front of the model: any visible floor would hide a picture behind it
+                    image.DrawLayer = DrawLayer.Foreground;
+                    image.LockProportions = false;
+                    image.Width = width;
+                    image.Height = height;
+                    doc.Regenerate();
+
+                    // A picture follows the view's directions; the heatmap must follow the model's
+                    XYZ along = image.GetLocation(BoxPlacement.BottomRight) - image.GetLocation(BoxPlacement.BottomLeft);
+                    double angle = Math.Atan2(along.Y, along.X);
+                    if (Math.Abs(angle) > 1e-9)
+                    {
+                        ElementTransformUtils.RotateElement(doc, image.Id, Line.CreateBound(corner, corner + XYZ.BasisZ), -angle);
+                        doc.Regenerate();
+                    }
+                    image.SetLocation(corner, BoxPlacement.BottomLeft);
+                    doc.Regenerate();
+
+                    // Never leave a heatmap in the wrong place: check the opposite corner to 1 mm
+                    XYZ far = image.GetLocation(BoxPlacement.TopRight);
+                    if (Math.Abs(far.X - corner.X - width) > 0.003 || Math.Abs(far.Y - corner.Y - height) > 0.003)
+                        throw new InvalidOperationException(
+                            $"placed to ({far.X:F3}, {far.Y:F3}) ft instead of ({corner.X + width:F3}, {corner.Y + height:F3}) ft");
+                    step.Commit();
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    if (step.GetStatus() == TransactionStatus.Started) step.RollBack();
+                    IO.FileLogger.Log($"Heatmap picture failed, drawing filled regions instead: {ex.Message}");
+                    return false;
+                }
+                finally
+                {
+                    try { File.Delete(path); } catch { }
+                }
+            }
+        }
+
+        private static void SavePng(BandImage img, string path)
+        {
+            var bytes = new byte[img.Pixels.Length * 4];
+            for (int i = 0; i < img.Pixels.Length; i++)
+            {
+                Rgba p = img.Pixels[i];
+                bytes[i * 4] = p.B; bytes[i * 4 + 1] = p.G; bytes[i * 4 + 2] = p.R; bytes[i * 4 + 3] = p.A;
+            }
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(
+                img.Width, img.Height, 96, 96, PixelFormats.Bgra32, null, bytes, img.Width * 4)));
+            using (FileStream file = File.Create(path))
+                encoder.Save(file);
         }
 
         /// <summary>
@@ -225,9 +310,11 @@ namespace SoundCalcs.Visualization
         // FilledRegionType management
         // -----------------------------------------------------------------------
 
-        /// <summary>Deletes the SoundCalcs regions of this view only: other views keep their heatmaps.</summary>
+        /// <summary>Deletes the SoundCalcs pictures and regions of this view only: other views keep their heatmaps.</summary>
         private static void ClearOldRegions(Document doc, View view)
         {
+            ClearOldImages(doc, view);
+
             HashSet<ElementId> scTypeIds = GetSoundCalcsRegionTypeIds(doc);
             if (scTypeIds.Count == 0) return;
 
@@ -254,6 +341,33 @@ namespace SoundCalcs.Visualization
                         catch { }
                     }
                 }
+            }
+        }
+
+        private static void ClearOldImages(Document doc, View view)
+        {
+            var types = new HashSet<ElementId>();
+            using (var coll = new FilteredElementCollector(doc).OfClass(typeof(ImageType)))
+                foreach (Element type in coll)
+                    if (type.Name.StartsWith(ImageTypePrefix, StringComparison.OrdinalIgnoreCase)) types.Add(type.Id);
+            if (types.Count == 0) return;
+
+            List<ElementId> images;
+            using (var coll = new FilteredElementCollector(doc, view.Id).OfClass(typeof(ImageInstance)))
+                images = coll.Where(i => types.Contains(i.GetTypeId())).Select(i => i.Id).ToList();
+            foreach (ElementId id in images)
+            {
+                try { doc.Delete(id); }
+                catch { }
+            }
+
+            // The picture itself is stored in the type: remove those that no view shows any more
+            using (var coll = new FilteredElementCollector(doc).OfClass(typeof(ImageInstance)))
+                foreach (Element image in coll) types.Remove(image.GetTypeId());
+            foreach (ElementId id in types)
+            {
+                try { doc.Delete(id); }
+                catch { }
             }
         }
 
