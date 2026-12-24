@@ -91,6 +91,33 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
+        public void ASpeakerOnAFreeStandingWall_IsMovedOffIt()
+        {
+            RoomPolygon room = Rectangle(9, 6);
+            var walls = new List<WallSegment2D> { new WallSegment2D { Start = new Vec2(4.4, 0), End = new Vec2(4.4, 2.5), ThicknessM = 0.1 } };
+            SpeakerLayout l = SpeakerLayouts.ForRoom(room, walls, false, 3).First(x => x.Count == 6);
+            Assert.Contains(l.Positions, p => Math.Abs(p.X - 4.9) < 1e-6 && Math.Abs(p.Y - 1.5) < 1e-6);
+            Assert.Contains(l.Positions, p => Math.Abs(p.X - 4.5) < 1e-6 && Math.Abs(p.Y - 4.5) < 1e-6);
+            Assert.Equal("6 speakers, up to 3.0 m apart", l.Describe());
+        }
+
+        [Fact]
+        public void AlongASlantedWall_SpeakersKeepHalfAMetre()
+        {
+            RoomPolygon room = Room((0, 0), (12, 0), (12, 5), (0, 8));
+            var wall = new WallSegment2D { Start = new Vec2(12, 5), End = new Vec2(0, 8) };
+            foreach (SpeakerLayout l in Ceiling(room))
+                Assert.All(l.Positions, p => Assert.True(Distance(new Vec2(p.X, p.Y), wall) >= 0.49 && room.ContainsPoint(new Vec2(p.X, p.Y))));
+        }
+
+        [Fact]
+        public void ANarrowCorridor_HasItsRowInTheMiddle()
+        {
+            SpeakerLayout l = Ceiling(Rectangle(8, 0.9)).First(x => x.Count == 2);
+            Assert.All(l.Positions, p => Assert.Equal(0.45, p.Y, 6));
+        }
+
+        [Fact]
         public void SpeakersInAColumn_AreLeftOut()
         {
             RoomPolygon room = Rectangle(9, 6);

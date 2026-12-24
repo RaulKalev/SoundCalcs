@@ -60,7 +60,7 @@ namespace SoundCalcs.Domain
         public List<Vec3> Facings { get; set; } = new List<Vec3>();
         public List<LayoutBlock> Blocks { get; set; } = new List<LayoutBlock>();
 
-        /// <summary>False when some grid positions fell outside the room (or no wall was there) and were left out.</summary>
+        /// <summary>False when some grid positions fell outside the room (or no wall was there) and were left out, or were moved off a wall.</summary>
         public bool IsRegular { get; set; } = true;
 
         public int Count => Positions.Count;
@@ -102,8 +102,14 @@ namespace SoundCalcs.Domain
         /// <summary>Speakers are not put closer together than this: it brings more sources, not more coverage.</summary>
         public const double MinSpacingM = 1.5;
 
-        /// <summary>A ceiling speaker keeps at least this far from a wall or a column.</summary>
-        public const double WallClearanceM = 0.3;
+        /// <summary>
+        /// A ceiling speaker whose place in the grid is closer than this to a wall line or a column (free-standing walls,
+        /// slanted walls) is moved away from it.
+        /// </summary>
+        public const double WallClearanceM = 0.5;
+
+        /// <summary>Where moving does not help (a narrow place), this much is enough.</summary>
+        public const double LeastClearanceM = 0.3;
 
         /// <summary>A wall speaker's centre is this far in front of the wall's face.</summary>
         const double InFrontOfWallM = 0.05;
@@ -111,7 +117,7 @@ namespace SoundCalcs.Domain
         /// <summary>A part of a room at least this full of floor counts as a rectangle.</summary>
         const double RectangularFill = 0.9;
 
-        /// <param name="wallSegments">The walls that form the rooms, to put wall speakers in front of the wall's face.</param>
+        /// <param name="wallSegments">The walls, free-standing ones too: ceiling speakers keep away from them, wall speakers are put in front of their face.</param>
         /// <param name="heightM">Height of the speakers above the floor.</param>
         /// <param name="maxCount">Layouts with more speakers are left out.</param>
         public static List<SpeakerLayout> ForRoom(RoomPolygon room, IEnumerable<WallSegment2D> wallSegments, bool onWalls,
@@ -121,10 +127,12 @@ namespace SoundCalcs.Domain
             List<Part> parts = Split(room, frame);
             if (parts.Count == 0) return new List<SpeakerLayout>();
             double z = room.FloorElevationM + heightM;
+            List<WallSegment2D> walls = (wallSegments ?? Enumerable.Empty<WallSegment2D>()).ToList();
+            List<(Vec2, Vec2)> edges = Edges(room).Concat(walls.Select(w => (w.Start, w.End))).ToList();
 
             var layouts = onWalls
-                ? WallLayouts(room, frame, parts, (wallSegments ?? Enumerable.Empty<WallSegment2D>()).ToList(), z)
-                : Spacings(parts.SelectMany(p => new[] { p.Width, p.Depth })).Select(s => CeilingGrid(room, frame, parts, s, z)).ToList();
+                ? WallLayouts(room, frame, parts, walls, z)
+                : Spacings(parts.SelectMany(p => new[] { p.Width, p.Depth })).Select(s => CeilingGrid(room, frame, parts, edges, s, z)).ToList();
             if (!onWalls && layouts.All(l => l.Count != 1)) layouts = new[] { OneInTheMiddle(room, z) }.Concat(layouts);
 
             var result = new List<SpeakerLayout>();
@@ -160,7 +168,7 @@ namespace SoundCalcs.Domain
 
         static Vec3 At(Vec2 p, double z) => new Vec3(Math.Round(p.X, 2), Math.Round(p.Y, 2), z);
 
-        static SpeakerLayout CeilingGrid(RoomPolygon room, Frame frame, List<Part> parts, double spacing, double z)
+        static SpeakerLayout CeilingGrid(RoomPolygon room, Frame frame, List<Part> parts, List<(Vec2, Vec2)> edges, double spacing, double z)
         {
             var layout = new SpeakerLayout { Pattern = LayoutPattern.CeilingGrid };
             var down = new Vec3(0, 0, -1);
@@ -173,13 +181,47 @@ namespace SoundCalcs.Domain
                     for (int i = 0; i < nx; i++)
                     {
                         Vec2 at = frame.ToWorld(p.X0 + (i + 0.5) * sx, p.Y0 + (j + 0.5) * sy);
-                        if (!room.ContainsPoint(at) || DistanceToOutline(room, at) < WallClearanceM) { layout.IsRegular = false; continue; }
-                        layout.Positions.Add(At(at, z));
+                        Vec2? clear = AwayFromWalls(room, edges, at);
+                        if (clear == null || Vec2.Distance(clear.Value, at) > 0.05) layout.IsRegular = false;
+                        if (clear == null) continue;
+                        layout.Positions.Add(At(clear.Value, z));
                         layout.Facings.Add(down);
                     }
             }
             return layout;
         }
+
+        /// <summary>The place itself, or one just far enough from the walls; null outside the room and in a column.</summary>
+        static Vec2? AwayFromWalls(RoomPolygon room, List<(Vec2 A, Vec2 B)> edges, Vec2 place)
+        {
+            if (!room.ContainsPoint(place)) return null;
+            Vec2 at = place;
+            // Moving away from one wall can bring it to another, so a few times
+            for (int k = 0; k < 4; k++)
+            {
+                (Vec2 near, double distance, Vec2 along) = Nearest(edges, at);
+                if (distance >= WallClearanceM - 1e-6) return room.ContainsPoint(at) ? at : (Vec2?)null;
+                Vec2 away = distance > 1e-6 ? (at - near) * (1 / distance) : new Vec2(-along.Y, along.X);
+                at = near + away * WallClearanceM;
+            }
+            return Nearest(edges, place).Distance >= LeastClearanceM ? place : (Vec2?)null;
+        }
+
+        /// <summary>The nearest point on any of the lines, and that line's direction.</summary>
+        static (Vec2 Point, double Distance, Vec2 Along) Nearest(List<(Vec2 A, Vec2 B)> edges, Vec2 p)
+        {
+            var best = (Point: p, Distance: double.MaxValue, Along: new Vec2(1, 0));
+            foreach (var (a, b) in edges)
+            {
+                Vec2 q = NearestOn(p, a, b);
+                double d = Vec2.Distance(p, q);
+                if (d < best.Distance) best = (q, d, (b - a).Length > 1e-9 ? (b - a) * (1 / (b - a).Length) : new Vec2(1, 0));
+            }
+            return best;
+        }
+
+        static IEnumerable<(Vec2, Vec2)> Edges(RoomPolygon room) =>
+            room.Rings().SelectMany(ring => ring.Select((a, i) => (a, ring[(i + 1) % ring.Count])));
 
         /// <summary>One speaker as far from the walls as it gets: a small L-shaped room does not need one per part.</summary>
         static SpeakerLayout OneInTheMiddle(RoomPolygon room, double z)
@@ -369,15 +411,14 @@ namespace SoundCalcs.Domain
             return filled > 0;
         }
 
-        static double DistanceToOutline(RoomPolygon room, Vec2 p) =>
-            room.Rings().SelectMany(ring => ring.Select((a, i) => PointSegmentDistance(p, a, ring[(i + 1) % ring.Count]))).Min();
+        static double PointSegmentDistance(Vec2 p, Vec2 a, Vec2 b) => Vec2.Distance(p, NearestOn(p, a, b));
 
-        static double PointSegmentDistance(Vec2 p, Vec2 a, Vec2 b)
+        static Vec2 NearestOn(Vec2 p, Vec2 a, Vec2 b)
         {
             Vec2 ab = b - a;
             double len2 = ab.LengthSquared;
             double t = len2 > 1e-18 ? Math.Max(0, Math.Min(1, Vec2.Dot(p - a, ab) / len2)) : 0;
-            return Vec2.Distance(p, a + ab * t);
+            return a + ab * t;
         }
     }
 }

@@ -89,13 +89,15 @@ namespace SoundCalcs.Compute
             ClearRooms(area, chosen.Select(i => before.Rooms[i]).ToList());
             AcousticJobInput empty = JobInputBuilder.BuildForArea(area, CalculationQuality.Full);
 
+            // Lines drawn as openings are not in a speaker's way
+            List<WallSegment2D> walls = area.WallGroups.Where(g => !JobInputBuilder.IsOpening(g.WallType)).SelectMany(g => g.Segments).ToList();
             var found = new Dictionary<int, Found>();
             for (int n = 0; n < chosen.Count; n++)
             {
                 int i = chosen[n];
                 RoomPolygon room = empty.Rooms[i];
                 bool onWalls = group.Mapping.ProfileSource == ProfileSourceType.WallMounted;
-                List<SpeakerLayout> layouts = SpeakerLayouts.ForRoom(room, area.WallGroups.SelectMany(g => g.Segments), onWalls,
+                List<SpeakerLayout> layouts = SpeakerLayouts.ForRoom(room, walls, onWalls,
                     HeightFor(room, onWalls, request.MountingHeightM), MaxSpeakers);
                 double start = ShareOfSearch * n / chosen.Count;
                 found[i] = new Search(empty, i, group.Mapping, layouts, new List<ComputeSource>(), request.Criteria, token,
@@ -354,7 +356,7 @@ namespace SoundCalcs.Compute
                 }
                 if (most != null)
                 {
-                    Trial full = Calculate(most.Layout, _all);
+                    Trial full = FewestForMost(most, steps);
                     double share = new[] { 0.99, 0.98, 0.97, 0.96 }.Where(c => full.At(0, c).Passed).DefaultIfEmpty(MostPoints).First();
                     return new Found
                     {
@@ -365,6 +367,19 @@ namespace SoundCalcs.Compute
                     };
                 }
                 return NothingPasses(tried);
+            }
+
+            /// <summary>The steps pass layouts over: one of those before <paramref name="most"/> may do as well for most points.</summary>
+            Trial FewestForMost(Trial most, List<int> steps)
+            {
+                int last = _layouts.IndexOf(most.Layout);
+                for (int i = steps.Where(s => s < last).DefaultIfEmpty(-1).Max() + 1; i < last; i++)
+                {
+                    if (!Calculate(_layouts[i], _sample).At(0, MostPoints).Passed) continue;
+                    Trial full = Calculate(_layouts[i], _all);
+                    if (full.At(0, MostPoints).Passed) return full;
+                }
+                return Calculate(most.Layout, _all);
             }
 
             static string Percent(double share) => (share * 100).ToString("0", Inv) + " %";

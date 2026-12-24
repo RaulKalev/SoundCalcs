@@ -2097,7 +2097,7 @@
                                         ToolTip="Change the other criteria in the report dialog. They are the same on Results and in the PDF report.">
                                         Criteria…
                                     </Button>
-                                    <StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
                                         <TextBlock Style="{StaticResource Type.RowLabel}" Text="Targets" />
                                         <WrapPanel Margin="0,6,0,0">
                                             <StackPanel Margin="0,0,20,4" Orientation="Horizontal">

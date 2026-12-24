@@ -112,8 +112,8 @@ namespace SoundCalcs.Harness
                     var suggested = run.Area.SpeakerGroups.SelectMany(g => g.Instances).Where(i => i.IsSuggested).ToList();
                     double closest = suggested.Min(i => Math.Min(
                         Edge(run.Input.Rooms[h], i.Position), Edge(run.Input.Rooms[m], i.Position)));
-                    ctx.Assert("every suggested speaker is inside its room, at least 0.3 m from the walls",
-                        suggested.All(i => new[] { h, m }.Any(r => run.Input.Rooms[r].ContainsSpeakerPosition(i.Position))) && closest >= 0.299,
+                    ctx.Assert("every suggested speaker is inside its room, at least 0.5 m from the walls",
+                        suggested.All(i => new[] { h, m }.Any(r => run.Input.Rooms[r].ContainsSpeakerPosition(i.Position))) && closest >= 0.499,
                         $"closest {CheckContext.F(closest)} m");
                     ctx.Assert("hall speakers are at its ceiling (3.2 m, known from the speaker they replace), the meeting room's at 3 m",
                         suggested.All(i => Math.Abs(i.Position.Z - (run.Input.Rooms[h].ContainsSpeakerPosition(i.Position) ? 3.2 : 3.0)) < 1e-9)
