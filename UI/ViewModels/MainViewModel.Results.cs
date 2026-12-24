@@ -111,13 +111,12 @@ namespace SoundCalcs.UI.ViewModels
             OnPropertyChanged(nameof(CanShowCriteria));
             OnPropertyChanged(nameof(Picture));
             OnPropertyChanged(nameof(OtherPicture));
-            OnPropertyChanged(nameof(LegendItems));
-            OnPropertyChanged(nameof(VisualizationModeTitle));
+            OnPropertyChanged(nameof(VisualizationModeHint));
             OnPropertyChanged(nameof(VisualizationModeDescription));
         }
 
         private PlanDisplay _selectedDisplay = PlanDisplay.Colours;
-        /// <summary>How the plan and the Revit view show the results.</summary>
+        /// <summary>How the plan and the Revit view show the results; chosen with the buttons on the plan.</summary>
         public PlanDisplay SelectedDisplay
         {
             get => _selectedDisplay;
@@ -128,25 +127,8 @@ namespace SoundCalcs.UI.ViewModels
                 _selectedDisplay = value;
                 OnPropertyChanged(nameof(SelectedDisplay));
                 if (criteria || ShowsCriteria) ShowPicture();
-                else OnPropertyChanged(nameof(LegendItems));
             }
         }
-
-        public KeyValuePair<PlanDisplay, string>[] AvailableDisplays { get; } =
-        {
-            new KeyValuePair<PlanDisplay, string>(PlanDisplay.Colours, "Colours with isolines"),
-            new KeyValuePair<PlanDisplay, string>(PlanDisplay.Isolines, "Isolines"),
-            new KeyValuePair<PlanDisplay, string>(PlanDisplay.Values, "Values"),
-            new KeyValuePair<PlanDisplay, string>(PlanDisplay.Criteria, "Criteria")
-        };
-
-        /// <summary>The colours on the plan, highest value first; empty for isolines, which carry their values.</summary>
-        public List<LegendItem> LegendItems => _selectedDisplay == PlanDisplay.Isolines || Picture == null ? new List<LegendItem>()
-            : Picture.Legend.Select(e => new LegendItem
-            {
-                ColorValue = System.Windows.Media.Color.FromRgb(e.Color.R, e.Color.G, e.Color.B),
-                Label = e.Note.Length > 0 ? e.Label + "  " + e.Note : e.Label
-            }).ToList();
 
         // ------------------------------------------------------------------ in Revit
 

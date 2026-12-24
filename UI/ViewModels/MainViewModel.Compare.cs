@@ -52,6 +52,18 @@ namespace SoundCalcs.UI.ViewModels
         public AreaComparison Comparison => _comparison;
         public bool HasComparison => _comparison != null;
 
+        private bool _isCompareOpen;
+        /// <summary>Whether the comparison is open on the Results page. It opens by itself when there is one to read.</summary>
+        public bool IsCompareOpen
+        {
+            get => _isCompareOpen;
+            set { if (_isCompareOpen != value) { _isCompareOpen = value; OnPropertyChanged(nameof(IsCompareOpen)); } }
+        }
+
+        /// <summary>What the closed row says.</summary>
+        public string CompareFoldText => _comparison != null ? "With " + _comparison.OtherName
+            : HasCompareOptions ? "Choose an area" : "Copy this area to try one";
+
         /// <summary>What to keep in mind when reading the comparison.</summary>
         public List<string> CompareNotes { get; private set; } = new List<string>();
 
@@ -157,9 +169,12 @@ namespace SoundCalcs.UI.ViewModels
                     }
                 OnPropertyChanged(nameof(Comparison));
                 OnPropertyChanged(nameof(HasComparison));
+                if (_comparison != null) IsCompareOpen = true;
                 NotifyDifference();
                 NotifyPlanView();
             }
+
+            OnPropertyChanged(nameof(CompareFoldText));
 
             var notes = new List<string>();
             if (_comparison != null)

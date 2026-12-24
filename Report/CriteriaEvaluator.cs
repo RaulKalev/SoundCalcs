@@ -15,9 +15,12 @@ namespace SoundCalcs.Report
         NotAssessed
     }
 
+    public enum CriterionKind { StiMin, StiMean, SplSpread, SplMinA, SignalToNoise }
+
     /// <summary>One criterion applied to one room.</summary>
     public class CriterionResult
     {
+        public CriterionKind Kind { get; set; }
         public string Name { get; set; } = "";
 
         /// <summary>The name in two words, for lists where the full one does not fit.</summary>
@@ -30,6 +33,9 @@ namespace SoundCalcs.Report
 
         /// <summary><see cref="Value"/> as a number.</summary>
         public double Number { get; set; }
+
+        /// <summary><see cref="Target"/> as a number.</summary>
+        public double Limit { get; set; }
         public bool LowerIsBetter { get; set; }
 
         /// <summary>The smallest change of <see cref="Number"/> that counts as one.</summary>
@@ -52,6 +58,8 @@ namespace SoundCalcs.Report
     /// <summary>A criterion that is switched on, and its limit.</summary>
     public class CriterionTarget
     {
+        public CriterionKind Kind { get; set; }
+        public double Limit { get; set; }
         public string Name { get; set; } = "";
         public string ShortName { get; set; } = "";
         public string Target { get; set; } = "";
@@ -78,15 +86,15 @@ namespace SoundCalcs.Report
         public static List<CriterionTarget> Targets(ReportCriteria c, ReportText t)
         {
             var list = new List<CriterionTarget>();
-            void Add(bool on, string name, string shortName, string target)
+            void Add(bool on, CriterionKind kind, double limit, string name, string shortName, string target)
             {
-                if (on) list.Add(new CriterionTarget { Name = name, ShortName = shortName, Target = target });
+                if (on) list.Add(new CriterionTarget { Kind = kind, Limit = limit, Name = name, ShortName = shortName, Target = target });
             }
-            Add(c.CheckStiMin, t.CritStiMin, t.ShortStiMin, StiMinTarget(c));
-            Add(c.CheckStiMean, t.CritStiMean, t.ShortStiMean, StiMeanTarget(c));
-            Add(c.CheckSplSpread, t.CritSplSpread, t.ShortSplSpread, SplSpreadTarget(c));
-            Add(c.CheckSplMinA, t.CritSplMinA, t.ShortSplMinA, SplMinATarget(c));
-            Add(c.CheckSignalToNoise, t.CritSnr, t.ShortSnr, SnrTarget(c));
+            Add(c.CheckStiMin, CriterionKind.StiMin, c.StiMin, t.CritStiMin, t.ShortStiMin, StiMinTarget(c));
+            Add(c.CheckStiMean, CriterionKind.StiMean, c.StiMeanMin, t.CritStiMean, t.ShortStiMean, StiMeanTarget(c));
+            Add(c.CheckSplSpread, CriterionKind.SplSpread, c.SplSpreadMaxDb, t.CritSplSpread, t.ShortSplSpread, SplSpreadTarget(c));
+            Add(c.CheckSplMinA, CriterionKind.SplMinA, c.SplMinDbA, t.CritSplMinA, t.ShortSplMinA, SplMinATarget(c));
+            Add(c.CheckSignalToNoise, CriterionKind.SignalToNoise, c.SignalToNoiseMinDb, t.CritSnr, t.ShortSnr, SnrTarget(c));
             return list;
         }
 
@@ -116,7 +124,7 @@ namespace SoundCalcs.Report
                 double v = RoomStatisticsCalculator.Percentile(Sorted(VisualizationMode.STI), q);
                 a.Results.Add(new CriterionResult
                 {
-                    Name = t.CritStiMin, ShortName = t.ShortStiMin, Target = StiMinTarget(c),
+                    Kind = CriterionKind.StiMin, Limit = c.StiMin, Name = t.CritStiMin, ShortName = t.ShortStiMin, Target = StiMinTarget(c),
                     Value = v.ToString("0.00", Inv) + covNote, Passed = v >= c.StiMin - 1e-9,
                     Number = v, NoticeableStep = StiStep
                 });
@@ -126,7 +134,7 @@ namespace SoundCalcs.Report
                 double v = room[VisualizationMode.STI].Mean;
                 a.Results.Add(new CriterionResult
                 {
-                    Name = t.CritStiMean, ShortName = t.ShortStiMean, Target = StiMeanTarget(c),
+                    Kind = CriterionKind.StiMean, Limit = c.StiMeanMin, Name = t.CritStiMean, ShortName = t.ShortStiMean, Target = StiMeanTarget(c),
                     Value = v.ToString("0.00", Inv), Passed = v >= c.StiMeanMin - 1e-9,
                     Number = v, NoticeableStep = StiStep
                 });
@@ -138,7 +146,7 @@ namespace SoundCalcs.Report
                 double v = hi - lo;
                 a.Results.Add(new CriterionResult
                 {
-                    Name = t.CritSplSpread, ShortName = t.ShortSplSpread, Target = SplSpreadTarget(c),
+                    Kind = CriterionKind.SplSpread, Limit = c.SplSpreadMaxDb, Name = t.CritSplSpread, ShortName = t.ShortSplSpread, Target = SplSpreadTarget(c),
                     Value = v.ToString("0.0", Inv) + " dB", Passed = v <= c.SplSpreadMaxDb + 1e-9,
                     Number = v, LowerIsBetter = true
                 });
@@ -149,7 +157,7 @@ namespace SoundCalcs.Report
                 if (c.CheckSplMinA)
                     a.Results.Add(new CriterionResult
                     {
-                        Name = t.CritSplMinA, ShortName = t.ShortSplMinA, Target = SplMinATarget(c),
+                        Kind = CriterionKind.SplMinA, Limit = c.SplMinDbA, Name = t.CritSplMinA, ShortName = t.ShortSplMinA, Target = SplMinATarget(c),
                         Value = v.ToString("0.0", Inv) + " dBA" + covNote, Passed = v >= c.SplMinDbA - 1e-9,
                         Number = v, TargetIsEnough = true
                     });
@@ -158,7 +166,7 @@ namespace SoundCalcs.Report
                     double snr = v - room.BackgroundDbA;
                     a.Results.Add(new CriterionResult
                     {
-                        Name = t.CritSnr, ShortName = t.ShortSnr, Target = SnrTarget(c),
+                        Kind = CriterionKind.SignalToNoise, Limit = c.SignalToNoiseMinDb, Name = t.CritSnr, ShortName = t.ShortSnr, Target = SnrTarget(c),
                         Value = snr.ToString("0.0", Inv) + " dB" + covNote, Passed = snr >= c.SignalToNoiseMinDb - 1e-9,
                         Number = snr, TargetIsEnough = true
                     });

@@ -101,27 +101,35 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   (*1 speaker type has no data*): it is calculated as a general 90 dB speaker, so its button opens the library for it.
   Blockers (no boundary, no speakers, invalid fields) disable Run, and the reason is shown under the buttons. The checks are
   `Domain/RunPreflight.cs` (unit tested).
+- **Folds** (`Fold`) keep a page to about one screen: what everyone needs is open, what only some need is folded. At most one
+  level. The row says what is inside, and at its right end the present value or what can be done there, so nobody has to
+  open it to know. Nothing is taken away by folding, and what needs attention is never only inside a fold.
 - The speaker line filter (All / A line / B line) is a segmented control.
 - Empty states say what to do: *No walls yet*, *No speakers yet*, *No results yet* (with *Go to Run* and
   *Import latest*).
-- The Results page lists every **room** of the area against the project's criteria, above the heatmap settings: a glyph and
-  *Pass* / *Fail* / *Not assessed* in the status colours, floor area and speakers, and the value of each criterion. A failed
-  one is red and says what it needs (*STI 0.42, needs ≥ 0.50*). Rooms that fail come first, rooms without speakers last.
-  The headline counts them, and *Criteria…* opens the report dialog at its criteria. The list and the PDF use the same
-  `Report/CriteriaEvaluator.cs`, so they always agree.
-- **Compare layouts**, above the rooms: *Compare with* lists the project's other calculated areas (a duplicated area starts
-  with the one it was copied from), and with nothing to compare the card says how to get there. The headline counts the
-  rooms that got better or worse; under it are the rooms that meet the criteria in each layout, what was changed (*2
-  speakers moved, 1 removed*), the change of the quantity on the plan, and warnings when more than the speakers differs.
-  Rooms that changed are listed with both values (*Variation 6.0 → 3.8 dB better*), worse ones first; the others share one
-  line. Everything reads from the other layout to this one. A change below 0.03 STI or 1 dB is *no real change*, and a level
-  or signal to noise that already meets its target is not better for being higher. Logic: `Report/AreaComparison.cs`.
+- The Results page answers one question first: **Does it work?** A large glyph and a headline (*1 of 3 rooms needs work*), the
+  requirements in one line, then the rooms: a failed one says in red what is wrong and how much is missing (*Too quiet: 58
+  dBA, 65 dBA needed.*), then in one grey line the values that are fine. Rooms that fail come first; rooms that were not
+  judged are folded (*10 rooms without speakers*). *Requirements…* opens the report dialog at its criteria. The texts are
+  `Report/RoomResultList.cs` (unit tested); the list and the PDF use the same `Report/CriteriaEvaluator.cs`, so they always
+  agree. A failed value that would round to its limit gets another decimal.
+- When something changed since the run, a row above the answer says so and has *Run again*.
+- Under it **Show on the plan** (the quantity, with one line on how to read it; the plan has its own legend and its own
+  tools for the display, so the page repeats neither) and **Use the result** (*Draw in Revit*, *Create PDF report…*) with
+  the rest folded: more about drawing in Revit, comparing layouts, all figures (ranges for SPL, dBA and STI).
+- **Compare with another layout** (a fold that opens by itself when there is something to compare): *Compare with* lists the
+  project's other calculated areas (a duplicated area starts with the one it was copied from), and with nothing to compare
+  it says how to get there. The headline counts the rooms that got better or worse; under it are the rooms that meet the
+  requirements in each layout, what was changed (*2 speakers moved, 1 removed*), the change of the quantity on the plan, and
+  warnings when more than the speakers differs. Rooms that changed are listed with both values (*Variation 6.0 → 3.8 dB
+  better*), worse ones first; the others share one line. Everything reads from the other layout to this one. A change below
+  0.03 STI or 1 dB is *no real change*, and a level or signal to noise that already meets its target is not better for being
+  higher. Logic: `Report/AreaComparison.cs`.
 - The plan shows *This area*, *Side by side* or *Difference* (segmented). Side by side has one colour range and one legend
   for both; the plans pan, zoom and show pinned points together, and are placed beside or above each other, whichever makes
   them larger. The difference map is teal for higher and orange for lower with a grey middle, never the heatmap's
   red to green: higher is not always better. It has steps and isolines like the other pictures (`PlanPicture.OfDifference`). Hollow rings with a dashed line show where moved or removed speakers stood. A
   caption at the bottom right names the layout.
-- The results summary shows ranges (min – max) for SPL, dBA and STI.
 - The Model page ends with **Areas in the Revit model**: *Store in model* (secondary) writes a copy of every area and
   the report settings to a DataStorage element in one transaction; *Load from model* (plain) replaces the areas with
   that copy, with Undo. Results are not stored (they stay in each computer's job files).
@@ -142,7 +150,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   suggestion and the Results page disagree. Its button is secondary, Run analysis stays the page's one primary action.
   The result is always a new area, so nothing has to be confirmed or undone; Results says under each room what was
   suggested and what is in the way of the targets, and once above the rooms that these speakers are not in the model.
-- **Report dialog** (Results → *Create report…*, a window of its own with the same palette and styles): areas and
+- **Report dialog** (Results → *Create PDF report…*, a window of its own with the same palette and styles): areas and
   their rooms on the left as a checklist (an area's glyph and caption say whether its results are current; areas
   without results cannot be ticked; each room shows its area, mean STI and pass/fail in the status colours), with
   *Calculate N areas* for the ones that are not current. The middle column holds grouped cards: project details
