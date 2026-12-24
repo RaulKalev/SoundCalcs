@@ -177,7 +177,9 @@ namespace SoundCalcs.UI.ViewModels
                     if (doc == null) { if (!quiet) SetStatusFromRevitThread("No active document."); return; }
                     CurrentProject(out string keyNow, out _);
                     if (!string.Equals(keyNow, projectKey, StringComparison.OrdinalIgnoreCase)) return;
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
                     found = new RevitDataCollector(doc).ReadRoomsFromModel(rooms, links);
+                    FileLogger.Log($"Ceiling heights and names of {rooms.Count} room(s) read in {watch.Elapsed.TotalSeconds:F1} s");
                 }
                 catch (Exception ex)
                 {

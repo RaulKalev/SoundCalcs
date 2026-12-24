@@ -319,7 +319,10 @@ namespace SoundCalcs.Revit
                     if (view != null)
                     {
                         _doc.Regenerate();
-                        for (int i = 0; i < rooms.Count; i++) CastRays(view, rooms[i], result[i]);
+                        // One for all rooms: each new one goes through the linked models again, about a second in a big project
+                        var filter = new ElementMulticategoryFilter(CeilingCategories.Select(c => (BuiltInCategory)c).ToList());
+                        using (var intersector = new ReferenceIntersector(filter, FindReferenceTarget.All, view) { FindReferencesInRevitLinks = true })
+                            for (int i = 0; i < rooms.Count; i++) CastRays(intersector, rooms[i], result[i]);
                     }
                 }
                 finally
@@ -343,29 +346,25 @@ namespace SoundCalcs.Revit
             return view;
         }
 
-        private void CastRays(View3D view, RoomPolygon room, ModelRoomInfo info)
+        private void CastRays(ReferenceIntersector intersector, RoomPolygon room, ModelRoomInfo info)
         {
-            var filter = new ElementMulticategoryFilter(CeilingCategories.Select(c => (BuiltInCategory)c).ToList());
-            using (var intersector = new ReferenceIntersector(filter, FindReferenceTarget.All, view) { FindReferencesInRevitLinks = true })
+            const double startM = 1.0;   // above the floor's own surface and its finish
+            foreach (Vec2 p in room.InteriorPoints(7))
             {
-                const double startM = 1.0;   // above the floor's own surface and its finish
-                foreach (Vec2 p in room.InteriorPoints(7))
+                info.RayCount++;
+                var origin = new XYZ(UnitConversion.MToFt(p.X), UnitConversion.MToFt(p.Y), UnitConversion.MToFt(room.FloorElevationM + startM));
+                double nearest = double.MaxValue;
+                bool ceiling = false;
+                foreach (ReferenceWithContext hit in intersector.Find(origin, XYZ.BasisZ))
                 {
-                    info.RayCount++;
-                    var origin = new XYZ(UnitConversion.MToFt(p.X), UnitConversion.MToFt(p.Y), UnitConversion.MToFt(room.FloorElevationM + startM));
-                    double nearest = double.MaxValue;
-                    bool ceiling = false;
-                    foreach (ReferenceWithContext hit in intersector.Find(origin, XYZ.BasisZ))
-                    {
-                        double heightM = startM + UnitConversion.FtToM(hit.Proximity);
-                        if (heightM < ModelRoomInfo.MinCeilingM || heightM >= nearest) continue;
-                        int category = CategoryOf(hit.GetReference());
-                        if (!CeilingCategories.Contains(category)) continue;
-                        nearest = heightM;
-                        ceiling = category == (int)BuiltInCategory.OST_Ceilings;
-                    }
-                    if (nearest < double.MaxValue) info.Hits.Add((nearest, ceiling));
+                    double heightM = startM + UnitConversion.FtToM(hit.Proximity);
+                    if (heightM < ModelRoomInfo.MinCeilingM || heightM >= nearest) continue;
+                    int category = CategoryOf(hit.GetReference());
+                    if (!CeilingCategories.Contains(category)) continue;
+                    nearest = heightM;
+                    ceiling = category == (int)BuiltInCategory.OST_Ceilings;
                 }
+                if (nearest < double.MaxValue) info.Hits.Add((nearest, ceiling));
             }
         }
 
@@ -381,14 +380,22 @@ namespace SoundCalcs.Revit
         {
             List<Vec2> middle = room.InteriorPoints(1);
             if (middle.Count == 0) return;
+            // A Revit room on the higher part of a storey often starts at the storey's level all the same, and with
+            // Revit's own height of 2.44 m it ends below a metre above the higher floor
+            double raised = 0;
             RoomSelection found = FindRevitRoomAt(middle[0], room.FloorElevationM + 1.0, linkInstanceIds);
+            if (found == null && room.RaisedM > 0)
+            {
+                raised = room.RaisedM;
+                found = FindRevitRoomAt(middle[0], room.FloorElevationM - raised + 1.0, linkInstanceIds);
+            }
             if (found?.Polygon == null) return;
             Document doc = found.LinkInstanceId == 0 ? _doc
                 : (_doc.GetElement(RevitCompat.ToElementId(found.LinkInstanceId)) as RevitLinkInstance)?.GetLinkDocument();
             info.RevitRoomName = found.Name;
             info.RevitRoomAreaM2 = found.Polygon.Area;
             if (doc?.GetElement(RevitCompat.ToElementId(found.ElementId)) is Room r)
-                info.RevitRoomHeightM = UnitConversion.FtToM(r.UnboundedHeight);
+                info.RevitRoomHeightM = UnitConversion.FtToM(r.UnboundedHeight) - raised;
         }
 
         private static RoomSelection RoomAt(Document doc, Transform xform, XYZ p, int linkInstanceId)
