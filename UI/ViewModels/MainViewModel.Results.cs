@@ -39,7 +39,7 @@ namespace SoundCalcs.UI.ViewModels
         {
             try
             {
-                RoomResults = RoomResultList.Build(_lastInput, _lastOutput, _project?.Criteria);
+                RoomResults = RoomResultList.Build(_lastInput, _lastOutput, _project?.Criteria, _project?.ActiveArea?.SuggestedRooms);
             }
             catch (Exception ex)
             {

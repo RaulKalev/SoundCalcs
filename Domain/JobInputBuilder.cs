@@ -48,6 +48,90 @@ namespace SoundCalcs.Domain
             profileSource == ProfileSourceType.WallMounted;
 
         /// <summary>
+        /// The whole job for an area: its speakers (on the chosen line), rooms, listener points, walls and room settings.
+        /// The caller fills in the ids. The input shares no speaker data, room or wall with the area.
+        /// </summary>
+        public static AcousticJobInput BuildForArea(AnalysisArea area, CalculationQuality quality)
+        {
+            AnalysisSettings settings = area.Settings.Clone();
+
+            var sources = new List<ComputeSource>();
+            foreach (SpeakerTypeGroup g in area.SpeakerGroups)
+            {
+                SpeakerProfileMapping mapping = (g.Mapping ?? new SpeakerProfileMapping()).Clone();
+                foreach (SpeakerInstance inst in g.Instances.Where(i => IsIncluded(i, area.SpeakerLineFilter)))
+                    sources.Add(new ComputeSource
+                    {
+                        Position = inst.Position,
+                        FacingDirection = ResolveFacing(mapping.ProfileSource, inst.FacingDirection, mapping.TiltDownDeg),
+                        Profile = mapping,
+                        ElementId = inst.ElementId,
+                        TypeName = $"{g.FamilyName} : {g.TypeName}"
+                    });
+            }
+
+            // Openings ("Open (No Wall)") and low screens don't enclose a room.
+            List<WallSegment2D> enclosing = EnclosingSegments(area.WallGroups);
+
+            // The boundary is split into the rooms its walls form (plus the open remainder), each with its own volume and
+            // reverberant field. With a picked room the whole layout is still calculated as one acoustic system, but only
+            // at that room's listener points: the slow part, so a room of a large floor takes a fraction of the time.
+            var (rooms, receivers) = BuildRoomsAndReceivers(area.BoundaryRooms, enclosing, settings, area.SelectedRoom);
+            RoomDetector.ComputeEnclosureRatios(rooms, enclosing);
+            ApplyRoomSettings(rooms, CeilingSpeakers(area.SpeakerGroups), area.RoomSettings);
+
+            var environment = new EnvironmentSettings
+            {
+                BackgroundNoiseDb = settings.BackgroundNoiseDb,
+                RT60ByBand = settings.RT60ByBand,
+                BackgroundNoiseByBand = settings.BackgroundNoiseByBand,
+                RelativeHumidityPct = settings.RelativeHumidityPct,
+                FloorSurface = settings.FloorSurface,
+                CeilingSurface = settings.CeilingSurface
+            };
+            if (settings.AutoRt60PerRoom)
+                EstimateRoomRt60s(rooms, area.WallGroups.Select(g => new WallLines
+                    {
+                        Segments = g.Segments,
+                        Absorption = (g.WallType ?? WallTypeCatalog.Default).AbsorptionByBand,
+                        Enclosing = IsEnclosing(g)
+                    }).ToList(),
+                    SurfaceMaterialCatalog.Find(SurfaceMaterialCatalog.FloorOptions, settings.FloorSurface).AbsorptionByBand,
+                    SurfaceMaterialCatalog.Find(SurfaceMaterialCatalog.CeilingOptions, settings.CeilingSurface).AbsorptionByBand,
+                    settings.Occupants, environment.TemperatureC, settings.RelativeHumidityPct);
+
+            return new AcousticJobInput
+            {
+                AreaId = area.Id,
+                AreaName = area.Name,
+                Settings = settings,
+                SpeakerLineFilter = area.SpeakerLineFilter,
+                Sources = sources,
+                Receivers = receivers,
+                Rooms = rooms,
+                Walls = BuildWalls(area.WallGroups),
+                Quality = quality,
+                Environment = environment
+            };
+        }
+
+        /// <summary>Whether a run with this A/B filter includes the speaker.</summary>
+        public static bool IsIncluded(SpeakerInstance speaker, SpeakerLineFilterType filter) =>
+            filter == SpeakerLineFilterType.Both || IsOnLine(speaker.AbLine, filter == SpeakerLineFilterType.ALine ? "A" : "B");
+
+        /// <summary>The wall lines that form rooms (<see cref="IsEnclosing(WallLineGroup)"/>).</summary>
+        public static List<WallSegment2D> EnclosingSegments(IEnumerable<WallLineGroup> groups) =>
+            groups.Where(IsEnclosing).SelectMany(g => g.Segments).ToList();
+
+        /// <summary>
+        /// The speakers whose height tells the ceiling's (<see cref="ApplyRoomSettings"/>): not the wall-mounted ones, nor
+        /// suggested ones, which were given their height from the ceiling.
+        /// </summary>
+        public static IEnumerable<SpeakerInstance> CeilingSpeakers(IEnumerable<SpeakerTypeGroup> groups) =>
+            groups.Where(g => g.Mapping?.ProfileSource != ProfileSourceType.WallMounted)
+                .SelectMany(g => g.Instances).Where(i => !i.IsSuggested);
+
+        /// <summary>
         /// True for the "Open (No Wall)" type: it neither blocks, reflects nor encloses.
         /// </summary>
         public static bool IsOpening(WallTypeInfo wallType) =>
@@ -221,13 +305,15 @@ namespace SoundCalcs.Domain
             foreach (SpeakerInstance inst in speakers)
             {
                 if (!room.ContainsSpeakerPosition(inst.Position)) continue;
-                // Only speakers on this room's level: one on the floor above stands over it in plan too
-                if (!string.IsNullOrEmpty(inst.LevelName) && Math.Abs(inst.LevelElevationM - room.FloorElevationM) > 0.5)
-                    continue;
+                if (!IsOnFloorOf(inst, room)) continue;
                 max = Math.Max(max, inst.Position.Z - room.FloorElevationM);
             }
             return max;
         }
+
+        /// <summary>Whether the speaker belongs to the room's floor: one on the floor above stands over the room in plan too.</summary>
+        public static bool IsOnFloorOf(SpeakerInstance speaker, RoomPolygon room) =>
+            string.IsNullOrEmpty(speaker.LevelName) || Math.Abs(speaker.LevelElevationM - room.FloorElevationM) <= 0.5;
 
         /// <summary>
         /// Split each analysis boundary into the rooms its enclosing walls form, plus an

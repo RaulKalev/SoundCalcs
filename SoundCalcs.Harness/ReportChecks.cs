@@ -39,8 +39,8 @@ namespace SoundCalcs.Harness
             Notes = run.Spec.Description,
             Input = run.Input,
             Output = run.Output,
-            WallGroups = run.Spec.WallGroups(),
-            SpeakerGroups = run.Spec.SpeakerGroups()
+            WallGroups = run.Area?.WallGroups ?? run.Spec.WallGroups(),
+            SpeakerGroups = run.Area?.SpeakerGroups ?? run.Spec.SpeakerGroups()
         };
 
         /// <summary>--report-quantities: mode names (SPL, SPL_A, STI, C80) and "bands"; null = the defaults.</summary>

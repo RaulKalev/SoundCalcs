@@ -129,5 +129,28 @@ namespace SoundCalcs.Tests
             Assert.Null(RoomResultList.Build(input, null, new ReportCriteria()));
             Assert.Null(RoomResultList.Build(input, new AcousticJobOutput(), new ReportCriteria()));
         }
+
+        [Fact]
+        public void ASuggestedRoomSaysWhatWasSuggested_UntilItsSpeakersChange()
+        {
+            var (input, output) = Job(0.6, 0.42);
+            var suggested = new[]
+            {
+                new SuggestedRoom { AnchorX = 6, AnchorY = 2, SpeakerCount = 1, Layout = "1 speaker in the middle", Note = "Needs 3 dB more: 93 dB at 1 m." },
+                new SuggestedRoom { AnchorX = 2, AnchorY = 2, SpeakerCount = 4, Layout = "2 × 2 speakers, 2.0 × 2.0 m apart" }
+            };
+            input.Sources[1].ElementId = -1001;
+            RoomResultList list = RoomResultList.Build(input, output, new ReportCriteria(), suggested)!;
+            Assert.Equal("1 speaker is suggested and is not in the Revit model.", list.SuggestionLine);
+            RoomResultRow second = list.Rows.Single(r => r.Name == "Room 2"), first = list.Rows.Single(r => r.Name == "Room 1");
+            Assert.Equal("Suggested: 1 speaker in the middle", second.Suggestion);
+            Assert.Equal("Needs 3 dB more: 93 dB at 1 m.", second.SuggestionNote);
+            Assert.Equal("", first.Suggestion);       // it has 1 speaker now, not the 4 suggested
+
+            input.Sources[1].ElementId = 12;           // built: nothing in the area is a suggestion any more
+            list = RoomResultList.Build(input, output, new ReportCriteria(), suggested)!;
+            Assert.Equal("", list.SuggestionLine);
+            Assert.All(list.Rows, r => Assert.Equal("", r.Suggestion));
+        }
     }
 }

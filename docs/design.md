@@ -95,6 +95,10 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   project file and no areas stored in a model use, and that are not their area's newest result.
 - The Run page offers *Run all areas* (secondary) when the project has more than one area; the line under the
   buttons shows *Area 2 of 5* while it runs.
+- **Suggest a speaker layout** (Run page) edits the project's criteria in place: a second set of targets would let the
+  suggestion and the Results page disagree. Its button is secondary, Run analysis stays the page's one primary action.
+  The result is always a new area, so nothing has to be confirmed or undone; Results says under each room what was
+  suggested and what is in the way of the targets, and once above the rooms that these speakers are not in the model.
 - **Report dialog** (Results → *Create report…*, a window of its own with the same palette and styles): areas and
   their rooms on the left as a checklist (an area's glyph and caption say whether its results are current; areas
   without results cannot be ticked; each room shows its area, mean STI and pass/fail in the status colours), with

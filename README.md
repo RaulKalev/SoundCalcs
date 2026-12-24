@@ -33,6 +33,7 @@ A Revit plugin for room acoustics analysis. Calculates per-receiver SPL and Spee
 - **Comparing two layouts** — duplicate an area, move the speakers in the copy and calculate it: Results shows which rooms got better or worse against the project's criteria, what was changed, and the two layouts side by side in the same colours or as a map of the difference (teal = higher, orange = lower)
 - **PDF reports** — tick the areas and rooms to include and get a vector PDF (A4 or A3, English or Estonian): cover with project number, revision and checked by, contents, a summary of every room with pass/fail, per-area plans (dBA, STI, …) with contour lines, inputs, walls, speakers and their positions, per-room statistics (mean, min, max, spread, P10/P90), the STI distribution, a criteria check, value charts (the number at every grid point, min and max marked), each speaker's contribution at the room centre, the criteria and the calculation method. Criteria (STI min/mean, SPL variation, dBA min, signal to noise, share of points) are set per project. You choose which quantities (SPL, dBA, STI, C80, octave bands) go in the tables and CSV, which get plans and which get value charts. The room summary and every grid value can be saved as CSV too
 - **Areas in the model** — a project's areas can be stored in the Revit model, so a colleague opening it can load them
+- **Speaker layout suggestions** — for a target level (dBA), STI and the other project criteria, finds the fewest speakers of a chosen type that each room needs and where they go: a grid at the ceiling, or a row on one or both long walls. Rooms are cut into rectangles first, places on a wall are moved off it, and every layout is tried with the full calculation. When the targets cannot be met it says why (how many dB louder the speakers have to be and at which tap, too much reverberation, corners that stay behind). The result is a new area next to the original one; nothing is placed in the Revit model, but the positions are in the PDF report's speaker table
 
 ## Revit Compatibility
 
@@ -46,7 +47,7 @@ The output DLL is signed with a code-signing certificate.
 ## How It Works
 
 1. **Draw detail lines** in your plan view to represent wall boundaries. Assign each line style to a wall type (e.g. *200 mm Concrete — STC 55*) in the plugin panel. Select a row to see its sound insulation per octave band and enter the values of the real wall.
-2. **Place speaker families** in the model. The plugin picks up their positions and facing directions.
+2. **Place speaker families** in the model. The plugin picks up their positions and facing directions. To have a layout suggested before placing any, use Run → *Suggest a speaker layout*: choose the speaker (a type from the model or the library), the targets and the rooms. It opens as a new area, "Area 1 (suggested)", with its results.
 3. **Define a receiver grid** (spacing, coverage area).
 4. **Run the analysis** — the plugin computes SPL and STI at every grid point on a background thread with a live progress bar.
 5. **Switch visualization modes** — choose broadband SPL, any octave band, or STI. The heatmap updates in-place without re-running the analysis.

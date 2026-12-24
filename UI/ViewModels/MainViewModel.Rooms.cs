@@ -78,11 +78,12 @@ namespace SoundCalcs.UI.ViewModels
             _roomRowsTimer.Start();
         }
 
-        /// <summary>Speakers that show where the ceiling is (not the wall-mounted ones).</summary>
-        private IEnumerable<SpeakerInstance> CeilingSpeakers() =>
-            SpeakerGroups
-                .Where(g => g.GetMapping().ProfileSource != ProfileSourceType.WallMounted)
-                .SelectMany(g => g.GetGroup().Instances);
+        /// <summary>Speakers that show where the ceiling is.</summary>
+        private IEnumerable<SpeakerInstance> CeilingSpeakers()
+        {
+            foreach (SpeakerGroupViewModel g in SpeakerGroups) g.GetMapping();
+            return JobInputBuilder.CeilingSpeakers(SpeakerGroups.Select(g => g.GetGroup()));
+        }
 
         /// <summary>The rooms of the layout with their heights and noise, as a run would use them.</summary>
         private List<RoomPolygon> RoomsWithSettings()

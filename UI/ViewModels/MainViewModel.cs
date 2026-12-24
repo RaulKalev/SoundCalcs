@@ -481,7 +481,7 @@ namespace SoundCalcs.UI.ViewModels
                         grp.Mapping = _savedMappings.FirstOrDefault(m => m.TypeKey == grp.TypeKey)?.Clone() ?? new SpeakerProfileMapping { TypeKey = grp.TypeKey };
                     SpeakerGroups.Add(new SpeakerGroupViewModel(grp));
                     foreach (SpeakerInstance inst in grp.Instances)
-                        if (!_pickedSpeakerIds.Contains(inst.ElementId)) _pickedSpeakerIds.Add(inst.ElementId);
+                        if (!inst.IsSuggested && !_pickedSpeakerIds.Contains(inst.ElementId)) _pickedSpeakerIds.Add(inst.ElementId);
                 }
                 SelectedSpeakerGroup = SpeakerGroups.FirstOrDefault();
                 OnPropertyChanged(nameof(PickedSpeakerSummary));
@@ -805,6 +805,7 @@ namespace SoundCalcs.UI.ViewModels
             });
 
             PreflightItems = items;
+            RefreshLayoutOptions();
             RunBlockedReason = RunPreflight.BlockReason(items);
             OnPropertyChanged(nameof(CanRun));
             OnPropertyChanged(nameof(PreflightIssueCount));
@@ -1722,7 +1723,8 @@ namespace SoundCalcs.UI.ViewModels
 
         /// <summary>
         /// ElementIds of speakers the user has picked in the Revit viewport.
-        /// When non-empty, only these speakers are used for the computation.
+        /// When non-empty, only these speakers are used for the computation (and the suggested ones, which the model
+        /// does not have).
         /// </summary>
         private ObservableCollection<int> _pickedSpeakerIds = new ObservableCollection<int>();
         public ObservableCollection<int> PickedSpeakerIds
@@ -1731,10 +1733,16 @@ namespace SoundCalcs.UI.ViewModels
             set { _pickedSpeakerIds = value; OnPropertyChanged(nameof(PickedSpeakerIds)); OnPropertyChanged(nameof(PickedSpeakerSummary)); }
         }
 
-        public string PickedSpeakerSummary =>
-            _pickedSpeakerIds.Count == 0
-                ? "No speakers selected"
-                : $"{_pickedSpeakerIds.Count} speaker(s) selected";
+        public string PickedSpeakerSummary
+        {
+            get
+            {
+                int suggested = SpeakerGroups.Sum(g => g.GetGroup().Instances.Count(i => i.IsSuggested));
+                if (suggested > 0)
+                    return (_pickedSpeakerIds.Count > 0 ? $"{_pickedSpeakerIds.Count} from the model, " : "") + $"{suggested} suggested (not in the model)";
+                return _pickedSpeakerIds.Count == 0 ? "No speakers selected" : $"{_pickedSpeakerIds.Count} speaker(s) selected";
+            }
+        }
 
         /// <summary>
         /// Let the user pick a speaker element in the Revit viewport.
@@ -1855,6 +1863,9 @@ namespace SoundCalcs.UI.ViewModels
 
             SpeakerSyncResult result = ModelSync.MergeSpeakers(current, fresh, wanted, _savedMappings, sameProject ? _unsavedAims : null, SpeakerLibraryEntries);
             if (!sameProject) _unsavedAims.Clear();
+            // Real speakers placed in a room take the place of the ones suggested for it
+            var before = new HashSet<int>(_pickedSpeakerIds);
+            ModelSync.DropSuggestedNear(result.Groups, fresh.Where(f => !before.Contains(f.ElementId)), RoomRows.Select(r => r.Room).ToList());
             ApplySpeakerGroups(result.Groups);
 
             skipped = newIds.Count(id => !freshIds.Contains(id));
@@ -1963,6 +1974,7 @@ namespace SoundCalcs.UI.ViewModels
             SpeakerLibraryEntries.Clear();
             foreach (SpeakerLibraryEntry e in library) SpeakerLibraryEntries.Add(e);
             SelectedLibraryEntry = SpeakerLibraryEntries.FirstOrDefault(e => e.Name == select);
+            RefreshLayoutOptions();
         }
 
         /// <summary>
@@ -2054,7 +2066,7 @@ namespace SoundCalcs.UI.ViewModels
             foreach (SpeakerTypeGroup group in groups)
             {
                 SpeakerGroups.Add(new SpeakerGroupViewModel(group));
-                foreach (SpeakerInstance inst in group.Instances)
+                foreach (SpeakerInstance inst in group.Instances.Where(i => !i.IsSuggested))
                     _pickedSpeakerIds.Add(inst.ElementId);
             }
             SelectedSpeakerGroup = SpeakerGroups.FirstOrDefault(g => g.TypeKey == selectedType) ?? SpeakerGroups.FirstOrDefault();
@@ -2664,6 +2676,12 @@ namespace SoundCalcs.UI.ViewModels
             var aimed = SpeakerGroups.SelectMany(g => g.GetGroup().Instances).Where(i => i.ElementId == elementId).ToList();
             foreach (SpeakerInstance inst in aimed)
                 inst.AimOffsetDeg = SpeakerAim.OffsetFor(angleDeg, inst.ModelAimDeg);
+            if (aimed.Any(i => i.IsSuggested))
+            {
+                SaveSettingsCore();   // the model has no such speaker
+                StatusMessage = $"Speaker aim set to {angleDeg:F0}°. Re-run the analysis to update the heatmap.";
+                return;
+            }
             _unsavedAims.Add(elementId);
 
             // Only into the project the speakers come from (the same element id is another element elsewhere)
@@ -2736,55 +2754,6 @@ namespace SoundCalcs.UI.ViewModels
 
             try
             {
-                // Build sources
-                var sources = new List<ComputeSource>();
-
-                foreach (SpeakerGroupViewModel gvm in SpeakerGroups)
-                {
-                    SpeakerProfileMapping mapping = gvm.GetMapping();
-                    foreach (SpeakerInstance inst in gvm.GetGroup().Instances)
-                    {
-                        // Filter by A/B line when a filter other than Both is active
-                        if (_speakerLineFilter != SpeakerLineFilterType.Both)
-                        {
-                            string targetLine = _speakerLineFilter == SpeakerLineFilterType.ALine ? "A" : "B";
-                            if (!JobInputBuilder.IsOnLine(inst.AbLine, targetLine))
-                                continue;
-                        }
-
-                        // Wall-mounted: direction from per-instance drag line, tilted as the type is.
-                        // Omni / Conical: straight down.
-                        Vec3 facing = JobInputBuilder.ResolveFacing(mapping.ProfileSource, inst.FacingDirection, mapping.TiltDownDeg);
-
-                        sources.Add(new ComputeSource
-                        {
-                            Position = inst.Position,
-                            FacingDirection = facing,
-                            Profile = mapping,
-                            ElementId = inst.ElementId,
-                            TypeName = gvm.DisplayName
-                        });
-                        FileLogger.Log($"Source: Id={inst.ElementId}, Pos={inst.Position}, " +
-                            $"Level='{inst.LevelName}', LevelElev={inst.LevelElevationM:F3}m, " +
-                            $"HeightAboveLevel={inst.ElevationFromLevelM:F3}m");
-                    }
-                }
-
-                // Build receivers
-                var collector = new RevitDataCollector(doc);
-                var analysisSettings = new AnalysisSettings
-                {
-                    GridSpacingM = GridSpacing,
-                    ReceiverHeightM = ReceiverHeight,
-                    BoundaryOffsetM = BoundaryOffset
-                };
-
-                var receivers = new List<ReceiverPoint>();
-                var surfaces = new List<Domain.Polygon>();
-                var analysisRooms = new List<RoomPolygon>();
-                int globalIndex = 0;
-
-                // Use the boundary polygon from SelectBoundary
                 if (DetectedRooms.Count == 0)
                 {
                     StatusMessage = "No boundary defined. Click 'Select Boundary' first.";
@@ -2792,46 +2761,18 @@ namespace SoundCalcs.UI.ViewModels
                     return;
                 }
 
-                // Openings ("Open (No Wall)") and low screens don't enclose a room.
-                var allWallSegs = new List<WallSegment2D>();
-                foreach (var wvm in WallLineGroups)
-                    if (JobInputBuilder.IsEnclosing(wvm.GetGroup()))
-                        allWallSegs.AddRange(wvm.GetGroup().Segments);
-
-                // Split the boundary into the rooms its walls form (plus the open remainder),
-                // each with its own volume and reverberant field; receivers cover the boundary.
-                StatusMessage = $"Generating grid in boundary with {sources.Count} speakers...";
-                // With a picked room, the whole layout is still calculated as one acoustic system, but only that
-                // room's listener points: the slow part, so a room of a large floor takes a fraction of the time
-                var built = JobInputBuilder.BuildRoomsAndReceivers(DetectedRooms.ToList(), allWallSegs, analysisSettings, _selectedRoom);
-                analysisRooms = built.Rooms;
-                receivers = built.Receivers;
-                globalIndex = receivers.Count;
-
-                // Enclosure ratio: how much of each room's perimeter is backed by walls.
-                RoomDetector.ComputeEnclosureRatios(analysisRooms, allWallSegs);
-
-                // Each room's ceiling height (typed, from the model, from its speakers) and background noise.
-                JobInputBuilder.ApplyRoomSettings(analysisRooms, CeilingSpeakers(), _roomSettings);
-
-                if (AutoRt60PerRoom)
-                {
-                    JobInputBuilder.EstimateRoomRt60s(analysisRooms,
-                        WallLineGroups.Select(w => w.GetGroup()).Select(g => new JobInputBuilder.WallLines
-                        {
-                            Segments = g.Segments,
-                            Absorption = (g.WallType ?? WallTypeCatalog.Default).AbsorptionByBand,
-                            Enclosing = JobInputBuilder.IsEnclosing(g)
-                        }).ToList(),
-                        FloorSurface.AbsorptionByBand, CeilingSurface.AbsorptionByBand, Occupants, 20.0, Humidity);
-                }
-
-                foreach (RoomPolygon room in analysisRooms)
-                    FileLogger.Log($"'{room.Name}': {receivers.Count(r => analysisRooms.IndexOf(room) == r.RoomIndex)} grid pts, " +
-                        $"area={room.EffectiveAreaM2:F1}m², ceiling={room.CeilingHeightM:F2}m ({room.CeilingSource}), enclosure={room.EnclosureRatio:F2}" +
-                        (room.RT60ByBand != null ? $", RT60(500Hz)={room.RT60ByBand[2]:F2}s" : ""));
-                FileLogger.Log($"Analysis: {analysisRooms.Count} room(s), " +
-                    $"{sources.Count} speakers, {receivers.Count} receiver points");
+                // Everything the pages show, built into a job the same way as the harness and a layout suggestion do it
+                CurrentProject(out string projectKey, out string projectName);
+                AnalysisArea runArea = _project?.ActiveArea;
+                var shown = new AnalysisArea { Id = runArea?.Id ?? "", Name = runArea?.Name ?? "" };
+                CaptureArea(shown);
+                AcousticJobInput input = JobInputBuilder.BuildForArea(shown, quality);
+                input.JobId = JobSerializer.NewJobId();
+                input.ProjectKey = projectKey;
+                input.ProjectName = projectName;
+                List<ComputeSource> sources = input.Sources;
+                List<ReceiverPoint> receivers = input.Receivers;
+                LogJobInput(input, shown);
 
                 if (receivers.Count == 0)
                 {
@@ -2840,59 +2781,6 @@ namespace SoundCalcs.UI.ViewModels
                         : "No receiver points generated. Check grid settings.";
                     IsRunning = false;
                     return;
-                }
-
-                // Build job input
-                string jobId = JobSerializer.NewJobId();
-
-                // Wall segments with the sound insulation of their wall types, or the values entered for them
-                List<WallLineGroup> wallGroups = WallLineGroups.Select(w => w.GetGroup()).ToList();
-                foreach (WallLineGroup grp in wallGroups)
-                    FileLogger.Log($"  WallGroup '{grp.LineStyleName}': {grp.SegmentCount} segs, " +
-                        $"type='{grp.WallType?.DisplayName}', {grp.RatingText}, R={string.Join("/", grp.EffectiveInsulation)}, surface={grp.WallType?.Surface}");
-                List<ComputeWall> computeWalls = JobInputBuilder.BuildWalls(wallGroups);
-                FileLogger.Log($"Wall segments for calc: {computeWalls.Count} " +
-                    $"(groups: {WallLineGroups.Count})");
-
-                CurrentProject(out string projectKey, out string projectName);
-                AnalysisArea runArea = _project?.ActiveArea;
-                AnalysisSettings snapshot = BuildAreaSettings();
-                var input = new AcousticJobInput
-                {
-                    JobId = jobId,
-                    ProjectKey = projectKey,
-                    ProjectName = projectName,
-                    AreaId = runArea?.Id ?? "",
-                    AreaName = runArea?.Name ?? "",
-                    Settings = snapshot,
-                    SpeakerLineFilter = _speakerLineFilter,
-                    Sources = sources,
-                    Surfaces = surfaces,
-                    Receivers = receivers,
-                    Rooms = analysisRooms,
-                    Walls = computeWalls,
-                    Quality = quality,
-                    Environment = new EnvironmentSettings
-                    {
-                        BackgroundNoiseDb = BackgroundNoiseDb,
-                        RT60ByBand = GetRT60Array(),
-                        BackgroundNoiseByBand = GetNoiseArray(),
-                        RelativeHumidityPct = Humidity,
-                        FloorSurface = FloorSurface.Preset,
-                        CeilingSurface = CeilingSurface.Preset
-                    }
-                };
-
-                // Log elevation summary for debugging
-                if (sources.Count > 0 && receivers.Count > 0)
-                {
-                    double srcMinZ = sources.Min(s => s.Position.Z);
-                    double srcMaxZ = sources.Max(s => s.Position.Z);
-                    double rcvMinZ = receivers.Min(r => r.Position.Z);
-                    double rcvMaxZ = receivers.Max(r => r.Position.Z);
-                    FileLogger.Log($"Elevation summary: " +
-                        $"Source Z=[{srcMinZ:F3}..{srcMaxZ:F3}]m, " +
-                        $"Receiver Z=[{rcvMinZ:F3}..{rcvMaxZ:F3}]m");
                 }
 
                 // Save settings before running (silently: the status line shows the run); the fingerprint of the
@@ -2904,30 +2792,8 @@ namespace SoundCalcs.UI.ViewModels
 
                 StatusMessage = $"Job started ({quality}): {sources.Count} sources, {receivers.Count} receivers...";
 
-                // Run on background thread — capture dispatcher so progress
-                // updates marshal correctly even when SynchronizationContext is
-                // not the WPF DispatcherSynchronizationContext (Revit 2024 / net48).
-                var dispatcher = _uiDispatcher
-                    ?? System.Windows.Threading.Dispatcher.CurrentDispatcher;
-                var progress = new Progress<double>(p =>
-                {
-                    if (dispatcher.CheckAccess())
-                    {
-                        Progress = p;
-                        StatusMessage = $"Computing... {p * 100:F0}%";
-                    }
-                    else
-                    {
-                        dispatcher.BeginInvoke(new Action(() =>
-                        {
-                            Progress = p;
-                            StatusMessage = $"Computing... {p * 100:F0}%";
-                        }));
-                    }
-                });
-
                 _runningInput = input;
-                _jobRunner.Start(input, progress);
+                _jobRunner.Start(input, ProgressOnPage("Computing..."));
             }
             catch (Exception ex)
             {
@@ -2938,12 +2804,60 @@ namespace SoundCalcs.UI.ViewModels
         }
 
         /// <summary>
+        /// Shows a background calculation's progress on the Run page and the status line. Marshals to the window's
+        /// dispatcher itself: on net48 (Revit 2024) the synchronization context is not always WPF's.
+        /// </summary>
+        private IProgress<double> ProgressOnPage(string what)
+        {
+            var dispatcher = _uiDispatcher
+                ?? System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            void Show(double p)
+            {
+                Progress = p;
+                StatusMessage = $"{what} {p * 100:F0}%";
+            }
+            return new Progress<double>(p =>
+            {
+                if (dispatcher.CheckAccess()) Show(p);
+                else dispatcher.BeginInvoke(new Action(() => Show(p)));
+            });
+        }
+
+        /// <summary>What a run calculates, for the log.</summary>
+        private static void LogJobInput(AcousticJobInput input, AnalysisArea area)
+        {
+            foreach (SpeakerInstance inst in area.SpeakerGroups.SelectMany(g => g.Instances)
+                .Where(i => JobInputBuilder.IsIncluded(i, area.SpeakerLineFilter)))
+                FileLogger.Log($"Source: Id={inst.ElementId}, Pos={inst.Position}, " +
+                    $"Level='{inst.LevelName}', LevelElev={inst.LevelElevationM:F3}m, " +
+                    $"HeightAboveLevel={inst.ElevationFromLevelM:F3}m");
+            for (int i = 0; i < input.Rooms.Count; i++)
+            {
+                RoomPolygon room = input.Rooms[i];
+                FileLogger.Log($"'{room.Name}': {input.Receivers.Count(r => r.RoomIndex == i)} grid pts, " +
+                    $"area={room.EffectiveAreaM2:F1}m², ceiling={room.CeilingHeightM:F2}m ({room.CeilingSource}), enclosure={room.EnclosureRatio:F2}" +
+                    (room.RT60ByBand != null ? $", RT60(500Hz)={room.RT60ByBand[2]:F2}s" : ""));
+            }
+            FileLogger.Log($"Analysis: {input.Rooms.Count} room(s), " +
+                $"{input.Sources.Count} speakers, {input.Receivers.Count} receiver points");
+            foreach (WallLineGroup grp in area.WallGroups)
+                FileLogger.Log($"  WallGroup '{grp.LineStyleName}': {grp.SegmentCount} segs, " +
+                    $"type='{grp.WallType?.DisplayName}', {grp.RatingText}, R={string.Join("/", grp.EffectiveInsulation)}, surface={grp.WallType?.Surface}");
+            FileLogger.Log($"Wall segments for calc: {input.Walls.Count} (groups: {area.WallGroups.Count})");
+            if (input.Sources.Count > 0 && input.Receivers.Count > 0)
+                FileLogger.Log($"Elevation summary: " +
+                    $"Source Z=[{input.Sources.Min(s => s.Position.Z):F3}..{input.Sources.Max(s => s.Position.Z):F3}]m, " +
+                    $"Receiver Z=[{input.Receivers.Min(r => r.Position.Z):F3}..{input.Receivers.Max(r => r.Position.Z):F3}]m");
+        }
+
+        /// <summary>
         /// Cancel the running job.
         /// </summary>
         public void CancelJob()
         {
             if (_runQueue != null) _runQueue.Clear();
             _jobRunner.Cancel();
+            _suggestCancel?.Cancel();
             StatusMessage = "Cancelling...";
         }
 
