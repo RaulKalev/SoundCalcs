@@ -25,6 +25,21 @@ namespace SoundCalcs.Report
         public string Target { get; set; } = "";
         public string Value { get; set; } = "";
         public bool Passed { get; set; }
+
+        // For comparing two calculations (AreaComparison)
+
+        /// <summary><see cref="Value"/> as a number.</summary>
+        public double Number { get; set; }
+        public bool LowerIsBetter { get; set; }
+
+        /// <summary>The smallest change of <see cref="Number"/> that counts as one.</summary>
+        public double NoticeableStep { get; set; } = CriteriaEvaluator.LevelStepDb;
+
+        /// <summary>
+        /// Whether going past the target brings nothing more: a level has to be high enough, and louder still is not
+        /// better.
+        /// </summary>
+        public bool TargetIsEnough { get; set; }
     }
 
     public class RoomAssessment
@@ -46,6 +61,12 @@ namespace SoundCalcs.Report
     public static class CriteriaEvaluator
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+        /// <summary>
+        /// Smallest changes that count when two calculations are compared: about what a listener can notice, and well
+        /// above what moving a grid point changes.
+        /// </summary>
+        public const double StiStep = 0.03, LevelStepDb = 1.0;
 
         static string StiMinTarget(ReportCriteria c) => "≥ " + c.StiMin.ToString("0.00", Inv);
         static string StiMeanTarget(ReportCriteria c) => "≥ " + c.StiMeanMin.ToString("0.00", Inv);
@@ -96,7 +117,8 @@ namespace SoundCalcs.Report
                 a.Results.Add(new CriterionResult
                 {
                     Name = t.CritStiMin, ShortName = t.ShortStiMin, Target = StiMinTarget(c),
-                    Value = v.ToString("0.00", Inv) + covNote, Passed = v >= c.StiMin - 1e-9
+                    Value = v.ToString("0.00", Inv) + covNote, Passed = v >= c.StiMin - 1e-9,
+                    Number = v, NoticeableStep = StiStep
                 });
             }
             if (c.CheckStiMean)
@@ -105,7 +127,8 @@ namespace SoundCalcs.Report
                 a.Results.Add(new CriterionResult
                 {
                     Name = t.CritStiMean, ShortName = t.ShortStiMean, Target = StiMeanTarget(c),
-                    Value = v.ToString("0.00", Inv), Passed = v >= c.StiMeanMin - 1e-9
+                    Value = v.ToString("0.00", Inv), Passed = v >= c.StiMeanMin - 1e-9,
+                    Number = v, NoticeableStep = StiStep
                 });
             }
             if (c.CheckSplSpread)
@@ -116,7 +139,8 @@ namespace SoundCalcs.Report
                 a.Results.Add(new CriterionResult
                 {
                     Name = t.CritSplSpread, ShortName = t.ShortSplSpread, Target = SplSpreadTarget(c),
-                    Value = v.ToString("0.0", Inv) + " dB", Passed = v <= c.SplSpreadMaxDb + 1e-9
+                    Value = v.ToString("0.0", Inv) + " dB", Passed = v <= c.SplSpreadMaxDb + 1e-9,
+                    Number = v, LowerIsBetter = true
                 });
             }
             if (c.CheckSplMinA || c.CheckSignalToNoise)
@@ -126,7 +150,8 @@ namespace SoundCalcs.Report
                     a.Results.Add(new CriterionResult
                     {
                         Name = t.CritSplMinA, ShortName = t.ShortSplMinA, Target = SplMinATarget(c),
-                        Value = v.ToString("0.0", Inv) + " dBA" + covNote, Passed = v >= c.SplMinDbA - 1e-9
+                        Value = v.ToString("0.0", Inv) + " dBA" + covNote, Passed = v >= c.SplMinDbA - 1e-9,
+                        Number = v, TargetIsEnough = true
                     });
                 if (c.CheckSignalToNoise && !double.IsNaN(room.BackgroundDbA))
                 {
@@ -134,7 +159,8 @@ namespace SoundCalcs.Report
                     a.Results.Add(new CriterionResult
                     {
                         Name = t.CritSnr, ShortName = t.ShortSnr, Target = SnrTarget(c),
-                        Value = snr.ToString("0.0", Inv) + " dB" + covNote, Passed = snr >= c.SignalToNoiseMinDb - 1e-9
+                        Value = snr.ToString("0.0", Inv) + " dB" + covNote, Passed = snr >= c.SignalToNoiseMinDb - 1e-9,
+                        Number = snr, TargetIsEnough = true
                     });
                 }
             }

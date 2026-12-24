@@ -320,6 +320,7 @@ namespace SoundCalcs.UI.ViewModels
             OnPropertyChanged(nameof(ActiveAreaName));
             OnPropertyChanged(nameof(ActiveAreaNotes));
             OnPropertyChanged(nameof(ActiveAreaStatus));
+            RefreshComparison();
         }
 
         /// <summary>One line about the active area's results, for the Run and Results pages.</summary>
@@ -442,6 +443,7 @@ namespace SoundCalcs.UI.ViewModels
             area.LayoutProjectName = _layoutProjectName;
             area.SpeakersProjectKey = _speakersProjectKey;
             area.SpeakersProjectName = _speakersProjectName;
+            area.CompareAreaId = _compareAreaId;
         }
 
         /// <summary>Shows <paramref name="area"/> on the pages (a copy: editing never touches the stored area directly).</summary>
@@ -456,6 +458,7 @@ namespace SoundCalcs.UI.ViewModels
                 _layoutProjectName = a.LayoutProjectName;
                 _speakersProjectKey = a.SpeakersProjectKey;
                 _speakersProjectName = a.SpeakersProjectName;
+                _compareAreaId = a.CompareAreaId ?? "";
                 SelectedLink = a.LinkSelection ?? new LinkSelection();
 
                 AnalysisSettings st = a.Settings ?? new AnalysisSettings();
@@ -498,7 +501,7 @@ namespace SoundCalcs.UI.ViewModels
                 UpdateRoomRows();
 
                 // The area's last results, if their files are still there
-                var (input, output) = JobSerializer.TryLoad(area.LastJobId);
+                var (input, output) = LoadJob(area.LastJobId);
                 ShowResults(input, output);
                 LastRunSummary = output == null ? "" : RunSummary(output);
             }
@@ -2401,6 +2404,7 @@ namespace SoundCalcs.UI.ViewModels
                 OnPropertyChanged(nameof(LegendItems));
                 OnPropertyChanged(nameof(VisualizationModeTitle));
                 OnPropertyChanged(nameof(VisualizationModeDescription));
+                NotifyDifference();
             }
         }
 

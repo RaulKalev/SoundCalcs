@@ -123,9 +123,9 @@ namespace SoundCalcs.Harness
         public void Text(double x, double y, string text, Rgba c, int scale = 1)
         {
             int cx = (int)x;
-            foreach (char ch0 in text.ToUpperInvariant())
+            foreach (char ch0 in text.Replace("≥ ", ">").Replace("≤ ", "<").ToUpperInvariant())
             {
-                char ch = ch0 == '–' || ch0 == '—' ? '-' : ch0;
+                char ch = ch0 == '–' || ch0 == '—' || ch0 == '−' ? '-' : ch0;
                 if (Font.TryGetValue(ch, out string[] rows))
                 {
                     for (int ry = 0; ry < GlyphH; ry++)

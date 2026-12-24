@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SoundCalcs.Domain;
+using SoundCalcs.Report;
 using SoundCalcs.UI.ViewModels;
 using SoundCalcs.Visualization;
 
@@ -64,7 +65,82 @@ namespace SoundCalcs.Harness
 
             var img = new Raster(Width, Height, BgColor);
             var view = ViewTransform.Fit(ContentPoints(input, output), 0, 0, Width, Height);
+            DrawPlan(img, view, grid, input);
+            DrawLegend(img, LegendTitle(mode), ViewerLegend(mode, minVal, maxVal));
+            DrawScaleBar(img, view);
 
+            img.Text(10, 10, title, TextBright, 2);
+            img.Text(10, 30, $"VIEWER  MODE {mode}  RANGE {Fmt(minVal, mode)} TO {Fmt(maxVal, mode)}  " +
+                             $"(P2-P98)  {results.Count} RECEIVERS", TextDim);
+            img.SavePng(path);
+        }
+
+        /// <summary>
+        /// The viewer comparing two layouts: both plans in one colour range, next to or above each other, or the difference
+        /// map with its contour lines and rings where speakers stood before. The panes, colours, steps and lines come from
+        /// HeatmapMath and AreaComparison, as on screen.
+        /// </summary>
+        public static void RenderComparison(AreaComparison c, AcousticJobInput input, VisualizationMode mode, bool difference, string path)
+        {
+            var img = new Raster(Width, Height, BgColor);
+            double spacing = HeatmapMath.ViewerGridSpacing(c.Output.Results);
+            double[] Values(AcousticJobOutput o) => o.Results.Select(x => AreaComparison.ValueOf(x, mode)).ToArray();
+
+            if (difference)
+            {
+                double[] d = c.Differences(mode);
+                double step = HeatmapMath.DifferenceStep(d, mode);
+                HeatmapGrid grid = HeatmapMath.BuildViewerGrid(c.Output.Results, d, v => HeatmapMath.DifferenceColor(v, step), spacing);
+                var view = ViewTransform.Fit(ContentPoints(input, c.Output), 0, 0, Width, Height);
+                DrawPlan(img, view, grid, input, () =>
+                {
+                    foreach (FigureIsoline iso in PlanFigureBuilder.DifferenceIsolines(grid, c.Output, mode, HeatmapMath.DifferenceLevels(d, step)))
+                        foreach (var line in iso.Lines)
+                            for (int i = 1; i < line.Count; i++)
+                            {
+                                var (ax, ay) = view.ToScreen(line[i - 1].X, line[i - 1].Y);
+                                var (bx, by) = view.ToScreen(line[i].X, line[i].Y);
+                                img.Line(ax, ay, bx, by, new Rgba(0xEE, 0xEE, 0xEE, 150), 1);
+                            }
+                });
+                double ring = Math.Max(0.25 * view.Zoom, 8);
+                foreach (Vec3 p in c.Changes.Moved.Select(m => m.From).Concat(c.Changes.Removed))
+                {
+                    var (x, y) = view.ToScreen(p.X, p.Y);
+                    img.StrokeCircle(x, y, ring, TextBright, 2);
+                }
+                DrawLegend(img, "CHANGE, " + LegendTitle(mode), HeatmapMath.DifferenceLegend(step, mode));
+                DrawScaleBar(img, view);
+                img.Text(10, 10, $"CHANGE FROM {c.OtherName} TO {c.Name}", TextBright, 2);
+                img.Text(10, 30, $"{mode}: {c.DifferenceSummary(mode).Average}. {c.DifferenceSummary(mode).Shares}", TextDim);
+                img.SavePng(path);
+                return;
+            }
+
+            double[] now = Values(c.Output), before = Values(c.OtherOutput);
+            var (min, max) = HeatmapMath.ComputeSharedRange(now, before, mode);
+            var points = ContentPoints(input, c.Output).Concat(ContentPoints(c.OtherInput, c.OtherOutput)).ToList();
+            const double gap = 2;
+            bool beside = HeatmapMath.SplitSideBySide(points.Max(p => p.x) - points.Min(p => p.x), points.Max(p => p.y) - points.Min(p => p.y),
+                Width, Height, gap);
+            double w = beside ? (Width - gap) / 2 : Width, h = beside ? Height : (Height - gap) / 2;
+            void Pane(double left, double top, string name, AcousticJobInput job, AcousticJobOutput o, double[] vals)
+            {
+                var view = ViewTransform.Fit(points, left, top, w, h);
+                DrawPlan(img, view, HeatmapMath.BuildViewerGrid(o.Results, vals, min, max - min, HeatmapMath.ViewerGridSpacing(o.Results)), job);
+                img.Text((int)left + 10, (int)top + 10, name, TextBright, 2);
+                if (left == 0 && (beside || top > 0)) DrawScaleBar(img, view);
+            }
+            Pane(0, 0, c.OtherName, c.OtherInput, c.OtherOutput, before);
+            Pane(beside ? w + gap : 0, beside ? 0 : h + gap, c.Name, input, c.Output, now);
+            if (beside) img.FillRect(w, 0, w + gap, Height, TextDim); else img.FillRect(0, h, Width, h + gap, TextDim);
+            DrawLegend(img, LegendTitle(mode), ViewerLegend(mode, min, max));
+            img.SavePng(path);
+        }
+
+        /// <summary>Heatmap, walls and speakers of one plan; <paramref name="overHeatmap"/> draws between them.</summary>
+        static void DrawPlan(Raster img, ViewTransform view, HeatmapGrid grid, AcousticJobInput input, Action overHeatmap = null)
+        {
             // Heatmap: bilinear sampling of the one-pixel-per-cell bitmap, like
             // SKFilterQuality.Medium does when the viewer scales it into worldRect.
             if (grid != null)
@@ -86,6 +162,7 @@ namespace SoundCalcs.Harness
                     }
                 }
             }
+            overHeatmap?.Invoke();
 
             // Walls: 2 px strokes
             foreach (var w in input.Walls)
@@ -110,14 +187,6 @@ namespace SoundCalcs.Harness
                 img.FillCircle(cx, cy, radiusPx, SpeakerFill);
                 img.StrokeCircle(cx, cy, radiusPx, SpeakerRing, 1.5);
             }
-
-            DrawLegend(img, mode, minVal, maxVal);
-            DrawScaleBar(img, view);
-
-            img.Text(10, 10, title, TextBright, 2);
-            img.Text(10, 30, $"VIEWER  MODE {mode}  RANGE {Fmt(minVal, mode)} TO {Fmt(maxVal, mode)}  " +
-                             $"(P2-P98)  {results.Count} RECEIVERS", TextDim);
-            img.SavePng(path);
         }
 
         static Rgba SampleBilinear(HeatmapGrid g, double u, double v)
@@ -144,34 +213,33 @@ namespace SoundCalcs.Harness
                             (byte)Math.Round(Math.Min(1, a) * 255));
         }
 
-        /// <summary>Port of AcousticViewerControl.DrawLegend (8 swatches, max at top).</summary>
-        static void DrawLegend(Raster img, VisualizationMode mode, double minVal, double maxVal)
+        static string LegendTitle(VisualizationMode mode) =>
+            mode == VisualizationMode.SPL_A ? "dBA" : HeatmapMath.QuantityName(mode);
+
+        static List<(Rgba Color, string Label)> ViewerLegend(VisualizationMode mode, double minVal, double maxVal)
         {
             Rgba[] colors = HeatmapMath.ViewerLegendColors();
-            bool isSti = mode == VisualizationMode.STI;
-            int bandIdx = HeatmapMath.GetOctaveBandIndex(mode);
-            string modeLabel = isSti ? "STI"
-                : mode == VisualizationMode.SPL_A ? "DBA"
-                : mode == VisualizationMode.C80 ? "C80"
-                : bandIdx >= 0 ? $"SPL {OctaveBands.Labels[bandIdx]} HZ"
-                : "SPL";
+            double band = (maxVal - minVal) / colors.Length;
+            return Enumerable.Range(0, colors.Length).Reverse()
+                .Select(i => (colors[i], HeatmapMath.ViewerLegendLabel(minVal + band * i, minVal + band * (i + 1), mode))).ToList();
+        }
+
+        /// <summary>Port of AcousticViewerControl.DrawLegend (one swatch per row, max at top).</summary>
+        static void DrawLegend(Raster img, string title, List<(Rgba Color, string Label)> rows)
+        {
 
             const int swW = 16, swH = 18, gap = 2, pad = 8, panelW = 130;
             int ox = Width - panelW - 6 - pad, oy = 54;
-            int totalH = (swH + gap) * colors.Length + pad + 14;
+            int totalH = (swH + gap) * rows.Count + pad + 14;
             img.FillRect(ox - pad, oy - pad, ox + panelW + pad, oy + totalH, LegendBg);
-            img.Text(ox, oy - 2, modeLabel, TextDim);
+            img.Text(ox, oy - 2, title, TextDim);
 
             int rowStart = oy + 12;
-            for (int i = colors.Length - 1; i >= 0; i--)
+            for (int row = 0; row < rows.Count; row++)
             {
-                int row = colors.Length - 1 - i;
                 int sy = rowStart + row * (swH + gap);
-                img.FillRect(ox, sy, ox + swW, sy + swH, colors[i]);
-                double lo = minVal + (maxVal - minVal) * i / colors.Length;
-                double hi = minVal + (maxVal - minVal) * (i + 1) / colors.Length;
-                string label = HeatmapMath.ViewerLegendLabel(lo, hi, mode);
-                img.Text(ox + swW + 6, sy + 5, label, TextBright);
+                img.FillRect(ox, sy, ox + swW, sy + swH, rows[row].Color);
+                img.Text(ox + swW + 6, sy + 5, rows[row].Label, TextBright);
             }
         }
 

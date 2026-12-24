@@ -30,6 +30,7 @@ A Revit plugin for room acoustics analysis. Calculates per-receiver SPL and Spee
 - **Configurable environment** — temperature, per-band RT60, per-band background noise
 - **Live legend** — always reflects the exact rendered min/max range
 - **Areas** — a project holds several areas (rooms, floors, zones), each with its own boundary, walls, speakers, Room settings and results, like the rooms of a lighting calculation. Areas are saved per Revit document, can be duplicated, run one by one or all together, and show whether their results still match their inputs
+- **Comparing two layouts** — duplicate an area, move the speakers in the copy and calculate it: Results shows which rooms got better or worse against the project's criteria, what was changed, and the two layouts side by side in the same colours or as a map of the difference (teal = higher, orange = lower)
 - **PDF reports** — tick the areas and rooms to include and get a vector PDF (A4 or A3, English or Estonian): cover with project number, revision and checked by, contents, a summary of every room with pass/fail, per-area plans (dBA, STI, …) with contour lines, inputs, walls, speakers and their positions, per-room statistics (mean, min, max, spread, P10/P90), the STI distribution, a criteria check, value charts (the number at every grid point, min and max marked), each speaker's contribution at the room centre, the criteria and the calculation method. Criteria (STI min/mean, SPL variation, dBA min, signal to noise, share of points) are set per project. You choose which quantities (SPL, dBA, STI, C80, octave bands) go in the tables and CSV, which get plans and which get value charts. The room summary and every grid value can be saved as CSV too
 - **Areas in the model** — a project's areas can be stored in the Revit model, so a colleague opening it can load them
 
@@ -52,7 +53,8 @@ The output DLL is signed with a code-signing certificate.
 6. **Read the legend** — each colour band shows the exact dB (or STI) range it covers.
 7. **Add areas** — the Area bar above the pages adds, duplicates, renames and deletes areas; every page edits the area chosen there. *Run all areas* calculates them in turn.
 8. **Check the rooms** — Results lists every room with pass or fail against the project's criteria and, for a failed one, what is missing. *Criteria…* changes the limits.
-9. **Create the report** — Results → *Create report…*: tick areas and rooms, choose contents, criteria and project details, check the pages in the preview and save the PDF.
+9. **Compare two layouts** — duplicate the area, change its speakers and run it. Results → *Compare layouts* then says whether the change helped, room by room; choose *Side by side* or *Difference* for the plan.
+10. **Create the report** — Results → *Create report…*: tick areas and rooms, choose contents, criteria and project details, check the pages in the preview and save the PDF.
 
 ## Project Structure
 

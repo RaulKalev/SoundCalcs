@@ -205,6 +205,19 @@ namespace SoundCalcs.Visualization
         // Mode helpers
         // -------------------------------------------------------------------
 
+        /// <summary>The quantity's name without its unit, for a legend title or a sentence.</summary>
+        public static string QuantityName(VisualizationMode mode)
+        {
+            switch (mode)
+            {
+                case VisualizationMode.SPL: return "SPL";
+                case VisualizationMode.SPL_A: return "A-weighted level";
+                case VisualizationMode.STI: return "STI";
+                case VisualizationMode.C80: return "C80";
+                default: return "SPL " + OctaveBands.Labels[GetOctaveBandIndex(mode)] + " Hz";
+            }
+        }
+
         /// <summary>
         /// Maps per-band VisualizationMode values to their OctaveBands index (0-6).
         /// Returns -1 for non-band modes (SPL, SPL_A, STI, C80).
@@ -318,13 +331,140 @@ namespace SoundCalcs.Visualization
             return sb.ToString();
         }
 
+        // ── Comparing two layouts ──────────────────────────────────────────
+
+        // Two hues that stay apart for colour-blind eyes on the light and the dark canvas, neither of them a colour of the
+        // heatmap (red, yellow, green) or of the speakers (blue). They say lower and higher, not worse and better: a
+        // lower level can be what was wanted.
+        public static readonly Rgba DifferenceLower = new Rgba(0xE8, 0x71, 0x0A);
+        public static readonly Rgba DifferenceHigher = new Rgba(0x0E, 0x9F, 0x9A);
+        public static readonly Rgba DifferenceNone = new Rgba(0x9A, 0x9A, 0xA0);
+
+        /// <summary>Alpha of the cells where nothing changed: faint, so the changed parts stand out.</summary>
+        public const byte DifferenceNoneAlpha = 70;
+
+        /// <summary>Legend steps on each side of "no change".</summary>
+        public const int DifferenceSteps = 4;
+
+        /// <summary>
+        /// The step of the difference map's colours and contour lines. The first step is the smallest change worth looking
+        /// at (1 dB, 0.03 STI), so a map without a real change stays pale; wider steps follow when the 98th percentile of
+        /// the changes does not fit in <see cref="DifferenceSteps"/> of them.
+        /// </summary>
+        public static double DifferenceStep(double[] differences, VisualizationMode mode)
+        {
+            double[] steps = mode == VisualizationMode.STI ? new[] { 0.03, 0.05, 0.1, 0.2 } : new[] { 1.0, 1.5, 2, 3, 5, 10 };
+            double[] sizes = differences.Where(d => !double.IsNaN(d) && !double.IsInfinity(d)).Select(Math.Abs).OrderBy(d => d).ToArray();
+            if (sizes.Length == 0) return steps[0];
+            double size = sizes[Math.Min(sizes.Length - 1, (int)(sizes.Length * 0.98))];
+            foreach (double s in steps)
+                if (size <= s * DifferenceSteps) return s;
+            return steps[steps.Length - 1];
+        }
+
+        /// <summary>
+        /// Colour of a change: grey at none, full colour from <see cref="DifferenceSteps"/> steps on. It grows fastest at
+        /// first, so the first step already stands out from no change, and later steps stay apart.
+        /// </summary>
+        public static Rgba DifferenceColor(double difference, double step)
+        {
+            double t = Math.Min(1.0, Math.Abs(difference) / (step * DifferenceSteps));
+            Rgba a = DifferenceNone, b = difference < 0 ? DifferenceLower : DifferenceHigher;
+            double k = Math.Pow(t, 0.7);
+            byte Mix(byte x, byte y) => (byte)Math.Round(x + (y - x) * k);
+            return new Rgba(Mix(a.R, b.R), Mix(a.G, b.G), Mix(a.B, b.B), Mix(DifferenceNoneAlpha, ViewerHeatAlpha));
+        }
+
+        /// <summary>Legend of the difference map, highest first: the colour of each whole step.</summary>
+        public static List<(Rgba Color, string Label)> DifferenceLegend(double step, VisualizationMode mode)
+        {
+            var items = new List<(Rgba, string)>();
+            for (int k = DifferenceSteps; k >= -DifferenceSteps; k--)
+            {
+                string label = k == 0 ? "no change" : SignedLabel(k * step, mode, true);
+                if (k == DifferenceSteps) label = "\u2265 " + label;
+                if (k == -DifferenceSteps) label = "\u2264 " + label;
+                items.Add((DifferenceColor(k * step, step), label));
+            }
+            return items;
+        }
+
+        /// <summary>
+        /// A change with its sign: "+2 dB", "−0.05". Whole numbers for steps; <paramref name="round"/> false gives levels one
+        /// decimal. Changes of a level are in dB, also for dBA.
+        /// </summary>
+        public static string SignedLabel(double value, VisualizationMode mode, bool round = false)
+        {
+            if (double.IsNaN(value)) return "\u2013";
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            bool sti = mode == VisualizationMode.STI;
+            string number = Math.Abs(value).ToString(sti ? "0.00" : round ? "0.#" : "0.0", inv);
+            bool zero = number.All(ch => ch == '0' || ch == '.');
+            return (zero ? "" : value < 0 ? "\u2212" : "+") + number + (sti ? "" : " dB");
+        }
+
+        /// <summary>Contour levels of the difference map: every whole step inside the range, without the line of no change.</summary>
+        public static List<double> DifferenceLevels(double[] differences, double step)
+        {
+            var levels = new List<double>();
+            double[] v = differences.Where(d => !double.IsNaN(d) && !double.IsInfinity(d)).ToArray();
+            if (v.Length == 0) return levels;
+            double min = v.Min(), max = v.Max();
+            for (int k = -DifferenceSteps; k <= DifferenceSteps; k++)
+                if (k != 0 && k * step > min && k * step < max) levels.Add(Math.Round(k * step, 6));
+            return levels;
+        }
+
+        /// <summary>The colour range for two layouts next to each other: one range, so a colour means the same in both.</summary>
+        public static (double Min, double Max) ComputeSharedRange(double[] a, double[] b, VisualizationMode mode) =>
+            ComputeViewerRange(a.Concat(b).ToArray(), mode);
+
+        /// <summary>
+        /// Whether two plans of the given size are larger next to each other than above each other in a view of the given
+        /// size (any units, <paramref name="gap"/> between them in the view's).
+        /// </summary>
+        public static bool SplitSideBySide(double planWidth, double planHeight, double viewWidth, double viewHeight, double gap)
+        {
+            if (planWidth <= 0 || planHeight <= 0) return viewWidth >= viewHeight;
+            double beside = Math.Min((viewWidth - gap) / 2 / planWidth, viewHeight / planHeight);
+            double above = Math.Min(viewWidth / planWidth, (viewHeight - gap) / 2 / planHeight);
+            return beside >= above;
+        }
+
+        /// <summary>
+        /// Fits a plan into a view with a legend in its top right corner: scale and the plan's centre in the view. The plan
+        /// is centred when it clears the legend there; otherwise it goes left of the legend or below it, where it is larger.
+        /// </summary>
+        public static (double Scale, double X, double Y) FitClearOfLegend(double planWidth, double planHeight,
+            double viewWidth, double viewHeight, double pad, double legendWidth, double legendHeight)
+        {
+            (double Scale, double X, double Y) Fit(double x, double y, double w, double h) =>
+                (Math.Min((w - 2 * pad) / planWidth, (h - 2 * pad) / planHeight), x + w / 2, y + h / 2);
+
+            var whole = Fit(0, 0, viewWidth, viewHeight);
+            if (whole.X + planWidth * whole.Scale / 2 <= viewWidth - legendWidth ||
+                whole.Y - planHeight * whole.Scale / 2 >= legendHeight)
+                return whole;
+            // The padding on the legend's side is part of its own margin
+            var left = Fit(0, 0, viewWidth - legendWidth + pad / 2, viewHeight);
+            var below = Fit(0, legendHeight - pad / 2, viewWidth, viewHeight - legendHeight + pad / 2);
+            return left.Scale >= below.Scale ? left : below;
+        }
+
         /// <summary>
         /// Place each receiver on a one-pixel-per-cell grid and colour it.
         /// Returns null when there are no results.
         /// </summary>
         public static HeatmapGrid BuildViewerGrid(
             List<ReceiverResult> results, double[] vals,
-            double minVal, double range, double spacing)
+            double minVal, double range, double spacing) =>
+            BuildViewerGrid(results, vals, v => SampleGradient((v - minVal) / range), spacing);
+
+        /// <summary>
+        /// The same with colours of the caller's choice. Receivers whose value is NaN leave their cell empty.
+        /// </summary>
+        public static HeatmapGrid BuildViewerGrid(
+            List<ReceiverResult> results, double[] vals, Func<double, Rgba> color, double spacing)
         {
             if (results.Count == 0) return null;
             if (spacing <= 0) spacing = 1.0;
@@ -359,6 +499,7 @@ namespace SoundCalcs.Visualization
 
             for (int i = 0; i < results.Count; i++)
             {
+                if (double.IsNaN(vals[i])) continue;
                 int col = (int)Math.Round((results[i].Position.X - xMin) / spacing);
                 int row = (int)Math.Round((results[i].Position.Y - yMin) / spacing);
                 if ((uint)col < (uint)cols && (uint)row < (uint)rows)
@@ -367,7 +508,7 @@ namespace SoundCalcs.Visualization
                     if (grid.Filled[idx]) grid.Collisions++;
                     grid.Filled[idx] = true;
                     grid.Values[idx] = vals[i];
-                    grid.Pixels[idx] = SampleGradient((vals[i] - minVal) / range);
+                    grid.Pixels[idx] = color(vals[i]);
                 }
                 else
                 {
