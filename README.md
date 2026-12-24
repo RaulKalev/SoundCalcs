@@ -46,7 +46,7 @@ The output DLL is signed with a code-signing certificate.
 ## How It Works
 
 1. **Draw detail lines** in your plan view to represent wall boundaries. Assign each line style to a wall type (e.g. *200 mm Concrete — STC 55*) in the plugin panel. Select a row to see its sound insulation per octave band and enter the values of the real wall.
-2. **Place speaker families** in the model. The plugin picks up their positions and facing directions.
+2. **Place speaker families** in the model. The plugin picks up their positions and facing directions. To have a layout suggested before placing any, use Run → *Suggest a speaker layout*: choose the speaker (a type from the model or the library), the targets and the rooms. It opens as a new area, "Area 1 (suggested)", with its results.
 3. **Define a receiver grid** (spacing, coverage area).
 4. **Run the analysis** — the plugin computes SPL and STI at every grid point on a background thread with a live progress bar.
 5. **Switch visualization modes** — choose broadband SPL, any octave band, or STI. The heatmap updates in-place without re-running the analysis.
@@ -54,7 +54,6 @@ The output DLL is signed with a code-signing certificate.
 7. **Add areas** — the Area bar above the pages adds, duplicates, renames and deletes areas; every page edits the area chosen there. *Run all areas* calculates them in turn.
 8. **Check the rooms** — Results lists every room with pass or fail against the project's criteria and, for a failed one, what is missing. *Criteria…* changes the limits.
 9. **Create the report** — Results → *Create report…*: tick areas and rooms, choose contents, criteria and project details, check the pages in the preview and save the PDF.
-10. **Let the plugin suggest a layout** (optional) — Run → *Suggest a speaker layout*: choose the speaker (a type from the model or the library), the targets and the rooms. The suggestion opens as a new area, "Area 1 (suggested)", with its results.
 
 ## Project Structure
 
