@@ -117,7 +117,7 @@ namespace SoundCalcs.UI
         {
             switch (page)
             {
-                case SoundCalcsPage.Model: return "Walls from the models, boundary and room";
+                case SoundCalcsPage.Model: return "Linked model, room boundary and walls";
                 case SoundCalcsPage.Speakers: return "Speakers and their acoustic data";
                 case SoundCalcsPage.Room: return "Receiver grid, room acoustics and surfaces";
                 case SoundCalcsPage.Run: return "Calculate the sound field";

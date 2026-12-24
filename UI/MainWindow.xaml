@@ -238,7 +238,7 @@
                         GroupName="Nav"
                         IsChecked="True"
                         Style="{StaticResource SidebarItem}"
-                        ToolTip="Walls from the models, boundary and room (Ctrl+1)">
+                        ToolTip="Linked model, room boundary and walls (Ctrl+1)">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="FloorPlan" Style="{StaticResource SidebarIcon}" />
                             <TextBlock Style="{StaticResource SidebarLabel}" Text="Model" />
@@ -387,7 +387,7 @@
                         Margin="12,3,0,0"
                         VerticalAlignment="Center"
                         Style="{StaticResource Type.Secondary}"
-                        Text="Walls from the models, boundary and room"
+                        Text="Linked model, room boundary and walls"
                         TextTrimming="CharacterEllipsis"
                         TextWrapping="NoWrap" />
                 </StackPanel>
