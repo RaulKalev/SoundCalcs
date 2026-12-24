@@ -94,12 +94,12 @@ namespace SoundCalcs.Report
             foreach (ReportAreaData area in IncludedAreas(req))
             {
                 var a = new AreaAnalysis { Area = area };
-                foreach (RoomStatistics room in RoomStatisticsCalculator.Compute(area.Input, area.Output, t.OutsideRooms))
+                foreach (RoomAssessment room in CriteriaEvaluator.AssessRooms(area.Input, area.Output, req.Criteria, t))
                 {
                     if (req.Options.ExcludedRooms != null &&
-                        req.Options.ExcludedRooms.Contains(ReportOptions.RoomKey(area.AreaId, room.Name))) continue;
-                    a.Rooms.Add(room);
-                    a.Assessments.Add(CriteriaEvaluator.Assess(room, area.Output, req.Criteria, t));
+                        req.Options.ExcludedRooms.Contains(ReportOptions.RoomKey(area.AreaId, room.Room.Name))) continue;
+                    a.Rooms.Add(room.Room);
+                    a.Assessments.Add(room);
                 }
                 list.Add(a);
             }
@@ -620,11 +620,7 @@ namespace SoundCalcs.Report
             {
                 Columns = { new TableColumn(t.Criterion, 3.4f), new TableColumn(t.Target, 1.4f, CellAlign.Right) }
             };
-            if (c.CheckStiMin) table.AddRow(t.CritStiMin, "≥ " + c.StiMin.ToString("0.00", Inv));
-            if (c.CheckStiMean) table.AddRow(t.CritStiMean, "≥ " + c.StiMeanMin.ToString("0.00", Inv));
-            if (c.CheckSplSpread) table.AddRow(t.CritSplSpread, "≤ " + c.SplSpreadMaxDb.ToString("0.#", Inv) + " dB");
-            if (c.CheckSplMinA) table.AddRow(t.CritSplMinA, "≥ " + c.SplMinDbA.ToString("0.#", Inv) + " dBA");
-            if (c.CheckSignalToNoise) table.AddRow(t.CritSnr, "≥ " + c.SignalToNoiseMinDb.ToString("0.#", Inv) + " dB");
+            foreach (CriterionTarget target in CriteriaEvaluator.Targets(c, t)) table.AddRow(target.Name, target.Target);
             if (table.Rows.Count == 0) table.AddRow(t.NoCriteria, "–");
             b.Add(table);
             if (c.PointCoverage < 1.0)

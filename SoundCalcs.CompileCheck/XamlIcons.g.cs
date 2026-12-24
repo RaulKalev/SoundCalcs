@@ -30,6 +30,7 @@ namespace SoundCalcs.CompileCheck
             MaterialDesignThemes.Wpf.PackIconKind.FloorPlan,
             MaterialDesignThemes.Wpf.PackIconKind.FolderOpenOutline,
             MaterialDesignThemes.Wpf.PackIconKind.InformationOutline,
+            MaterialDesignThemes.Wpf.PackIconKind.MinusCircleOutline,
             MaterialDesignThemes.Wpf.PackIconKind.PencilOutline,
             MaterialDesignThemes.Wpf.PackIconKind.PinOffOutline,
             MaterialDesignThemes.Wpf.PackIconKind.PlayCircleOutline,
