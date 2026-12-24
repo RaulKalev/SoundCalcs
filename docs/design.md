@@ -21,7 +21,8 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - **Styles** (`SoundCalcsStyles.xaml`): Sentinel's buttons (primary / secondary / plain / destructive / icon),
   inputs, segmented control, sidebar items, lists, grid, menus, tooltips and scrollbars, plus SoundCalcs additions:
   numeric fields with units, the octave-band table, editable grid cells, a thin progress bar, settings rows and
-  the floating viewer tools.
+  the floating viewer tools. The buttons of a segmented control stand beside each other in one panel and have no
+  `GroupName`: with one, a closed window and the one opened after it uncheck each other's buttons without end.
 
 ## Layout
 

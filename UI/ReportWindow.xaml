@@ -709,12 +709,10 @@
                                         <StackPanel Orientation="Horizontal">
                                             <RadioButton
                                                 Content="English"
-                                                GroupName="ReportLanguage"
                                                 IsChecked="{Binding LanguageEnglish, Mode=TwoWay}"
                                                 Style="{StaticResource Segment}" />
                                             <RadioButton
                                                 Content="Eesti"
-                                                GroupName="ReportLanguage"
                                                 IsChecked="{Binding LanguageEstonian, Mode=TwoWay}"
                                                 Style="{StaticResource Segment}" />
                                         </StackPanel>
@@ -730,12 +728,10 @@
                                         <StackPanel Orientation="Horizontal">
                                             <RadioButton
                                                 Content="A4"
-                                                GroupName="ReportPaper"
                                                 IsChecked="{Binding PageA4, Mode=TwoWay}"
                                                 Style="{StaticResource Segment}" />
                                             <RadioButton
                                                 Content="A3"
-                                                GroupName="ReportPaper"
                                                 IsChecked="{Binding PageA3, Mode=TwoWay}"
                                                 Style="{StaticResource Segment}" />
                                         </StackPanel>

@@ -731,13 +731,11 @@
                                     <StackPanel Orientation="Horizontal">
                                         <RadioButton
                                             Content="{Binding WallsToCheckText}"
-                                            GroupName="WallsShown"
                                             IsChecked="{Binding ShowsWallsToCheck, Mode=TwoWay}"
                                             Style="{StaticResource Segment}"
                                             ToolTip="Wall types that are only a guess" />
                                         <RadioButton
                                             Content="{Binding AllWallsText}"
-                                            GroupName="WallsShown"
                                             IsChecked="{Binding ShowsAllWalls, Mode=TwoWay}"
                                             Style="{StaticResource Segment}"
                                             ToolTip="Every wall type, with doors, windows and columns" />
@@ -1329,19 +1327,16 @@
                                             <StackPanel Orientation="Horizontal">
                                                 <RadioButton
                                                     Content="Ceiling"
-                                                    GroupName="Mounting"
                                                     IsChecked="{Binding SelectedSpeakerGroup.IsCeilingMounted, Mode=TwoWay}"
                                                     Style="{StaticResource Segment}"
                                                     ToolTip="Points straight down. How wide it sounds comes from its coverage angles" />
                                                 <RadioButton
                                                     Content="Wall"
-                                                    GroupName="Mounting"
                                                     IsChecked="{Binding SelectedSpeakerGroup.IsWallMounted, Mode=TwoWay}"
                                                     Style="{StaticResource Segment}"
                                                     ToolTip="Points the way the family faces in the model. Turn it on the plan by dragging" />
                                                 <RadioButton
                                                     Content="All directions"
-                                                    GroupName="Mounting"
                                                     IsChecked="{Binding SelectedSpeakerGroup.IsAllDirections, Mode=TwoWay}"
                                                     Style="{StaticResource Segment}"
                                                     ToolTip="Sounds the same all around, without coverage angles (omnidirectional)" />
@@ -1693,13 +1688,11 @@
                                         <StackPanel Orientation="Horizontal">
                                             <RadioButton
                                                 Content="Automatic"
-                                                GroupName="Reverberation"
                                                 IsChecked="{Binding AutoRt60PerRoom, Mode=TwoWay}"
                                                 Style="{StaticResource Segment}"
                                                 ToolTip="Each room's reverberation time (RT60) is estimated from its own size, walls, floor, ceiling and people when the calculation runs (Eyring)" />
                                             <RadioButton
                                                 Content="Own values"
-                                                GroupName="Reverberation"
                                                 IsChecked="{Binding AutoRt60PerRoom, Mode=TwoWay, Converter={StaticResource Not}}"
                                                 Style="{StaticResource Segment}"
                                                 ToolTip="One set of reverberation times (RT60) for every room, for example measured ones" />
@@ -2487,19 +2480,16 @@
                                             <StackPanel Orientation="Horizontal">
                                                 <RadioButton
                                                     Content="All"
-                                                    GroupName="SpeakerLine"
                                                     IsChecked="{Binding FilterBoth, Mode=TwoWay}"
                                                     Style="{StaticResource Segment}"
                                                     ToolTip="Calculate with all speakers (A and B lines)" />
                                                 <RadioButton
                                                     Content="A line"
-                                                    GroupName="SpeakerLine"
                                                     IsChecked="{Binding FilterALine, Mode=TwoWay}"
                                                     Style="{StaticResource Segment}"
                                                     ToolTip="Calculate with A line speakers only" />
                                                 <RadioButton
                                                     Content="B line"
-                                                    GroupName="SpeakerLine"
                                                     IsChecked="{Binding FilterBLine, Mode=TwoWay}"
                                                     Style="{StaticResource Segment}"
                                                     ToolTip="Calculate with B line speakers only" />
@@ -2976,19 +2966,16 @@
                                                         <StackPanel Orientation="Horizontal">
                                                             <RadioButton
                                                                 Content="This area"
-                                                                GroupName="PlanView"
                                                                 IsChecked="{Binding ShowThisArea, Mode=TwoWay}"
                                                                 Style="{StaticResource Segment}"
                                                                 ToolTip="This area's heatmap on its own" />
                                                             <RadioButton
                                                                 Content="Side by side"
-                                                                GroupName="PlanView"
                                                                 IsChecked="{Binding ShowSideBySide, Mode=TwoWay}"
                                                                 Style="{StaticResource Segment}"
                                                                 ToolTip="Both heatmaps in the same colour range" />
                                                             <RadioButton
                                                                 Content="Difference"
-                                                                GroupName="PlanView"
                                                                 IsChecked="{Binding ShowDifference, Mode=TwoWay}"
                                                                 IsEnabled="{Binding CanShowDifference}"
                                                                 Style="{StaticResource Segment}"
