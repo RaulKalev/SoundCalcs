@@ -17,6 +17,7 @@ namespace SoundCalcs.Domain
             c.Vertices = new List<Vec2>(Vertices ?? new List<Vec2>());
             c.Holes = (Holes ?? new List<List<Vec2>>()).Select(h => new List<Vec2>(h)).ToList();
             c.RT60ByBand = (double[])RT60ByBand?.Clone();
+            c.BackgroundNoiseByBand = (double[])BackgroundNoiseByBand?.Clone();
             return c;
         }
 
@@ -198,11 +199,63 @@ namespace SoundCalcs.Domain
         public bool ContainsSpeaker { get; set; }
 
         /// <summary>
-        /// Ceiling height in meters. Derived from the tallest speaker’s
-        /// <c>ElevationFromLevelM</c> in this room (speakers are ceiling-mounted).
-        /// Falls back to 0 (use default) if no speakers are present.
+        /// Ceiling height in metres above the floor; 0 = unknown, the calculation uses 3 m. Set by
+        /// <see cref="JobInputBuilder.ApplyRoomSettings"/>.
         /// </summary>
         public double CeilingHeightM { get; set; }
+
+        /// <summary>Where <see cref="CeilingHeightM"/> came from; null in jobs from before it was recorded.</summary>
+        public CeilingHeightSource? CeilingSource { get; set; }
+
+        /// <summary>The room's own background noise per band (dB); null = the job's.</summary>
+        public double[] BackgroundNoiseByBand { get; set; }
+
+        /// <summary>
+        /// Up to <paramref name="count"/> points spread over the room, clear of its walls; the first is the point
+        /// farthest from any wall. Empty for a degenerate room.
+        /// </summary>
+        public List<Vec2> InteriorPoints(int count)
+        {
+            var inside = new List<(Vec2 P, double D)>();
+            Vec2 min = BoundsMin, max = BoundsMax;
+            const int n = 24;
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++)
+                {
+                    var p = new Vec2(min.X + (max.X - min.X) * (i + 0.5) / n, min.Y + (max.Y - min.Y) * (j + 0.5) / n);
+                    if (ContainsPoint(p)) inside.Add((p, DistanceToOutline(p)));
+                }
+            var result = new List<Vec2>();
+            if (inside.Count == 0 || count < 1) return result;
+
+            // Each next point is the one farthest from the points taken so far and from the walls
+            var best = inside.OrderByDescending(c => c.D).First();
+            result.Add(best.P);
+            var score = inside.Select(c => Math.Min(c.D * 2, Vec2.Distance(c.P, best.P))).ToArray();
+            while (result.Count < count)
+            {
+                int k = 0;
+                for (int i = 1; i < score.Length; i++) if (score[i] > score[k]) k = i;
+                if (score[k] < 0.1) break;
+                result.Add(inside[k].P);
+                for (int i = 0; i < score.Length; i++) score[i] = Math.Min(score[i], Vec2.Distance(inside[i].P, inside[k].P));
+            }
+            return result;
+        }
+
+        private double DistanceToOutline(Vec2 p)
+        {
+            double best = double.MaxValue;
+            foreach (List<Vec2> ring in Rings())
+                for (int i = 0; i < ring.Count; i++)
+                {
+                    Vec2 a = ring[i], ab = ring[(i + 1) % ring.Count] - a;
+                    double len2 = ab.LengthSquared;
+                    double t = len2 > 1e-18 ? Math.Max(0, Math.Min(1, Vec2.Dot(p - a, ab) / len2)) : 0;
+                    best = Math.Min(best, Vec2.Distance(p, a + ab * t));
+                }
+            return best;
+        }
 
         /// <summary>
         /// Test whether a 3D speaker position (projected to XY) lies inside this room.

@@ -31,6 +31,9 @@ namespace SoundCalcs.Domain
         /// <summary>The room the calculation is limited to; null = the whole boundary.</summary>
         public RoomSelection SelectedRoom { get; set; }
 
+        /// <summary>Ceiling height and background noise per room (see <see cref="Domain.RoomSettings"/>).</summary>
+        public List<RoomSettings> RoomSettings { get; set; } = new List<RoomSettings>();
+
         public List<SpeakerTypeGroup> SpeakerGroups { get; set; } = new List<SpeakerTypeGroup>();
         public SpeakerLineFilterType SpeakerLineFilter { get; set; } = SpeakerLineFilterType.Both;
 
@@ -78,6 +81,7 @@ namespace SoundCalcs.Domain
             c.BoundaryRooms = (BoundaryRooms ?? new List<RoomPolygon>()).Select(r => r.Clone()).ToList();
             c.BoundaryLineIds = new List<int>(BoundaryLineIds ?? new List<int>());
             c.SelectedRoom = SelectedRoom?.Clone();
+            c.RoomSettings = (RoomSettings ?? new List<RoomSettings>()).Select(r => r.Clone()).ToList();
             c.SpeakerGroups = (SpeakerGroups ?? new List<SpeakerTypeGroup>()).Select(g => g.Clone()).ToList();
             return c;
         }
@@ -130,6 +134,8 @@ namespace SoundCalcs.Domain
                 if (a.WallGroups == null) a.WallGroups = new List<WallLineGroup>();
                 if (a.BoundaryRooms == null) a.BoundaryRooms = new List<RoomPolygon>();
                 if (a.BoundaryLineIds == null) a.BoundaryLineIds = new List<int>();
+                if (a.RoomSettings == null) a.RoomSettings = new List<RoomSettings>();
+                a.RoomSettings.RemoveAll(r => r == null);
                 if (a.SpeakerGroups == null) a.SpeakerGroups = new List<SpeakerTypeGroup>();
                 foreach (WallLineGroup g in a.WallGroups)
                     g.WallType = WallTypeCatalog.FindByKey(g.WallType?.Key ?? "");
@@ -180,6 +186,15 @@ namespace SoundCalcs.Domain
                 foreach (Vec2 v in r.Vertices) P(v);
                 foreach (List<Vec2> h in r.Holes ?? new List<List<Vec2>>()) { sb.Append('h'); foreach (Vec2 v in h) P(v); }
             }
+            // Only rooms with values of their own, so areas saved before them keep their fingerprint. A model height
+            // under a typed one is not used, so reading the model again leaves such a room's results current.
+            foreach (RoomSettings r in (a.RoomSettings ?? new List<RoomSettings>()).Where(r => r.AffectsResults))
+            {
+                sb.Append("H:"); N(r.AnchorX); N(r.AnchorY);
+                if (r.CeilingHeightM.HasValue) N(r.CeilingHeightM.Value);
+                else if (r.ModelHeightM.HasValue) { S(r.ModelHeightSource.ToString()); N(r.ModelHeightM.Value); }
+                B(r.BackgroundNoiseByBand);
+            }
             foreach (WallLineGroup g in a.WallGroups ?? new List<WallLineGroup>())
             {
                 sb.Append("W:"); S(g.WallType?.Key); N(g.HeightM); S(g.IsObstacle.ToString());
@@ -192,6 +207,8 @@ namespace SoundCalcs.Domain
                 S(m.ProfileSource.ToString()); S(m.GllFilePath); S(m.DirectivityFilePath);
                 N(m.OnAxisSplDb); N(m.ConeHalfAngleDeg); N(m.OffAxisAttenuationDb);
                 B(m.SpectrumShapeByBand); B(m.CoverageAngleByBandDeg);
+                // Only when used, so results from before the tilt existed stay current
+                if (m.TiltDownDeg != 0 && m.ProfileSource == ProfileSourceType.WallMounted) { sb.Append("T:"); N(m.TiltDownDeg); }
                 foreach (SpeakerInstance i in g.Instances)
                 {
                     sb.Append(i.ElementId).Append(':'); P3(i.Position); P3(i.FacingDirection); N(i.LevelElevationM); S(i.AbLine);

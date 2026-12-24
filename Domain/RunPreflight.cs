@@ -30,11 +30,17 @@ namespace SoundCalcs.Domain
         /// <summary>The room the run is limited to, or null for the whole boundary.</summary>
         public RoomSelection CalculationRoom { get; set; }
 
+        /// <summary>The rooms the run splits the boundary into, with their ceiling heights worked out.</summary>
+        public List<RoomPolygon> Rooms { get; set; } = new List<RoomPolygon>();
+
         /// <summary>All picked speakers.</summary>
         public List<SpeakerInstance> Speakers { get; set; } = new List<SpeakerInstance>();
 
         /// <summary>The speakers the run will use (after the A/B line filter).</summary>
         public List<SpeakerInstance> IncludedSpeakers { get; set; } = new List<SpeakerInstance>();
+
+        /// <summary>The settings of the speaker types the run will use.</summary>
+        public List<SpeakerProfileMapping> SpeakerTypes { get; set; } = new List<SpeakerProfileMapping>();
 
         /// <summary>"A line" / "B line" when a line filter is on, else null.</summary>
         public string LineFilterName { get; set; }
@@ -123,7 +129,7 @@ namespace SoundCalcs.Domain
             else if (included.Count == 0)
             {
                 items.Add(Blocker($"No speakers on the {input.LineFilterName ?? "selected line"}",
-                    "Choose All below, or check the A/B line parameter on the Room page.", null));
+                    "Choose All above, or check the A/B line parameter on the Room page and press Refresh on the Speakers page.", "Speakers"));
             }
             else
             {
@@ -136,6 +142,8 @@ namespace SoundCalcs.Domain
                     items.Add(Warning("Speakers are from another project",
                         $"They were picked in {Name(input.SpeakersProjectName)}. Pick them again in this project.", "Speakers"));
             }
+
+            if (included.Count > 0) CheckDirectivity(items, input.SpeakerTypes);
 
             // ── Do the speakers belong to the boundary? ──
             if (hasBoundary && included.Count > 0)
@@ -170,12 +178,50 @@ namespace SoundCalcs.Domain
                         "They are lower than the boundary floor. Check the boundary's level.", "Model"));
             }
 
+            // ── Ceiling heights ──
+            if (hasBoundary && input.Rooms != null)
+            {
+                var assumed = input.Rooms.Where(r => r.CeilingSource == CeilingHeightSource.Assumed).ToList();
+                if (assumed.Count > 0)
+                    items.Add(Warning(input.Rooms.Count == 1 ? "Ceiling height not known"
+                            : $"Ceiling height not known in {assumed.Count} of {input.Rooms.Count} rooms",
+                        "3 m is assumed. In a taller room the real speech intelligibility is lower than calculated. " +
+                        "Type the height, or read it from the model.", "Room"));
+
+                int above = included.Count(s => input.Rooms.Any(r => r.CeilingHeightM > 0.5 && r.ContainsSpeakerPosition(s.Position)
+                    && s.Position.Z > r.FloorElevationM + r.CeilingHeightM + 0.3));
+                if (above > 0)
+                    items.Add(Warning($"{above} speaker{Plural(above)} above the ceiling",
+                        "They are higher than their room's ceiling height. Check the height on the Room page.", "Room"));
+            }
+
             if (input.InvalidFieldCount > 0)
                 items.Add(Blocker("Some values are not valid",
                     $"{input.InvalidFieldCount} field{Plural(input.InvalidFieldCount)} on the Room page " +
                     $"need{(input.InvalidFieldCount == 1 ? "s" : "")} a value in range.", "Room"));
 
             return items;
+        }
+
+        /// <summary>Types whose directivity is not what the user asked for: the run would use a generic cone.</summary>
+        static void CheckDirectivity(List<PreflightItem> items, List<SpeakerProfileMapping> types)
+        {
+            var all = types ?? new List<SpeakerProfileMapping>();
+            int gll = all.Count(m => m.ProfileSource == ProfileSourceType.GllFile);
+            if (gll > 0)
+                items.Add(Warning("GLL files are not read",
+                    $"{gll} speaker type{Plural(gll)} would use a generic 140° cone. Choose another profile, or a directivity CSV file.", "Speakers"));
+
+            foreach (SpeakerProfileMapping m in all)
+            {
+                if (string.IsNullOrWhiteSpace(m.DirectivityFilePath) || m.ProfileSource == ProfileSourceType.GllFile) continue;
+                if (m.ProfileSource == ProfileSourceType.SimpleOmni)
+                    items.Add(Warning("Directivity file is not used",
+                        $"{m.TypeKey} is set to omnidirectional. Choose the ceiling or wall profile to use its CSV file.", "Speakers"));
+                else if (!PolarTable.TryLoad(m.DirectivityFilePath, out _, out string error))
+                    items.Add(Warning("Directivity file can't be read",
+                        $"{m.TypeKey} would use the cone model instead. {error}", "Speakers"));
+            }
         }
 
         public static bool CanRun(IEnumerable<PreflightItem> items) => !items.Any(i => i.IsBlocker);

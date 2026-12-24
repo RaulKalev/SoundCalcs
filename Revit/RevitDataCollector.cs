@@ -92,7 +92,8 @@ namespace SoundCalcs.Revit
                 LevelElevationM = levelElevM,
                 ElevationFromLevelM = posM.Z - levelElevM,
                 AbLine = abLine,
-                ModelAimDeg = SpeakerAim.HorizontalAngleDeg(facing)
+                ModelAimDeg = SpeakerAim.HorizontalAngleDeg(facing),
+                FamilyData = SpeakerFamilyData.FromParameters(ReadValues(fi).Concat(ReadValues(fi.Symbol)))
             };
 
             // Turn by any aim correction the user made in the viewer
@@ -102,6 +103,66 @@ namespace SoundCalcs.Revit
                 SpeakerAim.ApplyOffset(speaker);
             }
             return speaker;
+        }
+
+        /// <summary>
+        /// Every speaker of the category in the host model (<see cref="SpeakerFinder.IsSpeaker"/> tells speakers from
+        /// the category's other devices). <paramref name="otherDevices"/> counts the elements left out.
+        /// </summary>
+        public List<SpeakerInstance> FindSpeakers(BuiltInCategory category, ICollection<string> knownFamilies,
+            string abLineParameterName, out int otherDevices)
+        {
+            otherDevices = 0;
+            var isSpeaker = new Dictionary<int, bool>();
+            var ids = new List<int>();
+            using (var collector = new FilteredElementCollector(_doc))
+            {
+                foreach (FamilyInstance fi in collector.OfCategory(category).OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>())
+                {
+                    if (fi.Symbol == null || (fi.DesignOption != null && !fi.DesignOption.IsPrimary)) continue;
+                    // A part nested in another device is not a speaker of its own
+                    if (fi.SuperComponent?.Category != null && fi.SuperComponent.Category.Id == fi.Category?.Id) continue;
+
+                    int typeId = RevitCompat.GetIdValue(fi.Symbol.Id);
+                    if (!isSpeaker.TryGetValue(typeId, out bool yes))
+                    {
+                        string ifcType = fi.Symbol.get_Parameter(BuiltInParameter.IFC_EXPORT_PREDEFINEDTYPE_TYPE)?.AsString();
+                        isSpeaker[typeId] = yes = SpeakerFinder.IsSpeaker(fi.Symbol.Family?.Name, fi.Symbol.Name, ifcType, knownFamilies);
+                    }
+                    if (yes) ids.Add(RevitCompat.GetIdValue(fi.Id));
+                    else otherDevices++;
+                }
+            }
+            return CollectSpeakersById(ids, abLineParameterName);
+        }
+
+        /// <summary>
+        /// The element's text and number parameters for <see cref="SpeakerFamilyData"/>: powers in W, angles in degrees,
+        /// plain numbers as they are. Other quantities, Yes/No and empty parameters are left out.
+        /// </summary>
+        private static List<FamilyParameterValue> ReadValues(Element elem)
+        {
+            var values = new List<FamilyParameterValue>();
+            if (elem == null) return values;
+            foreach (Parameter p in elem.Parameters)
+            {
+                if (p?.Definition == null || !p.HasValue) continue;
+                var v = new FamilyParameterValue { Name = p.Definition.Name };
+                if (p.StorageType == StorageType.String) v.Text = p.AsString();
+                else if (p.StorageType == StorageType.Double)
+                {
+                    ForgeTypeId spec = p.Definition.GetDataType();
+                    if (spec == SpecTypeId.Angle)
+                        v.Number = UnitUtils.ConvertFromInternalUnits(p.AsDouble(), UnitTypeId.Degrees);
+                    else if (spec == SpecTypeId.ElectricalPower || spec == SpecTypeId.Wattage || spec == SpecTypeId.ApparentPower)
+                        v.Number = UnitUtils.ConvertFromInternalUnits(p.AsDouble(), UnitTypeId.Watts);
+                    else if (spec == SpecTypeId.Number) v.Number = p.AsDouble();
+                }
+                else if (p.StorageType == StorageType.Integer && p.Definition.GetDataType() == SpecTypeId.Int.Integer)
+                    v.Number = p.AsInteger();
+                if (!string.IsNullOrEmpty(v.Text) || v.Number != null) values.Add(v);
+            }
+            return values;
         }
 
         /// <summary>
@@ -226,6 +287,105 @@ namespace SoundCalcs.Revit
                 xform = link.GetTotalTransform();
             }
             return ToSelection(doc.GetElement(RevitCompat.ToElementId(roomId)) as Room, xform, linkInstanceId);
+        }
+
+        private static readonly HashSet<int> CeilingCategories = new HashSet<int>
+        {
+            (int)BuiltInCategory.OST_Ceilings, (int)BuiltInCategory.OST_Floors, (int)BuiltInCategory.OST_Roofs
+        };
+
+        /// <summary>
+        /// What is above each room: rays go up from points spread over the room and hit ceilings, floors and roofs of
+        /// the host and of every loaded link (IFC links included). Also the Revit room at the room's middle. The rays
+        /// need a 3D view; a temporary one is used and rolled back, because the user's views can hide categories or
+        /// have a section box. Changes nothing in the model. Must run in an external event.
+        /// </summary>
+        public List<ModelRoomInfo> ReadRoomsFromModel(IList<RoomPolygon> rooms, int linkInstanceId)
+        {
+            var result = rooms.Select(r => new ModelRoomInfo()).ToList();
+            for (int i = 0; i < rooms.Count; i++) ReadRevitRoomInfo(rooms[i], linkInstanceId, result[i]);
+
+            // A model that can't be changed gets no temporary view: the Revit rooms are still read
+            if (_doc.IsReadOnly) return result;
+            using (var tx = new Transaction(_doc, "SoundCalcs: read ceiling heights"))
+            {
+                tx.Start();
+                try
+                {
+                    View3D view = TemporaryView3D();
+                    if (view != null)
+                    {
+                        _doc.Regenerate();
+                        for (int i = 0; i < rooms.Count; i++) CastRays(view, rooms[i], result[i]);
+                    }
+                }
+                finally
+                {
+                    tx.RollBack();
+                }
+            }
+            return result;
+        }
+
+        private View3D TemporaryView3D()
+        {
+            ViewFamilyType type;
+            using (var types = new FilteredElementCollector(_doc))
+                type = types.OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>()
+                    .FirstOrDefault(t => t.ViewFamily == ViewFamily.ThreeDimensional);
+            if (type == null) return null;
+            View3D view = View3D.CreateIsometric(_doc, type.Id);
+            // The view type's default template could hide what the rays look for
+            view.ViewTemplateId = ElementId.InvalidElementId;
+            return view;
+        }
+
+        private void CastRays(View3D view, RoomPolygon room, ModelRoomInfo info)
+        {
+            var filter = new ElementMulticategoryFilter(CeilingCategories.Select(c => (BuiltInCategory)c).ToList());
+            using (var intersector = new ReferenceIntersector(filter, FindReferenceTarget.All, view) { FindReferencesInRevitLinks = true })
+            {
+                const double startM = 1.0;   // above the floor's own surface and its finish
+                foreach (Vec2 p in room.InteriorPoints(7))
+                {
+                    info.RayCount++;
+                    var origin = new XYZ(UnitConversion.MToFt(p.X), UnitConversion.MToFt(p.Y), UnitConversion.MToFt(room.FloorElevationM + startM));
+                    double nearest = double.MaxValue;
+                    bool ceiling = false;
+                    foreach (ReferenceWithContext hit in intersector.Find(origin, XYZ.BasisZ))
+                    {
+                        double heightM = startM + UnitConversion.FtToM(hit.Proximity);
+                        if (heightM < ModelRoomInfo.MinCeilingM || heightM >= nearest) continue;
+                        int category = CategoryOf(hit.GetReference());
+                        if (!CeilingCategories.Contains(category)) continue;
+                        nearest = heightM;
+                        ceiling = category == (int)BuiltInCategory.OST_Ceilings;
+                    }
+                    if (nearest < double.MaxValue) info.Hits.Add((nearest, ceiling));
+                }
+            }
+        }
+
+        private int CategoryOf(Reference reference)
+        {
+            Element e = _doc.GetElement(reference.ElementId);
+            if (e is RevitLinkInstance link) e = link.GetLinkDocument()?.GetElement(reference.LinkedElementId);
+            return e?.Category == null ? 0 : RevitCompat.GetIdValue(e.Category.Id);
+        }
+
+        /// <summary>Name, area and height of the Revit room (host, then the given link) at the middle of <paramref name="room"/>.</summary>
+        private void ReadRevitRoomInfo(RoomPolygon room, int linkInstanceId, ModelRoomInfo info)
+        {
+            List<Vec2> middle = room.InteriorPoints(1);
+            if (middle.Count == 0) return;
+            RoomSelection found = FindRevitRoomAt(middle[0], room.FloorElevationM + 1.0, linkInstanceId);
+            if (found?.Polygon == null) return;
+            Document doc = found.LinkInstanceId == 0 ? _doc
+                : (_doc.GetElement(RevitCompat.ToElementId(found.LinkInstanceId)) as RevitLinkInstance)?.GetLinkDocument();
+            info.RevitRoomName = found.Name;
+            info.RevitRoomAreaM2 = found.Polygon.Area;
+            if (doc?.GetElement(RevitCompat.ToElementId(found.ElementId)) is Room r)
+                info.RevitRoomHeightM = UnitConversion.FtToM(r.UnboundedHeight);
         }
 
         private static RoomSelection RoomAt(Document doc, Transform xform, XYZ p, int linkInstanceId)

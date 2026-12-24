@@ -439,12 +439,13 @@ namespace SoundCalcs.Tests
             var single = JobInputBuilder.BuildRoomsAndReceivers(new[] { box },
                 new List<WallSegment2D> { Seg(0, 0, 10, 0), Seg(10, 0, 10, 8), Seg(10, 8, 0, 8), Seg(0, 8, 0, 0) }, settings);
             Assert.Single(single.Rooms);
-            Assert.Same(box, single.Rooms[0]);
+            Assert.Equal(box.Vertices, single.Rooms[0].Vertices);
+            Assert.NotSame(box, single.Rooms[0]);   // the job's heights must not end up on the stored boundary
             Assert.All(single.Receivers, r => Assert.Equal(0, r.RoomIndex));
         }
 
         [Fact]
-        public void ApplyCeilingHeights_UsesTallestSpeakerInRoom()
+        public void ApplyRoomSettings_UsesTallestSpeakerInRoom()
         {
             var room = new RoomPolygon
             {
@@ -456,7 +457,7 @@ namespace SoundCalcs.Tests
                 new SpeakerInstance { Position = new Vec3(2, 2, 3.1), ElevationFromLevelM = 3.1 },
                 new SpeakerInstance { Position = new Vec3(9, 9, 6.0), ElevationFromLevelM = 6.0 },  // outside
             };
-            JobInputBuilder.ApplyCeilingHeights(new[] { room }, speakers);
+            JobInputBuilder.ApplyRoomSettings(new[] { room }, speakers, null);
             Assert.Equal(3.1, room.CeilingHeightM, 9);
         }
 

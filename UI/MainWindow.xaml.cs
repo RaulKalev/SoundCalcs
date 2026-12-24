@@ -64,6 +64,8 @@ namespace SoundCalcs.UI
             if (Enum.TryParse(prefs.LastPage, out page)) ShowPage(page);
 
             SizeChanged += (s, e) => UpdateLayoutMode();
+            // The type card scrolls inside itself, so the table above it keeps a few rows in a low window
+            SpeakersPage.SizeChanged += (s, e) => SpeakerCard.MaxHeight = Math.Max(160, SpeakersPage.ActualHeight - 280);
             StateChanged += (s, e) => UpdateMaximizedState();
             PreviewKeyDown += OnPreviewKeyDown;
             Closing += OnClosing;
@@ -352,6 +354,30 @@ namespace SoundCalcs.UI
             _vm.RefreshSpeakersFromModel();
         }
 
+        private void AddSpeakersInBoundary_Click(object sender, RoutedEventArgs e) => _vm.AddSpeakersInBoundary();
+
+        private void UseLibraryEntry_Click(object sender, RoutedEventArgs e) => _vm.UseLibraryEntry();
+
+        private void SaveToLibrary_Click(object sender, RoutedEventArgs e) => _vm.SaveToLibrary();
+
+        private void DeleteLibraryEntry_Click(object sender, RoutedEventArgs e) => _vm.DeleteLibraryEntry();
+
+        private void BrowseDirectivity_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Directivity data (polar table)",
+                Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
+                CheckFileExists = true
+            };
+            if (dialog.ShowDialog(this) == true) _vm.SetDirectivityFile(dialog.FileName);
+        }
+
+        private void ClearDirectivity_Click(object sender, RoutedEventArgs e)
+        {
+            if (_vm.SelectedSpeakerGroup != null) _vm.SelectedSpeakerGroup.DirectivityFilePath = "";
+        }
+
         private void UseConeAngle_Click(object sender, RoutedEventArgs e)
         {
             _vm.SelectedSpeakerGroup?.ClearCoverage();
@@ -369,6 +395,11 @@ namespace SoundCalcs.UI
         private void EstimateRT60_Click(object sender, RoutedEventArgs e)
         {
             _vm.EstimateRT60();
+        }
+
+        private void ReadRooms_Click(object sender, RoutedEventArgs e)
+        {
+            _vm.ReadRoomsFromModel();
         }
 
         // ============ Run page ============

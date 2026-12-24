@@ -862,6 +862,17 @@
                                 </StackPanel>
                             </Button>
                             <Button
+                                Margin="0,0,8,0"
+                                AutomationProperties.Name="Add all speakers inside the boundary"
+                                Click="AddSpeakersInBoundary_Click"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="Add every speaker inside the boundary on its level, without picking. Data sockets and other devices of the category are left out">
+                                <StackPanel Orientation="Horizontal">
+                                    <materialDesign:PackIcon Kind="SelectAll" Style="{StaticResource ButtonIconLabel}" />
+                                    <TextBlock Text="All in boundary" />
+                                </StackPanel>
+                            </Button>
+                            <Button
                                 AutomationProperties.Name="Refresh speakers from the model"
                                 Click="RefreshSpeakers_Click"
                                 IsEnabled="{Binding CanRefreshSpeakers}"
@@ -940,13 +951,9 @@
                                             <DataTemplate>
                                                 <ComboBox
                                                     AutomationProperties.Name="Profile"
+                                                    ItemsSource="{Binding AvailableProfiles}"
                                                     SelectedItem="{Binding ProfileSource, UpdateSourceTrigger=PropertyChanged}"
-                                                    Style="{StaticResource Input.Combo.Cell}">
-                                                    <domain:ProfileSourceType>SimpleOmni</domain:ProfileSourceType>
-                                                    <domain:ProfileSourceType>SimpleConical</domain:ProfileSourceType>
-                                                    <domain:ProfileSourceType>WallMounted</domain:ProfileSourceType>
-                                                    <domain:ProfileSourceType>GllFile</domain:ProfileSourceType>
-                                                </ComboBox>
+                                                    Style="{StaticResource Input.Combo.Cell}" />
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
@@ -990,12 +997,6 @@
                                             <TextBlock Text="Directivity file (CSV)" ToolTip="Polar table: header 'angle,125,250,500,1k,2k,4k,8k', rows 0..180 degrees with attenuation in dB. Replaces the cone model." />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
-                                    <DataGridTextColumn
-                                        Width="180"
-                                        Binding="{Binding GllFilePath}"
-                                        EditingElementStyle="{StaticResource Grid.EditBox}"
-                                        ElementStyle="{StaticResource Grid.EditableText}"
-                                        Header="GLL file" />
                                 </DataGrid.Columns>
                             </DataGrid>
                             <!--  Empty state  -->
@@ -1012,18 +1013,20 @@
                                 <TextBlock
                                     Margin="0,4,0,0"
                                     Style="{StaticResource Type.Secondary}"
-                                    Text="Pick the speakers in the model. Speakers of the same family and type share one row."
+                                    Text="Add all speakers inside the boundary, or pick them in the model. Speakers of the same family and type share one row."
                                     TextAlignment="Center" />
                             </StackPanel>
                         </Grid>
                     </Border>
 
-                    <!--  Selected type: response and coverage per octave band, one field per band  -->
+                    <!--  Selected type: library, level, tilt and directivity, then response and coverage per octave band  -->
                     <Border
+                        x:Name="SpeakerCard"
                         Grid.Row="3"
                         Margin="0,12,0,0"
                         Style="{StaticResource Card}"
                         Visibility="{Binding SelectedSpeakerGroup, Converter={StaticResource NotEmptyToVis}}">
+                        <ScrollViewer Style="{StaticResource PageScroll}">
                         <StackPanel>
                             <TextBlock
                                 Style="{StaticResource Type.RowLabel}"
@@ -1031,8 +1034,151 @@
                                 TextTrimming="CharacterEllipsis"
                                 TextWrapping="NoWrap"
                                 ToolTip="{Binding SelectedSpeakerGroup.DisplayName}" />
-                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Per octave band. Select a row above to edit another type." />
+                            <TextBlock
+                                Style="{StaticResource Type.RowHint}"
+                                Text="{Binding SelectedSpeakerGroup.FamilyDataText}"
+                                ToolTip="Read from the family's parameters (power, sensitivity, coverage angle, manufacturer, model)"
+                                Visibility="{Binding SelectedSpeakerGroup.FamilyDataText, Converter={StaticResource NotEmptyToVis}}" />
+
+                            <!--  GLL files can't be read: say so where the profile is chosen  -->
+                            <TextBlock
+                                Margin="0,8,0,0"
+                                Foreground="{DynamicResource Status.Warning}"
+                                Style="{StaticResource Type.Secondary}"
+                                Text="GLL files can't be read, so this type is calculated as a generic 140° cone. Choose another profile, or a directivity CSV file below."
+                                TextWrapping="Wrap"
+                                Visibility="{Binding SelectedSpeakerGroup.IsGllFile, Converter={StaticResource BoolToVis}}" />
+
+                            <!--  Speaker library: product data reused in every project  -->
                             <DockPanel Margin="0,12,0,0">
+                                <Button
+                                    Height="28"
+                                    Click="SaveToLibrary_Click"
+                                    DockPanel.Dock="Right"
+                                    Style="{StaticResource Button.Plain}"
+                                    ToolTip="Save this type's data to your library under its manufacturer and model">
+                                    Save to library
+                                </Button>
+                                <Button
+                                    Height="28"
+                                    Margin="0,0,4,0"
+                                    AutomationProperties.Name="Delete from library"
+                                    Click="DeleteLibraryEntry_Click"
+                                    DockPanel.Dock="Right"
+                                    IsEnabled="{Binding HasLibraryEntry}"
+                                    Style="{StaticResource Button.Plain}"
+                                    ToolTip="Delete the chosen speaker from your library (you can undo this)">
+                                    Delete
+                                </Button>
+                                <Button
+                                    Height="28"
+                                    Margin="8,0,4,0"
+                                    AutomationProperties.Name="Use the library speaker"
+                                    Click="UseLibraryEntry_Click"
+                                    DockPanel.Dock="Right"
+                                    IsEnabled="{Binding HasLibraryEntry}"
+                                    Style="{StaticResource Button.Secondary}"
+                                    ToolTip="Give this type the chosen speaker's data. The tap power and tilt set here stay">
+                                    Use
+                                </Button>
+                                <TextBlock
+                                    Margin="0,0,8,0"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource Type.Label}"
+                                    Text="Library" />
+                                <ComboBox
+                                    MinWidth="80"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="Speaker library"
+                                    DisplayMemberPath="Name"
+                                    ItemsSource="{Binding SpeakerLibraryEntries}"
+                                    SelectedItem="{Binding SelectedLibraryEntry}"
+                                    Style="{StaticResource Input.Combo}" />
+                            </DockPanel>
+
+                            <!--  Level from sensitivity and tap power; tilt of wall speakers  -->
+                            <WrapPanel x:Name="SpeakerLevelFields" Margin="0,12,0,0">
+                                <StackPanel Margin="0,0,16,4" ToolTip="Datasheet sensitivity: dB at 1 m with 1 W">
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="Sensitivity" />
+                                    <StackPanel Margin="0,4,0,0" Orientation="Horizontal">
+                                        <TextBox
+                                            Width="72"
+                                            AutomationProperties.Name="Sensitivity in dB at 1 watt and 1 metre"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding SelectedSpeakerGroup.SensitivityText, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="dB" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,16,4" ToolTip="The power the speaker is tapped at">
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="Tap power" />
+                                    <StackPanel Margin="0,4,0,0" Orientation="Horizontal">
+                                        <TextBox
+                                            Width="72"
+                                            AutomationProperties.Name="Tap power in watts"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding SelectedSpeakerGroup.TapPowerText, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="W" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel
+                                    Margin="0,0,0,4"
+                                    Visibility="{Binding SelectedSpeakerGroup.IsWallMounted, Converter={StaticResource BoolToVis}}"
+                                    ToolTip="Wall-mounted speakers only: degrees below horizontal, negative tilts up">
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="Tilt down" />
+                                    <StackPanel Margin="0,4,0,0" Orientation="Horizontal">
+                                        <TextBox
+                                            Width="72"
+                                            AutomationProperties.Name="Tilt down in degrees"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding SelectedSpeakerGroup.TiltText, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="°" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </WrapPanel>
+                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding SelectedSpeakerGroup.LevelText}" />
+                            <!--  Shows the first invalid field; collapsed while all are valid  -->
+                            <TextBlock
+                                ui:FieldHint.For="{Binding ElementName=SpeakerLevelFields}"
+                                Style="{StaticResource Type.RowHint}"
+                                TextWrapping="Wrap" />
+
+                            <DockPanel Margin="0,12,0,0">
+                                <Button
+                                    Height="28"
+                                    AutomationProperties.Name="Clear the directivity file"
+                                    Click="ClearDirectivity_Click"
+                                    DockPanel.Dock="Right"
+                                    IsEnabled="{Binding SelectedSpeakerGroup.HasDirectivityFile}"
+                                    Style="{StaticResource Button.Plain}"
+                                    ToolTip="Back to the coverage angles">
+                                    Clear
+                                </Button>
+                                <Button
+                                    Height="28"
+                                    Margin="8,0,4,0"
+                                    AutomationProperties.Name="Choose a directivity CSV file"
+                                    Click="BrowseDirectivity_Click"
+                                    DockPanel.Dock="Right"
+                                    Style="{StaticResource Button.Secondary}"
+                                    ToolTip="Polar table: header 'angle,125,250,500,1k,2k,4k,8k', rows 0 to 180 degrees with attenuation in dB. Replaces the coverage angles.">
+                                    Browse…
+                                </Button>
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="Directivity file (CSV)" />
+                                    <TextBlock
+                                        Style="{StaticResource Type.RowHint}"
+                                        Text="{Binding SelectedSpeakerGroup.DirectivityFileText}"
+                                        TextTrimming="CharacterEllipsis"
+                                        TextWrapping="NoWrap"
+                                        ToolTip="{Binding SelectedSpeakerGroup.DirectivityFileText}" />
+                                </StackPanel>
+                            </DockPanel>
+
+                            <TextBlock
+                                Margin="0,12,0,0"
+                                Style="{StaticResource Type.RowHint}"
+                                Text="Per octave band:" />
+                            <DockPanel Margin="0,4,0,0">
                                 <ComboBox
                                     Width="200"
                                     VerticalAlignment="Center"
@@ -1127,6 +1273,7 @@
                                     TextWrapping="Wrap" />
                             </DockPanel>
                         </StackPanel>
+                        </ScrollViewer>
                     </Border>
                 </Grid>
 
@@ -1298,6 +1445,22 @@
                                     Style="{StaticResource Type.RowHint}"
                                     TextWrapping="Wrap" />
 
+                                <DockPanel Margin="0,14,0,0">
+                                    <ComboBox
+                                        Width="148"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="Background noise curve"
+                                        DockPanel.Dock="Right"
+                                        ItemsSource="{Binding AreaNoiseChoices}"
+                                        SelectedItem="{Binding AreaNoiseChoice, UpdateSourceTrigger=PropertyChanged}"
+                                        Style="{StaticResource Input.Combo}"
+                                        ToolTip="Fill the noise row with a standard NC or NR curve" />
+                                    <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Noise curve" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="NC or NR curve for the whole area. Rooms can have their own below." TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+
                                 <CheckBox
                                     Margin="0,14,0,0"
                                     IsChecked="{Binding AutoRt60PerRoom}"
@@ -1305,6 +1468,140 @@
                                     ToolTip="Estimate each room's RT60 from its own geometry and materials when the analysis runs (the RT60 values above are then not used)">
                                     <TextBlock Text="Estimate RT60 for each room when the analysis runs" TextWrapping="Wrap" />
                                 </CheckBox>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Rooms" />
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button
+                                        VerticalAlignment="Top"
+                                        Click="ReadRooms_Click"
+                                        DockPanel.Dock="Right"
+                                        Style="{StaticResource Button.Secondary}"
+                                        ToolTip="Measure each room's height up to the ceiling, floor or roof above it in the model and its links. Typed heights are kept">
+                                        <StackPanel Orientation="Horizontal">
+                                            <materialDesign:PackIcon Kind="ArrowExpandVertical" Style="{StaticResource ButtonIconLabel}" />
+                                            <TextBlock Text="Read heights" />
+                                        </StackPanel>
+                                    </Button>
+                                    <StackPanel Margin="0,0,16,0">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Ceiling height and noise per room" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="Type a height to replace the automatic one. Clear it to go back." TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <DataGrid
+                                    MaxHeight="260"
+                                    Margin="0,12,0,0"
+                                    AutomationProperties.Name="Rooms"
+                                    HorizontalScrollBarVisibility="Disabled"
+                                    ItemsSource="{Binding RoomRows}"
+                                    SelectedItem="{Binding SelectedRoomRow}"
+                                    Style="{StaticResource DataGrid.Edit}"
+                                    Visibility="{Binding RoomRows.Count, Converter={StaticResource CountToVis}}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn
+                                            Width="112"
+                                            Binding="{Binding RoomName, Mode=OneWay}"
+                                            ElementStyle="{StaticResource Grid.EditableText}"
+                                            Header="Room"
+                                            IsReadOnly="True" />
+                                        <DataGridTextColumn
+                                            Width="66"
+                                            Binding="{Binding FloorAreaText, Mode=OneWay}"
+                                            ElementStyle="{StaticResource Grid.ReadOnlyText}"
+                                            Header="Area"
+                                            IsReadOnly="True" />
+                                        <DataGridTextColumn
+                                            Width="82"
+                                            Binding="{Binding CeilingText, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
+                                            EditingElementStyle="{StaticResource Grid.EditBox.Number}"
+                                            ElementStyle="{StaticResource Grid.EditableText}">
+                                            <DataGridTextColumn.Header>
+                                                <TextBlock Text="Ceiling (m)" ToolTip="Height of the ceiling above the floor, 1.5 to 60 m. Clear the cell for the automatic height." />
+                                            </DataGridTextColumn.Header>
+                                        </DataGridTextColumn>
+                                        <DataGridTemplateColumn Width="106" Header="Noise">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <ComboBox
+                                                        AutomationProperties.Name="Room noise"
+                                                        ItemsSource="{Binding NoiseChoices}"
+                                                        SelectedItem="{Binding NoiseChoice, UpdateSourceTrigger=PropertyChanged}"
+                                                        Style="{StaticResource Input.Combo.Cell}" />
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTextColumn
+                                            Width="*"
+                                            MinWidth="78"
+                                            Binding="{Binding CeilingSourceText, Mode=OneWay}"
+                                            Header="Height from"
+                                            IsReadOnly="True">
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style BasedOn="{StaticResource Grid.ReadOnlyText}" TargetType="{x:Type TextBlock}">
+                                                    <Setter Property="ToolTip" Value="{Binding CeilingSourceTip}" />
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock
+                                    Margin="0,12,0,0"
+                                    Style="{StaticResource Type.Secondary}"
+                                    Text="The rooms are listed here once the boundary is selected."
+                                    Visibility="{Binding RoomRows.Count, Converter={StaticResource CountToVis}, ConverterParameter=Invert}" />
+
+                                <!--  The selected room's own noise per band  -->
+                                <StackPanel Margin="0,14,0,0" Visibility="{Binding HasSelectedRoomRow, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding SelectedRoomRow.RoomName, StringFormat='Noise in {0}'}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="Empty while the room uses the area's noise. Type a value to give it its own." TextWrapping="Wrap" />
+                                    <Grid x:Name="RoomNoiseTable" Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="84" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Grid.Resources>
+                                            <Style BasedOn="{StaticResource Type.Caption}" TargetType="{x:Type TextBlock}">
+                                                <Setter Property="Margin" Value="0,0,4,4" />
+                                                <Setter Property="TextAlignment" Value="Center" />
+                                            </Style>
+                                        </Grid.Resources>
+                                        <TextBlock Grid.Column="0" TextAlignment="Left" Text="Hz" />
+                                        <TextBlock Grid.Column="1" Text="125" />
+                                        <TextBlock Grid.Column="2" Text="250" />
+                                        <TextBlock Grid.Column="3" Text="500" />
+                                        <TextBlock Grid.Column="4" Text="1k" />
+                                        <TextBlock Grid.Column="5" Text="2k" />
+                                        <TextBlock Grid.Column="6" Text="4k" />
+                                        <TextBlock Grid.Column="7" Text="8k" />
+                                        <TextBlock Grid.Row="1" VerticalAlignment="Center" Style="{StaticResource Type.Label}" Text="Noise (dB)" />
+                                        <TextBox Grid.Row="1" Grid.Column="1" AutomationProperties.Name="Room noise at 125 Hz" Style="{StaticResource Input.Band}" Text="{Binding SelectedRoomRow.RoomNoise[0], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                        <TextBox Grid.Row="1" Grid.Column="2" AutomationProperties.Name="Room noise at 250 Hz" Style="{StaticResource Input.Band}" Text="{Binding SelectedRoomRow.RoomNoise[1], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                        <TextBox Grid.Row="1" Grid.Column="3" AutomationProperties.Name="Room noise at 500 Hz" Style="{StaticResource Input.Band}" Text="{Binding SelectedRoomRow.RoomNoise[2], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                        <TextBox Grid.Row="1" Grid.Column="4" AutomationProperties.Name="Room noise at 1 kHz" Style="{StaticResource Input.Band}" Text="{Binding SelectedRoomRow.RoomNoise[3], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                        <TextBox Grid.Row="1" Grid.Column="5" AutomationProperties.Name="Room noise at 2 kHz" Style="{StaticResource Input.Band}" Text="{Binding SelectedRoomRow.RoomNoise[4], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                        <TextBox Grid.Row="1" Grid.Column="6" AutomationProperties.Name="Room noise at 4 kHz" Style="{StaticResource Input.Band}" Text="{Binding SelectedRoomRow.RoomNoise[5], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                        <TextBox Grid.Row="1" Grid.Column="7" Margin="0" AutomationProperties.Name="Room noise at 8 kHz" Style="{StaticResource Input.Band}" Text="{Binding SelectedRoomRow.RoomNoise[6], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                    </Grid>
+                                    <TextBlock
+                                        Margin="0,8,0,0"
+                                        ui:FieldHint.For="{Binding ElementName=RoomNoiseTable}"
+                                        Style="{StaticResource Type.RowHint}"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 
@@ -1431,7 +1728,7 @@
                                         Style="{StaticResource Input.Text}"
                                         Tag="Parameter name"
                                         Text="{Binding AbLineParameterName, UpdateSourceTrigger=PropertyChanged}"
-                                        ToolTip="Name of the Revit instance parameter that holds the A/B line value (e.g. 'A' or 'B'). Leave empty to disable A/B filtering." />
+                                        ToolTip="Name of the Revit instance parameter that holds the A/B line value (e.g. 'A', 'Line B' or '3-A'). Leave empty to disable A/B filtering." />
                                     <StackPanel Style="{StaticResource SettingText}">
                                         <TextBlock Style="{StaticResource Type.RowLabel}" Text="A/B line parameter" />
                                         <TextBlock Style="{StaticResource Type.RowHint}" Text="Instance parameter with the speaker's line. Leave empty to turn off." />

@@ -31,17 +31,22 @@ namespace SoundCalcs.Compute
         /// <param name="backgroundNoiseByBand">Per-band ambient noise in dB SPL (7 elements).</param>
         /// <param name="rt60ByBand">Per-band RT60 in seconds (7 elements); only used without modulation data.</param>
         /// <param name="speechWeightType">Male or Female speech weighting (default Male).</param>
+        /// <param name="rooms">The job's rooms: a receiver in a room with its own background noise uses that.</param>
         public static void Calculate(
             List<ReceiverResult> results,
             List<ReceiverBandData> bandData,
             double[] backgroundNoiseByBand,
             double[] rt60ByBand,
-            SpeechWeightType speechWeightType = SpeechWeightType.Male)
+            SpeechWeightType speechWeightType = SpeechWeightType.Male,
+            IList<RoomPolygon> rooms = null)
         {
             for (int i = 0; i < results.Count; i++)
             {
+                int ri = results[i].RoomIndex;
+                double[] own = rooms != null && ri >= 0 && ri < rooms.Count ? rooms[ri].BackgroundNoiseByBand : null;
+                double[] noise = own != null && own.Length == OctaveBands.Count ? own : backgroundNoiseByBand;
                 results[i].Sti = Math.Round(
-                    ComputeSti(bandData[i], backgroundNoiseByBand, rt60ByBand, speechWeightType), 3);
+                    ComputeSti(bandData[i], noise, rt60ByBand, speechWeightType), 3);
             }
         }
 

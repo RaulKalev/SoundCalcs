@@ -46,6 +46,15 @@ namespace SoundCalcs.Domain
 
         public static PolarTable Load(string path) => Parse(File.ReadAllText(path));
 
+        /// <summary>Loads a table, or says why it can't be used.</summary>
+        public static bool TryLoad(string path, out PolarTable table, out string error)
+        {
+            table = null;
+            error = null;
+            try { table = Load(path); return true; }
+            catch (Exception ex) { error = ex.Message; return false; }
+        }
+
         public static PolarTable Parse(string text)
         {
             var lines = text.Split('\n').Select(l => l.Trim().TrimEnd('\r'))

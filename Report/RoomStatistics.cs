@@ -53,7 +53,14 @@ namespace SoundCalcs.Report
         /// <summary>Speakers whose position lies in this room.</summary>
         public int SpeakerCount { get; set; }
 
-        /// <summary>A-weighted background noise of the job (dBA), for the signal-to-noise criterion.</summary>
+        /// <summary>Where the ceiling height came from; null when not recorded.</summary>
+        public CeilingHeightSource? CeilingSource { get; set; }
+
+        /// <summary>Background noise per band used in this room, and whether it is the room's own rather than the area's.</summary>
+        public double[] BackgroundByBand { get; set; }
+        public bool OwnBackground { get; set; }
+
+        /// <summary>A-weighted background noise in this room (dBA), for the signal-to-noise criterion.</summary>
         public double BackgroundDbA { get; set; }
 
         public Dictionary<VisualizationMode, ModeStatistics> Modes { get; set; } =
@@ -118,7 +125,7 @@ namespace SoundCalcs.Report
             var rooms = output?.Rooms != null && output.Rooms.Count > 0 ? output.Rooms : input?.Rooms ?? new List<RoomPolygon>();
             var results = output?.Results ?? new List<ReceiverResult>();
             double[] jobRt = input?.Environment?.RT60ByBand ?? OctaveBands.DefaultRT60;
-            double bgA = AWeightedDb(input?.Environment?.BackgroundNoiseByBand ?? OctaveBands.DefaultBackgroundNoise);
+            double[] jobNoise = input?.Environment?.BackgroundNoiseByBand ?? OctaveBands.DefaultBackgroundNoise;
 
             var byRoom = new Dictionary<int, List<int>>();
             for (int i = 0; i < results.Count; i++)
@@ -145,7 +152,10 @@ namespace SoundCalcs.Report
                     Rt60ByBand = (double[])(room?.RT60ByBand ?? jobRt).Clone(),
                     Rt60Estimated = room?.RT60ByBand != null,
                     ReceiverCount = idx.Count,
-                    BackgroundDbA = bgA,
+                    CeilingSource = room?.CeilingSource,
+                    BackgroundByBand = (double[])(room?.BackgroundNoiseByBand ?? jobNoise).Clone(),
+                    OwnBackground = room?.BackgroundNoiseByBand != null,
+                    BackgroundDbA = AWeightedDb(room?.BackgroundNoiseByBand ?? jobNoise),
                     ResultIndices = idx
                 };
                 if (room != null && input?.Sources != null)

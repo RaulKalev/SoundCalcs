@@ -19,10 +19,10 @@ namespace SoundCalcs.Domain
 
         /// <summary>
         /// Facing direction sent to the compute engine. Wall-mounted speakers aim
-        /// horizontally along their per-instance drag line; omni / conical speakers
+        /// along their per-instance drag line, tilted down by <paramref name="tiltDownDeg"/>; omni / conical speakers
         /// are ceiling-mounted and always aim straight down.
         /// </summary>
-        public static Vec3 ResolveFacing(ProfileSourceType profileSource, Vec3 instanceFacing)
+        public static Vec3 ResolveFacing(ProfileSourceType profileSource, Vec3 instanceFacing, double tiltDownDeg = 0)
         {
             if (IsAimAdjustable(profileSource))
             {
@@ -30,7 +30,10 @@ namespace SoundCalcs.Domain
                 double hy = instanceFacing.Y;
                 double hLen = Math.Sqrt(hx * hx + hy * hy);
                 if (hLen < 1e-6) { hx = 1.0; hy = 0.0; hLen = 1.0; }
-                return new Vec3(hx / hLen, hy / hLen, 0);
+                if (tiltDownDeg == 0) return new Vec3(hx / hLen, hy / hLen, 0);
+                // 89° at most: straight down would lose the direction the speaker faces
+                double tilt = Math.Max(-89, Math.Min(89, tiltDownDeg)) * Math.PI / 180;
+                return new Vec3(hx / hLen * Math.Cos(tilt), hy / hLen * Math.Cos(tilt), -Math.Sin(tilt));
             }
 
             return new Vec3(0, 0, -1);
@@ -154,29 +157,50 @@ namespace SoundCalcs.Domain
         }
 
         /// <summary>
-        /// Derive ceiling height per room from the tallest ceiling-mounted speaker in it.
-        /// Pass only ceiling speakers (omni / conical / GLL): a wall-mounted speaker at
-        /// 2.2 m says nothing about the ceiling. Rooms with none keep the default.
+        /// Give each room its ceiling height, background noise and name. The height is, in this order: typed by the
+        /// user; a ceiling element read from the model; the tallest ceiling speaker; the slab or roof read from the
+        /// model, or the Revit room's upper limit; else unknown (the calculation then uses 3 m). A slab comes after the
+        /// speakers because a suspended ceiling is often missing from the model, but its speakers are not.
+        /// Pass only ceiling speakers (omni / conical / GLL): a wall-mounted speaker at 2.2 m says nothing about the
+        /// ceiling.
         /// </summary>
-        public static void ApplyCeilingHeights(
-            IEnumerable<RoomPolygon> rooms, IEnumerable<SpeakerInstance> ceilingSpeakers)
+        public static void ApplyRoomSettings(
+            IEnumerable<RoomPolygon> rooms, IEnumerable<SpeakerInstance> ceilingSpeakers, IEnumerable<RoomSettings> settings)
         {
             var speakerList = ceilingSpeakers.ToList();
+            var settingsList = (settings ?? Enumerable.Empty<RoomSettings>()).ToList();
             foreach (RoomPolygon room in rooms)
             {
-                double maxElevation = 0;
-                foreach (SpeakerInstance inst in speakerList)
-                {
-                    if (!room.ContainsSpeakerPosition(inst.Position)) continue;
-                    // Only speakers on this room's level: one on the floor above stands over it in plan too
-                    if (!string.IsNullOrEmpty(inst.LevelName) && Math.Abs(inst.LevelElevationM - room.FloorElevationM) > 0.5)
-                        continue;
-                    double h = inst.Position.Z - room.FloorElevationM;
-                    if (h > maxElevation) maxElevation = h;
-                }
-                if (maxElevation > 0.5)
-                    room.CeilingHeightM = maxElevation;
+                RoomSettings own = RoomSettings.For(room, settingsList);
+                double bySpeakers = HighestSpeaker(room, speakerList);
+                double model = own?.ModelHeightM ?? 0;
+
+                (double h, CeilingHeightSource source) =
+                    own?.CeilingHeightM > 0.5 ? (own.CeilingHeightM.Value, CeilingHeightSource.Entered)
+                    : model > 0.5 && own.ModelHeightSource == CeilingHeightSource.ModelCeiling ? (model, own.ModelHeightSource)
+                    : bySpeakers > 0.5 ? (bySpeakers, CeilingHeightSource.Speakers)
+                    : model > 0.5 ? (model, own.ModelHeightSource)
+                    : (0.0, CeilingHeightSource.Assumed);
+                room.CeilingHeightM = h;
+                room.CeilingSource = source;
+                room.BackgroundNoiseByBand = (double[])own?.BackgroundNoiseByBand?.Clone();
+                if (!string.IsNullOrWhiteSpace(own?.Name)) room.Name = own.Name;
             }
+        }
+
+        /// <summary>Height of the tallest given speaker above the room's floor; 0 when none is in the room.</summary>
+        private static double HighestSpeaker(RoomPolygon room, List<SpeakerInstance> speakers)
+        {
+            double max = 0;
+            foreach (SpeakerInstance inst in speakers)
+            {
+                if (!room.ContainsSpeakerPosition(inst.Position)) continue;
+                // Only speakers on this room's level: one on the floor above stands over it in plan too
+                if (!string.IsNullOrEmpty(inst.LevelName) && Math.Abs(inst.LevelElevationM - room.FloorElevationM) > 0.5)
+                    continue;
+                max = Math.Max(max, inst.Position.Z - room.FloorElevationM);
+            }
+            return max;
         }
 
         /// <summary>
@@ -243,39 +267,7 @@ namespace SoundCalcs.Domain
 
             foreach (RoomPolygon boundary in boundaries)
             {
-                var detected = (enclosingSegments != null && enclosingSegments.Count >= 3
-                        ? RoomDetector.DetectRooms(enclosingSegments, boundary.FloorElevationM)
-                        : new List<RoomPolygon>())
-                    .Where(r => r.Area >= 1.0 && boundary.ContainsPoint(VertexCentroid(r)))
-                    .ToList();
-
-                var group = new List<RoomPolygon>();
-                bool single = detected.Count == 0 || (detected.Count == 1 && detected[0].Area > 0.9 * boundary.Area);
-                if (single)
-                {
-                    group.Add(boundary);
-                }
-                else
-                {
-                    for (int i = 0; i < detected.Count; i++)
-                        detected[i].Name = $"{boundary.Name} – Room {i + 1}";
-                    group.AddRange(detected);
-                    double remainder = boundary.Area - detected.Sum(r => r.Area);
-                    if (remainder > 1.0)
-                    {
-                        // The boundary with the rooms cut out: its points, perimeter and ceiling speakers are the
-                        // open area's own, not the rooms'
-                        group.Add(new RoomPolygon
-                        {
-                            Vertices = boundary.Vertices.ToList(),
-                            Holes = detected.Select(r => r.Vertices.ToList()).ToList(),
-                            FloorElevationM = boundary.FloorElevationM,
-                            Name = $"{boundary.Name} – Open area",
-                            AreaOverrideM2 = remainder
-                        });
-                    }
-                }
-
+                List<RoomPolygon> group = SplitBoundary(boundary, enclosingSegments);
                 int first = rooms.Count;
                 rooms.AddRange(group);
 
@@ -287,6 +279,49 @@ namespace SoundCalcs.Domain
             }
 
             return (rooms, receivers);
+        }
+
+        /// <summary>The rooms the calculation splits the boundaries into, without receivers (for the Room page).</summary>
+        public static List<RoomPolygon> BuildRooms(IEnumerable<RoomPolygon> boundaries, List<WallSegment2D> enclosingSegments) =>
+            boundaries.SelectMany(b => SplitBoundary(b, enclosingSegments)).ToList();
+
+        /// <summary>The rooms the enclosing walls form in one boundary, then its open remainder.</summary>
+        private static List<RoomPolygon> SplitBoundary(RoomPolygon boundary, List<WallSegment2D> enclosingSegments)
+        {
+            var detected = (enclosingSegments != null && enclosingSegments.Count >= 3
+                    ? RoomDetector.DetectRooms(enclosingSegments, boundary.FloorElevationM)
+                    : new List<RoomPolygon>())
+                .Where(r => r.Area >= 1.0 && boundary.ContainsPoint(VertexCentroid(r)))
+                .ToList();
+
+            var group = new List<RoomPolygon>();
+            bool single = detected.Count == 0 || (detected.Count == 1 && detected[0].Area > 0.9 * boundary.Area);
+            if (single)
+            {
+                // A copy: heights and noise are set on the job's rooms, never on the stored boundary
+                group.Add(boundary.Clone());
+            }
+            else
+            {
+                for (int i = 0; i < detected.Count; i++)
+                    detected[i].Name = $"{boundary.Name} – Room {i + 1}";
+                group.AddRange(detected);
+                double remainder = boundary.Area - detected.Sum(r => r.Area);
+                if (remainder > 1.0)
+                {
+                    // The boundary with the rooms cut out: its points, perimeter and ceiling speakers are the
+                    // open area's own, not the rooms'
+                    group.Add(new RoomPolygon
+                    {
+                        Vertices = boundary.Vertices.ToList(),
+                        Holes = detected.Select(r => r.Vertices.ToList()).ToList(),
+                        FloorElevationM = boundary.FloorElevationM,
+                        Name = $"{boundary.Name} – Open area",
+                        AreaOverrideM2 = remainder
+                    });
+                }
+            }
+            return group;
         }
 
         /// <summary>Index in <paramref name="group"/> of the room containing p, else the nearest one.</summary>
@@ -362,14 +397,24 @@ namespace SoundCalcs.Domain
         /// <summary>
         /// Whether an A/B line parameter value means <paramref name="line"/> ("A" or "B"): "A", "a", " A ",
         /// "A-line", "A line", "Line A" all mean A; "AB" or "Bar" mean neither.
+        /// A device number with the line at the end ("3-A", "KÕ-3-A", "3A") counts too. A leading line letter wins.
         /// </summary>
         public static bool IsOnLine(string abLine, string line)
         {
             if (string.IsNullOrWhiteSpace(abLine) || string.IsNullOrEmpty(line)) return false;
             string v = abLine.Trim();
             if (v.StartsWith("line", StringComparison.OrdinalIgnoreCase)) v = v.Substring(4).Trim(' ', '-', '_', ':');
-            if (v.Length == 0 || !string.Equals(v.Substring(0, 1), line, StringComparison.OrdinalIgnoreCase)) return false;
-            return v.Length == 1 || !char.IsLetterOrDigit(v[1]);
+            if (v.Length == 0) return false;
+
+            char letter = v[0];
+            bool leads = char.IsLetter(letter) && (v.Length == 1 || !char.IsLetterOrDigit(v[1]));
+            if (!leads)
+            {
+                // The line ends the value, after a separator or straight after a number.
+                letter = v[v.Length - 1];
+                if (!char.IsLetter(letter) || v.Length < 2 || char.IsLetter(v[v.Length - 2])) return false;
+            }
+            return string.Equals(letter.ToString(), line, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

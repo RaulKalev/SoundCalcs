@@ -7,6 +7,7 @@ namespace SoundCalcs.CompileCheck
         internal static readonly MaterialDesignThemes.Wpf.PackIconKind[] Used =
         {
             MaterialDesignThemes.Wpf.PackIconKind.AlertCircle,
+            MaterialDesignThemes.Wpf.PackIconKind.ArrowExpandVertical,
             MaterialDesignThemes.Wpf.PackIconKind.ArrowRight,
             MaterialDesignThemes.Wpf.PackIconKind.AutoFix,
             MaterialDesignThemes.Wpf.PackIconKind.CalculatorVariantOutline,
@@ -35,6 +36,7 @@ namespace SoundCalcs.CompileCheck
             MaterialDesignThemes.Wpf.PackIconKind.PlaylistPlay,
             MaterialDesignThemes.Wpf.PackIconKind.Plus,
             MaterialDesignThemes.Wpf.PackIconKind.Refresh,
+            MaterialDesignThemes.Wpf.PackIconKind.SelectAll,
             MaterialDesignThemes.Wpf.PackIconKind.SpeakerMultiple,
             MaterialDesignThemes.Wpf.PackIconKind.StopCircleOutline,
             MaterialDesignThemes.Wpf.PackIconKind.TrashCanOutline,
