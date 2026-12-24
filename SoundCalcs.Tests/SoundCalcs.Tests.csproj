@@ -44,6 +44,8 @@
     <Compile Include="../Compute/GllStubProvider.cs" />
     <Compile Include="../Compute/DirectivityProviderFactory.cs" />
     <Compile Include="../Compute/SPLCalculator.cs" />
+    <Compile Include="../Compute/WallTree.cs" />
+    <Compile Include="../Compute/LitRegion.cs" />
     <Compile Include="../Compute/STICalculator.cs" />
     <Compile Include="../Compute/RoomAcoustics.cs" />
     <Compile Include="../Compute/PolarTableProvider.cs" />
