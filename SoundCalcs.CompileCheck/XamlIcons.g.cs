@@ -10,6 +10,7 @@ namespace SoundCalcs.CompileCheck
             MaterialDesignThemes.Wpf.PackIconKind.ArrowExpandVertical,
             MaterialDesignThemes.Wpf.PackIconKind.ArrowRight,
             MaterialDesignThemes.Wpf.PackIconKind.AutoFix,
+            MaterialDesignThemes.Wpf.PackIconKind.BookOpenVariant,
             MaterialDesignThemes.Wpf.PackIconKind.CalculatorVariantOutline,
             MaterialDesignThemes.Wpf.PackIconKind.ChartBoxOutline,
             MaterialDesignThemes.Wpf.PackIconKind.CheckCircle,

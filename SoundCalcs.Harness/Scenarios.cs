@@ -148,6 +148,7 @@ namespace SoundCalcs.Harness
                 WideOpening(),
                 CompareLayouts(),
                 DirectivityData(),
+                LibrarySpeaker(),
                 ReverberantRoom(),
                 RoomShape(),
                 StiReference(),
@@ -1466,6 +1467,74 @@ namespace SoundCalcs.Harness
                             $"max difference {CheckContext.F(diff)} dB");
                     }
                     finally { File.Delete(tmp); }
+                }
+            };
+        }
+
+        // -----------------------------------------------------------------
+        // 5g. A speaker of the library: the data sheet's numbers must come out of the calculation
+        // -----------------------------------------------------------------
+        static Scenario LibrarySpeaker()
+        {
+            SpeakerLibraryEntry Product(string model) => SpeakerCatalogue.All.Single(e => e.Model == model);
+            SpeakerProfileMapping At(string model, double watts, string key) =>
+                SpeakerLibrary.Apply(Product(model), new SpeakerProfileMapping { TypeKey = key, TapPowerW = watts });
+            const double height = 4.0, ear = 1.2;
+            var spec = new ScenarioSpec
+            {
+                Name = "library_speaker",
+                Description = "Library speaker Bosch LBC3086/41 tapped at 3 W in the ceiling at 4 m of an open 16×16 m area, Draft: straight " +
+                              "below it every octave band must have the data sheet's level (1 W in the octave, 1 m) for a seventh of 3 W, " +
+                              "and −6 dB at half the sheet's opening angle.",
+                Boundary = ScenarioSpec.Rectangle(-8, -8, 8, 8),
+                ReceiverHeightM = ear,
+                Quality = CalculationQuality.Draft,
+                Speakers = { new SpeakerSpec { X = 0.25, Y = 0.25, HeightM = height, Profile = At("LBC3086/41", 3, "Ceiling speaker : 6 W") } }
+            };
+
+            return new Scenario
+            {
+                Spec = spec,
+                ViewerModes = new[] { VisualizationMode.SPL, VisualizationMode.SPL_4k },
+                Checks = (run, ctx) =>
+                {
+                    var air = Air(run.Spec);
+                    // The sheet's level brought to the receiver: 3 W of pink noise put 3/7 W into each octave
+                    double OnAxis(ScenarioRun rr, ReceiverResult r, double sheetDb, double watts, int k)
+                    {
+                        double d = Dist(r.Position, rr.Input.Sources[0].Position);
+                        return sheetDb + 10 * Math.Log10(watts / 7) - 20 * Math.Log10(d) - air[k] * d;
+                    }
+                    double Angle(ScenarioRun rr, ReceiverResult r) { var v = r.Position - rr.Input.Sources[0].Position; return Math.Acos(-v.Z / v.Length) * 180 / Math.PI; }
+
+                    SpeakerSheet sheet = Product("LBC3086/41").Sheet;
+                    ReceiverResult below = run.Output.Results.OrderBy(r => Angle(run, r)).First();
+                    ctx.Assert("a receiver straight below the speaker", Angle(run, below) < 3, $"{CheckContext.F(Angle(run, below))}° off the axis");
+                    double worst = Enumerable.Range(0, 7).Max(k => Math.Abs(below.SplDbByBand[k] - OnAxis(run, below, sheet.OctaveSplDb[k].Value, 3, k)));
+                    ctx.Assert("on the axis every octave has the data sheet's level (±0.15 dB)", worst <= 0.15, $"worst {CheckContext.F(worst)} dB");
+
+                    var fails = new List<string>();
+                    for (int k = 4; k < 7; k++)
+                    {
+                        double half = sheet.HorizontalDeg[k].Value / 2;
+                        var near = run.Output.Results.Where(r => Math.Abs(Angle(run, r) - half) < 1.5).ToList();
+                        if (near.Count == 0) { fails.Add($"{OctaveBands.Labels[k]} Hz: no receiver at {half}°"); continue; }
+                        double e = near.Average(r => r.SplDbByBand[k] - OnAxis(run, r, sheet.OctaveSplDb[k].Value, 3, k));
+                        if (Math.Abs(e + 6.02) > 0.8) fails.Add($"{OctaveBands.Labels[k]} Hz: {CheckContext.F(e)} dB at {half}°");
+                    }
+                    ctx.Assert("2, 4 and 8 kHz are −6 dB at half the sheet's opening angle", fails.Count == 0, string.Join("; ", fails));
+
+                    // A cabinet whose sheet gives no 125 Hz level
+                    var cabinetSpec = run.Spec.Clone("_cabinet");
+                    cabinetSpec.Speakers[0].Profile = At("LBC3018/01", 6, "Cabinet : 6 W");
+                    var cabinet = ScenarioRun.Execute(cabinetSpec);
+                    ReceiverResult c = cabinet.Output.Results.OrderBy(r => Angle(cabinet, r)).First();
+                    double?[] levels = Product("LBC3018/01").Sheet.OctaveSplDb;
+                    worst = Enumerable.Range(1, 6).Max(k => Math.Abs(c.SplDbByBand[k] - OnAxis(cabinet, c, levels[k].Value, 6, k)));
+                    ctx.Assert("a sheet without a 125 Hz level: the other octaves keep theirs (±0.15 dB)", worst <= 0.15, $"worst {CheckContext.F(worst)} dB");
+                    ctx.Assert("… and 125 Hz is silent", c.SplDbByBand[0] < c.SplDbByBand[3] - 38, $"125 Hz {CheckContext.F(c.SplDbByBand[0])} dB, 1 kHz {CheckContext.F(c.SplDbByBand[3])} dB");
+                    ctx.Assert("a cabinet for ceiling and wall is aimed straight down unless the type hangs on a wall",
+                        cabinet.Input.Sources[0].FacingDirection.Z < -0.999, $"facing {cabinet.Input.Sources[0].FacingDirection}");
                 }
             };
         }

@@ -929,23 +929,42 @@
                         Margin="0,0,0,12"
                         Padding="0,2"
                         Style="{StaticResource Card}">
-                        <DockPanel Style="{StaticResource SettingRow}">
-                            <ComboBox
-                                x:Name="CategoryCombo"
-                                Width="220"
-                                VerticalAlignment="Center"
-                                AutomationProperties.Name="Speaker category"
-                                DisplayMemberPath="Label"
-                                DockPanel.Dock="Right"
-                                ItemsSource="{Binding SpeakerCategoryOptions}"
-                                SelectedValue="{Binding SpeakerCategoryName}"
-                                SelectedValuePath="Key"
-                                Style="{StaticResource Input.Combo}" />
-                            <StackPanel Style="{StaticResource SettingText}">
-                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="Speaker category" />
-                                <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding PickedSpeakerSummary}" />
-                            </StackPanel>
-                        </DockPanel>
+                        <StackPanel>
+                            <DockPanel Style="{StaticResource SettingRow}">
+                                <ComboBox
+                                    x:Name="CategoryCombo"
+                                    Width="220"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="Speaker category"
+                                    DisplayMemberPath="Label"
+                                    DockPanel.Dock="Right"
+                                    ItemsSource="{Binding SpeakerCategoryOptions}"
+                                    SelectedValue="{Binding SpeakerCategoryName}"
+                                    SelectedValuePath="Key"
+                                    Style="{StaticResource Input.Combo}" />
+                                <StackPanel Style="{StaticResource SettingText}">
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Speaker category" />
+                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding PickedSpeakerSummary}" />
+                                </StackPanel>
+                            </DockPanel>
+                            <Rectangle Style="{StaticResource Hairline}" />
+                            <DockPanel Style="{StaticResource SettingRow}">
+                                <Button
+                                    Height="28"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="Open the speaker library"
+                                    Click="SpeakerLibrary_Click"
+                                    DockPanel.Dock="Right"
+                                    Style="{StaticResource Button.Secondary}"
+                                    ToolTip="Speakers with their data sheets: look, search, add your own">
+                                    Open…
+                                </Button>
+                                <StackPanel Style="{StaticResource SettingText}">
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Speaker library" />
+                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding LibrarySummary}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </StackPanel>
                     </Border>
 
                     <Border
@@ -1057,7 +1076,7 @@
                         </Grid>
                     </Border>
 
-                    <!--  Selected type: library, level, tilt and directivity, then response and coverage per octave band  -->
+                    <!--  Selected type: library speaker, level, tilt and directivity, then response and coverage per octave band  -->
                     <Border
                         x:Name="SpeakerCard"
                         Grid.Row="3"
@@ -1087,7 +1106,7 @@
                                 TextWrapping="Wrap"
                                 Visibility="{Binding SelectedSpeakerGroup.IsGllFile, Converter={StaticResource BoolToVis}}" />
 
-                            <!--  Speaker library: product data reused in every project  -->
+                            <!--  Library speaker: acoustic data from a data sheet, chosen in the library window  -->
                             <DockPanel Margin="0,12,0,0">
                                 <Button
                                     Height="28"
@@ -1099,44 +1118,35 @@
                                 </Button>
                                 <Button
                                     Height="28"
-                                    Margin="0,0,4,0"
-                                    AutomationProperties.Name="Delete from library"
-                                    Click="DeleteLibraryEntry_Click"
-                                    DockPanel.Dock="Right"
-                                    IsEnabled="{Binding HasLibraryEntry}"
-                                    Style="{StaticResource Button.Plain}"
-                                    ToolTip="Delete the chosen speaker from your library (you can undo this)">
-                                    Delete
-                                </Button>
-                                <Button
-                                    Height="28"
                                     Margin="8,0,4,0"
-                                    AutomationProperties.Name="Use the library speaker"
-                                    Click="UseLibraryEntry_Click"
+                                    AutomationProperties.Name="Choose a speaker from the library"
+                                    Click="ChooseFromLibrary_Click"
                                     DockPanel.Dock="Right"
-                                    IsEnabled="{Binding HasLibraryEntry}"
                                     Style="{StaticResource Button.Secondary}"
-                                    ToolTip="Give this type the chosen speaker's data. The tap power and tilt set here stay">
-                                    Use
+                                    ToolTip="Give this type the data of a speaker in the library. The tap power and tilt set here stay">
+                                    Choose…
                                 </Button>
-                                <TextBlock
-                                    Margin="0,0,8,0"
-                                    VerticalAlignment="Center"
-                                    Style="{StaticResource Type.Label}"
-                                    Text="Library" />
-                                <ComboBox
-                                    MinWidth="80"
-                                    VerticalAlignment="Center"
-                                    AutomationProperties.Name="Speaker library"
-                                    DisplayMemberPath="Name"
-                                    ItemsSource="{Binding SpeakerLibraryEntries}"
-                                    SelectedItem="{Binding SelectedLibraryEntry}"
-                                    Style="{StaticResource Input.Combo}" />
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="Library speaker" />
+                                    <TextBlock
+                                        Style="{StaticResource Type.RowHint}"
+                                        Text="{Binding SelectedSpeakerGroup.ProductText}"
+                                        TextTrimming="CharacterEllipsis"
+                                        TextWrapping="NoWrap"
+                                        ToolTip="{Binding SelectedSpeakerGroup.ProductText}" />
+                                    <TextBlock
+                                        Style="{StaticResource Type.RowHint}"
+                                        Text="{Binding SelectedSpeakerGroup.ProductSourceText}"
+                                        TextTrimming="CharacterEllipsis"
+                                        TextWrapping="NoWrap"
+                                        ToolTip="{Binding SelectedSpeakerGroup.ProductSourceText}"
+                                        Visibility="{Binding SelectedSpeakerGroup.ProductSourceText, Converter={StaticResource NotEmptyToVis}}" />
+                                </StackPanel>
                             </DockPanel>
 
                             <!--  Level from sensitivity and tap power; tilt of wall speakers  -->
                             <WrapPanel x:Name="SpeakerLevelFields" Margin="0,12,0,0">
-                                <StackPanel Margin="0,0,16,4" ToolTip="Datasheet sensitivity: dB at 1 m with 1 W">
+                                <StackPanel Margin="0,0,16,4" ToolTip="dB at 1 m with 1 W over all octave bands together. For a library speaker with octave levels it is their mean energy, usually a few dB above the 1 kHz value printed on the sheet">
                                     <TextBlock Style="{StaticResource Type.Label}" Text="Sensitivity" />
                                     <StackPanel Margin="0,4,0,0" Orientation="Horizontal">
                                         <TextBox

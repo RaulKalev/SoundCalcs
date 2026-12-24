@@ -114,6 +114,25 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
+        public void BuiltInProducts_AreOffered_ButNeverChosenByThemselves()
+        {
+            _options.Update(Rooms, new SpeakerTypeGroup[0], SpeakerLibrary.WithCatalogue(null), _criteria, null);
+            Assert.Equal(SpeakerCatalogue.All.Count, _options.Speakers.Count);
+            Assert.Null(_options.Speaker);
+            Assert.Equal("Choose a speaker.", _options.BlockedReason);
+
+            var own = new SpeakerLibraryEntry { Name = "Own", Data = new SpeakerProfileMapping { OnAxisSplDb = 96 } };
+            _options.Update(Rooms, new SpeakerTypeGroup[0], SpeakerLibrary.WithCatalogue(new[] { own }), _criteria, null);
+            Assert.Equal("Own (library)", _options.Speaker.Name);
+
+            // A layout made with a product carries its name and source into the area and the report
+            _options.Speaker = _options.Speakers.Single(s => s.Name == "Bosch LBC3086/41 (library)");
+            SpeakerProfileMapping used = _options.Request(new AnalysisArea(), "A").Speaker.Mapping;
+            Assert.Equal("Bosch LBC3086/41", used.Product);
+            Assert.StartsWith("Bosch data sheet V7", used.ProductSource);
+        }
+
+        [Fact]
         public void APickedRoom_IsTheOneTicked()
         {
             _options.Update(Rooms, new[] { Group("Wall", 2, 7) }, null, _criteria, new RoomSelection { Name = "Hall", Polygon = Rooms[1].Room });

@@ -9,6 +9,7 @@ using Xunit;
 namespace SoundCalcs.Tests
 {
     /// <summary>Speaker data from Revit families, the speaker library, finding speakers in the boundary, tilt.</summary>
+    [Collection("Speaker library file")]     // SpeakerLibraryStore.FilePath is shared
     public class SpeakerDataTests
     {
         static FamilyParameterValue T(string name, string text) => new FamilyParameterValue { Name = name, Text = text };

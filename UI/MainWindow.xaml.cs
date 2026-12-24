@@ -358,11 +358,14 @@ namespace SoundCalcs.UI
 
         private void AddSpeakersInBoundary_Click(object sender, RoutedEventArgs e) => _vm.AddSpeakersInBoundary();
 
-        private void UseLibraryEntry_Click(object sender, RoutedEventArgs e) => _vm.UseLibraryEntry();
+        private void SpeakerLibrary_Click(object sender, RoutedEventArgs e) => OpenLibrary(null);
+
+        private void ChooseFromLibrary_Click(object sender, RoutedEventArgs e) => OpenLibrary(_vm.SelectedSpeakerGroup);
 
         private void SaveToLibrary_Click(object sender, RoutedEventArgs e) => _vm.SaveToLibrary();
 
-        private void DeleteLibraryEntry_Click(object sender, RoutedEventArgs e) => _vm.DeleteLibraryEntry();
+        /// <param name="target">The speaker type that gets the chosen speaker; null to only look.</param>
+        private void OpenLibrary(SpeakerGroupViewModel target) => new SpeakerLibraryWindow(_vm, target) { Owner = this }.ShowDialog();
 
         private void BrowseDirectivity_Click(object sender, RoutedEventArgs e)
         {

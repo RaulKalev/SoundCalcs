@@ -90,4 +90,10 @@
     <Color x:Key="Viewer.Panel">#EBFFFFFF</Color>
     <SolidColorBrush x:Key="Viewer.CanvasBrush" Color="#FFFBFBFC" />
 
+    <!--  Curves of the polar diagram, per octave band (500 Hz is Text.Secondary); told apart by colour-blind readers too  -->
+    <Color x:Key="Curve.1k">#FF257DE0</Color>
+    <Color x:Key="Curve.2k">#FFF47230</Color>
+    <Color x:Key="Curve.4k">#FF00B894</Color>
+    <Color x:Key="Curve.8k">#FFF2A600</Color>
+
 </ResourceDictionary>

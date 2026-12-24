@@ -238,6 +238,10 @@ namespace SoundCalcs.UI
             d["Viewer.Text"] = SystemColors.WindowTextColor;
             d["Viewer.TextSecondary"] = SystemColors.WindowTextColor;
             d["Viewer.TextTertiary"] = SystemColors.GrayTextColor;
+            d["Curve.1k"] = SystemColors.WindowTextColor;
+            d["Curve.2k"] = SystemColors.HotTrackColor;
+            d["Curve.4k"] = SystemColors.HighlightColor;
+            d["Curve.8k"] = SystemColors.GrayTextColor;
             d["Scrim"] = b(Color.FromArgb(0x80, 0, 0, 0));
             d["Shadow.Color"] = Colors.Black;
             d["Shadow.Opacity"] = 0.0;
