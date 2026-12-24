@@ -42,58 +42,6 @@
 
             <conv:VisualizationModeToDisplayNameConverter x:Key="VisModeDisplayName" />
 
-            <!--  Windows caption buttons (familiar placement and size; close turns red)  -->
-            <Style x:Key="CaptionButton" TargetType="{x:Type Button}">
-                <Setter Property="Width" Value="46" />
-                <Setter Property="Height" Value="36" />
-                <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
-                <Setter Property="Background" Value="Transparent" />
-                <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
-                <Setter Property="IsTabStop" Value="False" />
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="{x:Type Button}">
-                            <Border x:Name="Bd" Background="{TemplateBinding Background}">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Control.Plain.Hover}" />
-                                    <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
-                                </Trigger>
-                                <Trigger Property="IsPressed" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Control.Plain.Pressed}" />
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
-            <Style
-                x:Key="CaptionCloseButton"
-                BasedOn="{StaticResource CaptionButton}"
-                TargetType="{x:Type Button}">
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="{x:Type Button}">
-                            <Border x:Name="Bd" Background="{TemplateBinding Background}">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#C42B1C" />
-                                    <Setter Property="Foreground" Value="White" />
-                                </Trigger>
-                                <Trigger Property="IsPressed" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#A32519" />
-                                    <Setter Property="Foreground" Value="White" />
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
-
             <!--  Sidebar label: hidden in compact (icon-only) mode  -->
             <Style x:Key="SidebarLabel" TargetType="{x:Type TextBlock}">
                 <Setter Property="Margin" Value="10,0,0,0" />
@@ -123,20 +71,6 @@
                         <Setter Property="Visibility" Value="Collapsed" />
                     </DataTrigger>
                 </Style.Triggers>
-            </Style>
-            <Style x:Key="SidebarIcon" TargetType="{x:Type materialDesign:PackIcon}">
-                <Setter Property="Width" Value="18" />
-                <Setter Property="Height" Value="18" />
-                <Setter Property="VerticalAlignment" Value="Center" />
-                <Setter Property="Foreground" Value="{DynamicResource Accent.Text}" />
-            </Style>
-
-            <!--  Page body: scrolls vertically; right padding keeps cards clear of the scrollbar  -->
-            <Style x:Key="PageScroll" TargetType="{x:Type ScrollViewer}">
-                <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
-                <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
-                <Setter Property="Focusable" Value="False" />
-                <Setter Property="Padding" Value="0,0,10,0" />
             </Style>
         </ResourceDictionary>
     </Window.Resources>
@@ -194,35 +128,32 @@
                     </StackPanel>
                 </StackPanel>
 
-                <!--  Footer: appearance toggle  -->
-                <StackPanel Margin="0,0,0,12" DockPanel.Dock="Bottom">
-                    <Button
-                        x:Name="ThemeButton"
-                        Height="32"
-                        Margin="8,0"
-                        Padding="10,0"
-                        HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Left"
-                        AutomationProperties.Name="Switch between dark and light appearance"
-                        Click="ToggleTheme_Click"
-                        Style="{StaticResource Button.Plain}"
-                        ToolTip="Switch between dark and light appearance">
-                        <StackPanel Orientation="Horizontal">
-                            <materialDesign:PackIcon
-                                x:Name="ThemeIcon"
-                                Width="16"
-                                Height="16"
-                                VerticalAlignment="Center"
-                                Foreground="{DynamicResource Text.Secondary}"
-                                Kind="WeatherNight" />
-                            <TextBlock
-                                x:Name="ThemeText"
-                                Foreground="{DynamicResource Text.Secondary}"
-                                Style="{StaticResource SidebarLabel}"
-                                Text="Dark appearance" />
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
+                <!--  Footer: the user's settings (appearance, keyboard shortcuts)  -->
+                <Button
+                    x:Name="SettingsButton"
+                    Height="32"
+                    Margin="8,0,8,12"
+                    Padding="12,0"
+                    HorizontalAlignment="Left"
+                    ui:ShortcutTip.Action="Settings"
+                    ui:ShortcutTip.Text="Appearance and keyboard shortcuts"
+                    AutomationProperties.Name="Settings"
+                    Click="Settings_Click"
+                    DockPanel.Dock="Bottom"
+                    Style="{StaticResource Button.Plain}">
+                    <StackPanel Orientation="Horizontal">
+                        <materialDesign:PackIcon
+                            Width="16"
+                            Height="16"
+                            VerticalAlignment="Center"
+                            Foreground="{DynamicResource Text.Secondary}"
+                            Kind="CogOutline" />
+                        <TextBlock
+                            Foreground="{DynamicResource Text.Secondary}"
+                            Style="{StaticResource SidebarLabel}"
+                            Text="Settings" />
+                    </StackPanel>
+                </Button>
 
                 <!--  Navigation: the workflow in order  -->
                 <StackPanel
@@ -238,7 +169,8 @@
                         GroupName="Nav"
                         IsChecked="True"
                         Style="{StaticResource SidebarItem}"
-                        ToolTip="Linked model, room boundary and walls (Ctrl+1)">
+                        ui:ShortcutTip.Action="PageModel"
+                        ui:ShortcutTip.Text="Linked model, room boundary and walls">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="FloorPlan" Style="{StaticResource SidebarIcon}" />
                             <TextBlock Style="{StaticResource SidebarLabel}" Text="Model" />
@@ -250,7 +182,8 @@
                         Checked="Nav_Checked"
                         GroupName="Nav"
                         Style="{StaticResource SidebarItem}"
-                        ToolTip="Speakers and their acoustic data (Ctrl+2)">
+                        ui:ShortcutTip.Action="PageSpeakers"
+                        ui:ShortcutTip.Text="Speakers and their acoustic data">
                         <DockPanel>
                             <Grid DockPanel.Dock="Right" Style="{StaticResource SidebarBadgeHost}">
                                 <Border
@@ -272,7 +205,8 @@
                         Checked="Nav_Checked"
                         GroupName="Nav"
                         Style="{StaticResource SidebarItem}"
-                        ToolTip="Receiver grid, room acoustics and surfaces (Ctrl+3)">
+                        ui:ShortcutTip.Action="PageRoom"
+                        ui:ShortcutTip.Text="Receiver grid, room acoustics and surfaces">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="TuneVariant" Style="{StaticResource SidebarIcon}" />
                             <TextBlock Style="{StaticResource SidebarLabel}" Text="Room" />
@@ -285,7 +219,8 @@
                         Checked="Nav_Checked"
                         GroupName="Nav"
                         Style="{StaticResource SidebarItem}"
-                        ToolTip="Calculate the sound field (Ctrl+4)">
+                        ui:ShortcutTip.Action="PageRun"
+                        ui:ShortcutTip.Text="Calculate the sound field">
                         <DockPanel>
                             <Grid DockPanel.Dock="Right" Style="{StaticResource SidebarBadgeHost}">
                                 <Border
@@ -321,7 +256,8 @@
                         Checked="Nav_Checked"
                         GroupName="Nav"
                         Style="{StaticResource SidebarItem}"
-                        ToolTip="Heatmaps, figures and the Revit view (Ctrl+5)">
+                        ui:ShortcutTip.Action="PageResults"
+                        ui:ShortcutTip.Text="Heatmaps, figures and the Revit view">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="ChartBoxOutline" Style="{StaticResource SidebarIcon}" />
                             <TextBlock Style="{StaticResource SidebarLabel}" Text="Results" />
@@ -1845,7 +1781,8 @@
                                 Click="GoToRun_Click"
                                 DockPanel.Dock="Right"
                                 Style="{StaticResource Button.Primary}"
-                                ToolTip="Check the setup and calculate (Ctrl+4)">
+                                ui:ShortcutTip.Action="PageRun"
+                                ui:ShortcutTip.Text="Check the setup and calculate">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="Continue to Run" />
                                     <materialDesign:PackIcon
@@ -2913,7 +2850,8 @@
                         VerticalAlignment="Center"
                         Click="Undo_Click"
                         Style="{StaticResource Button.Plain}"
-                        ToolTip="Undo the last action (Ctrl+Z)"
+                        ui:ShortcutTip.Action="Undo"
+                        ui:ShortcutTip.Text="Undo the last action"
                         Visibility="{Binding CanUndo, Converter={StaticResource BoolToVis}}">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="Undo" Style="{StaticResource ButtonIconLabel}" />

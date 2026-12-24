@@ -13,7 +13,8 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - **ThemeManager** swaps the palette at runtime and follows Windows: high contrast (every key mapped to `SystemColors`),
   "Transparency effects" off (solid materials, no shadows), "Animation effects" off (fade only), and "Text size"
   (Accessibility): the sidebar, title, pages and status line scale with it, layout included. The dark/light
-  choice, window placement, last page and page width are remembered in `%LocalAppData%\RK Tools\SoundCalcs\ui.json`.
+  choice, changed shortcuts, window placement, last page and page width are remembered in
+  `%LocalAppData%\RK Tools\SoundCalcs\ui.json`.
 - **Motion**: press feedback is instant (fill + 0.97 scale on pointer-down); hover fades in over 100 ms and out over
   150 ms on its own layer, so the palette's hover colour is reached exactly. Pages slide 8 DIP in the direction of
   travel in the sidebar (down the list: up from below; up the list: down from above), fading only with reduced motion.
@@ -25,10 +26,15 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 ## Layout
 
 - **Sidebar** in workflow order: *Set up* (Model, Speakers, Room) then *Analysis* (Run, Results). Ctrl+1…5 switch
-  pages. The Speakers item counts the speaker types; Run shows the progress while an analysis runs. Below 1240 px
-  the sidebar is icon-only. The appearance toggle sits at the bottom.
+  pages (unless the user changed the keys). The Speakers item counts the speaker types; Run shows the progress while an analysis runs. Below 1240 px
+  the sidebar is icon-only. *Settings* sits at the bottom.
+- **Settings window** (`SettingsWindow`, Ctrl+comma; the same as in LightCalcs): sections in a sidebar, *General* (dark or
+  light appearance) and *Keyboard shortcuts*. It holds what belongs to the user; what belongs to an area stays on the pages.
+  Changes work and are saved at once. A new section is a `RadioButton` in its sidebar, a page and a line in `Nav_Checked`.
 - **Title area** shows the page name and a one-line description, with the standard Windows caption buttons.
-  The window uses WindowChrome, so Snap, Win+arrows, native resize borders and the DWM shadow work.
+  The window uses WindowChrome, so Snap, Win+arrows, native resize borders and the DWM shadow work. The plugin's other
+  windows get the same frame from `DialogFrame.Apply(this)` instead of the Windows title bar: their top 52 DIP move the
+  window, so no controls go there.
 - **Body**: the page on the left, the live plan on the right in a rounded surface. The splitter between them shows
   an accent line on hover; its position is remembered.
 - **Area bar** above the pages: the project's areas in a list (each with a glyph and a caption: calculated with
@@ -129,6 +135,13 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   thickness, and the group's segment count and total length. The group is drawn in the accent colour, the clicked
   segment stronger. The card follows the plan while it pans or zooms; Esc, its close button or a click on empty
   plan closes it.
+
+## Keyboard shortcuts
+
+`UI/Shortcuts/ShortcutMap.cs` (unit tested) holds every action, its standard keys and the rules for allowed keys. The settings
+window, the main window's key handling and the tooltips read it. The ids are stored in `ui.json`, so never rename one. A button
+that does what a shortcut does takes `ui:ShortcutTip.Action` and `ui:ShortcutTip.Text` instead of `ToolTip`, which puts the
+current keys in brackets at the end.
 
 ## Verification
 
