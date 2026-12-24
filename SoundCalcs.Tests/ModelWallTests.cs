@@ -50,6 +50,26 @@ END-ISO-10303-21;";
             Assert.Null(f.Get(1));
             Assert.NotNull(f.Get(2));
         }
+
+        [Fact]
+        public void Fetch_ReadsWhatWasLeftOut_FromItsPlace()
+        {
+            // Ids in no order, a comment holding a statement, and enough text between to need several reads of the file
+            string filler = string.Concat(Enumerable.Range(1000, 20000).Select(i => $"#{i}=IFCCARTESIANPOINT(({i}.,0.,0.));\r\n"));
+            StepFile f = StepFile.Parse(new StringReader(
+                "DATA;\n#7=IFCA('one; two',#3);\n/* #5=IFCB(1); */ #3=ifcb ('ä /* no comment */');\n" + filler + "#5=IFCB(5);\nENDSEC;"),
+                t => t == "IFCA");
+            Assert.Equal(7, Assert.Single(f.Entities.Values).Id);
+
+            List<StepEntity> found = f.Fetch(new[] { 20999, 5, 3, 7, 1000, 99999 });
+
+            Assert.Equal(new[] { 20999, 5, 3, 7, 1000 }, found.Select(e => e.Id));
+            Assert.Equal("IFCB", f.Get(3).Type);
+            Assert.Equal("ä /* no comment */", f.Get(3).Arg(0));
+            Assert.Equal(5L, f.Get(5).Arg(0));
+            Assert.Equal(20999.0, ((List<object>)f.Get(20999).Arg(0))[0]);
+            Assert.Equal(5, f.Entities.Count);
+        }
     }
 
     public class IfcWallReaderTests
@@ -99,6 +119,22 @@ ENDSEC;
 END-ISO-10303-21;";
 
         static IfcFileData Read() => IfcWallReader.Read(new StringReader(Ifc));
+
+        [Fact]
+        public void File_ReadsAsTheText()
+        {
+            string path = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(path, Ifc);
+                IfcFileData d = IfcWallReader.Read(path);
+                Assert.Equal(path, d.Path);
+                Assert.Equal("IFC2X3", d.Schema);
+                Assert.Equal(Read().Walls.Select(w => w.ToString()), d.Walls.Select(w => w.ToString()));
+                Assert.Equal("Rw 52 dB", d.Find("wall-1").AcousticRating);
+            }
+            finally { File.Delete(path); }
+        }
 
         [Fact]
         public void StraightWall_PlacedThroughChain_CenteredOnLayers()

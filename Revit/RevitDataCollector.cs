@@ -498,8 +498,9 @@ namespace SoundCalcs.Revit
                     }
 
                     // An IFC link is a converted "<file>.ifc.RVT" copy; the original .ifc sits next to it
-                    string linkDocPath = "";
-                    try { linkDocPath = linkInst.GetLinkDocument()?.PathName ?? ""; } catch { }
+                    Document linkDoc = null;
+                    try { linkDoc = linkInst.GetLinkDocument(); } catch { }
+                    string linkDocPath = linkDoc?.PathName ?? "";
                     string ifcPath;
                     bool isIfc = LinkSelection.DetectIfc(filePath, out ifcPath) ||
                                  LinkSelection.DetectIfc(linkDocPath, out ifcPath) ||
@@ -511,7 +512,9 @@ namespace SoundCalcs.Revit
                         LinkName = name,
                         FilePath = filePath,
                         IsIfc = isIfc,
-                        IfcFilePath = ifcPath ?? ""
+                        IfcFilePath = ifcPath ?? "",
+                        IsLoaded = linkDoc != null,
+                        HasWalls = linkDoc != null && ModelWallReader.HasWalls(linkDoc)
                     });
                 }
             }

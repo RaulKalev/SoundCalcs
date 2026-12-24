@@ -45,7 +45,7 @@ namespace SoundCalcs.UI.ViewModels
         }
 
         /// <summary>What the last detection found in it ("212 walls, 40 doors and windows"), else where the model is.</summary>
-        public string Caption => _found.Length > 0 ? _found : Path;
+        public string Caption => _found.Length > 0 ? _found : Link != null && !Link.IsLoaded ? "Not loaded in Revit" : Path;
 
         public void ShowFound(string found)
         {
@@ -66,12 +66,15 @@ namespace SoundCalcs.UI.ViewModels
 
         public bool HasChosenIfcFile => _ifcChosen;
 
+        /// <summary>Whether its original .ifc is of use: it is a loaded IFC link with walls in it.</summary>
+        public bool NeedsIfcFile => IsIfc && Link.IsLoaded && Link.HasWalls;
+
         /// <summary>Shown under the model when its original file is missing or was chosen by the user; else empty.</summary>
         public string IfcNote
         {
             get
             {
-                if (!IsIfc) return "";
+                if (!NeedsIfcFile && !_ifcChosen) return "";
                 string name = FileName(_ifcFile);
                 if (_ifcFileExists == false)
                     return _ifcChosen ? $"{name} was not found. Walls come from the link's shapes only."

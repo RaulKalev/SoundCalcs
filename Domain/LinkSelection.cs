@@ -32,6 +32,12 @@ namespace SoundCalcs.Domain
         /// <summary>The original .ifc file next to the converted copy, when the link is an IFC.</summary>
         public string IfcFilePath { get; set; } = "";
 
+        /// <summary>Whether the link is loaded in Revit: nothing can be read from it otherwise.</summary>
+        public bool IsLoaded { get; set; } = true;
+
+        /// <summary>Whether any walls are modelled in it: the building services' models have none.</summary>
+        public bool HasWalls { get; set; } = true;
+
         /// <summary>Read only (areas from before several models were read): see <see cref="WallDetectionSettings.IfcFiles"/>.</summary>
         public string IfcFileOverride { get; set; } = "";
 
@@ -58,9 +64,10 @@ namespace SoundCalcs.Domain
 
         public bool IsValid => LinkInstanceId > 0 && !string.IsNullOrEmpty(LinkName);
 
-        /// <summary>Whether both describe the same link in the same state (name and files).</summary>
+        /// <summary>Whether both describe the same link in the same state (name, files, loaded or not).</summary>
         public bool SameAs(LinkSelection o) =>
             o != null && LinkInstanceId == o.LinkInstanceId && LinkName == o.LinkName && FilePath == o.FilePath &&
-            IsIfc == o.IsIfc && IfcFilePath == o.IfcFilePath;
+            IsIfc == o.IsIfc && IfcFilePath == o.IfcFilePath &&
+            IsLoaded == o.IsLoaded && HasWalls == o.HasWalls;
     }
 }

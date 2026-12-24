@@ -164,6 +164,13 @@ namespace SoundCalcs.Revit
                 Read(e, ModelWallKind.Window, x => Shape(doc, x, ModelWallKind.Window, place));
         }
 
+        /// <summary>Whether a model has any walls, asked of its first one only.</summary>
+        public static bool HasWalls(Document doc)
+        {
+            using (var collector = new FilteredElementCollector(doc))
+                return collector.OfCategory(BuiltInCategory.OST_Walls).WhereElementIsNotElementType().FirstElement() != null;
+        }
+
         private static List<Element> Elements(Document doc, BuiltInCategory category)
         {
             using (var collector = new FilteredElementCollector(doc))

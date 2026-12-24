@@ -35,7 +35,8 @@ namespace SoundCalcs.UI.ViewModels
             CurrentProject(out _, out string name);
             WallModels.Clear();
             WallModels.Add(new WallModelRowViewModel(null, name, _detection.Uses(WallDetectionSettings.OpenModel), OnModelUsedChanged));
-            foreach (LinkSelection link in _links ?? new List<LinkSelection>())
+            // Those with walls in them first, those not loaded last
+            foreach (LinkSelection link in (_links ?? new List<LinkSelection>()).OrderBy(l => l.HasWalls ? 0 : l.IsLoaded ? 1 : 2))
             {
                 var row = new WallModelRowViewModel(link, name, _detection.Uses(link.LinkInstanceId), OnModelUsedChanged);
                 if (row.IsIfc) row.ShowIfcFile(_detection.IfcFileOf(link), _detection.ChosenIfcFile(link.LinkInstanceId).Length > 0, null);
@@ -119,45 +120,56 @@ namespace SoundCalcs.UI.ViewModels
             PreloadIfcFiles();
         }
 
-        // Parsed IFC files, kept while unchanged on disk (reading a large model takes a moment). The lock is held while a
-        // file is read: files are read one at a time, and Detect walls waits for the one being read in the background.
-        private static readonly Dictionary<string, (DateTime Written, IfcFileData Data)> IfcFileCache =
-            new Dictionary<string, (DateTime, IfcFileData)>(StringComparer.OrdinalIgnoreCase);
+        // Parsed IFC files, kept while unchanged on disk (reading a large model takes a moment). Each is read once: Detect
+        // walls waits for the ones being read in the background, but never for a file it doesn't need.
+        private static readonly Dictionary<string, (DateTime Written, Lazy<IfcFileData> Data)> IfcFileCache =
+            new Dictionary<string, (DateTime, Lazy<IfcFileData>)>(StringComparer.OrdinalIgnoreCase);
 
         private static IfcFileData LoadIfcFile(string path, out string error)
         {
             error = null;
             try
             {
+                DateTime written = System.IO.File.GetLastWriteTimeUtc(path);
+                Lazy<IfcFileData> file;
                 lock (IfcFileCache)
                 {
-                    DateTime written = System.IO.File.GetLastWriteTimeUtc(path);
-                    if (IfcFileCache.TryGetValue(path, out var cached) && cached.Written == written) return cached.Data;
-                    IfcFileData data = IfcWallReader.Read(path);
-                    IfcFileCache[path] = (written, data);
-                    return data;
+                    if (!IfcFileCache.TryGetValue(path, out var cached) || cached.Written != written)
+                        IfcFileCache[path] = cached = (written, new Lazy<IfcFileData>(() => ReadIfcFile(path)));
+                    file = cached.Data;
                 }
+                return file.Value;
             }
             catch (Exception ex)
             {
+                lock (IfcFileCache) IfcFileCache.Remove(path);   // tried again the next time
                 error = ex.Message;
                 FileLogger.Log($"IFC file '{path}' could not be read: {ex}");
                 return null;
             }
         }
 
+        private static IfcFileData ReadIfcFile(string path)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            IfcFileData data = IfcWallReader.Read(path);
+            FileLogger.Log($"IFC file '{System.IO.Path.GetFileName(path)}': {data.Walls.Count} walls, " +
+                $"{new System.IO.FileInfo(path).Length / 1048576.0:F0} MB read in {watch.Elapsed.TotalSeconds:F1} s");
+            return data;
+        }
+
         /// <summary>
-        /// Looks for the original files of the IFC links and reads those of the used ones in the background, so Detect
-        /// walls finds them ready (they can be on a slow network drive).
+        /// Looks for the original files of the IFC links that have walls and reads those of the used ones in the background,
+        /// so Detect walls finds them ready. Each on its own: they can be on slow or missing network drives.
         /// </summary>
         private void PreloadIfcFiles()
         {
             if (_loading) return;
-            var rows = WallModels.Where(m => m.IsIfc).Select(m => (Row: m, Path: _detection.IfcFileOf(m.Link), m.IsUsed)).ToList();
-            if (rows.Count == 0) return;
-            System.Threading.Tasks.Task.Run(() =>
+            foreach (WallModelRowViewModel row in WallModels.Where(m => m.NeedsIfcFile))
             {
-                foreach (var (row, path, _) in rows)
+                string path = _detection.IfcFileOf(row.Link);
+                bool used = row.IsUsed;
+                System.Threading.Tasks.Task.Run(() =>
                 {
                     bool exists = path.Length > 0 && System.IO.File.Exists(path);
                     _uiDispatcher?.BeginInvoke(new Action(() =>
@@ -166,10 +178,9 @@ namespace SoundCalcs.UI.ViewModels
                         if (WallModels.Contains(row) && _detection.IfcFileOf(row.Link) == path)
                             row.ShowIfcFile(path, _detection.ChosenIfcFile(row.Id).Length > 0, exists);
                     }));
-                }
-                foreach (var (_, path, used) in rows)
-                    if (used && path.Length > 0 && System.IO.File.Exists(path)) LoadIfcFile(path, out _);
-            });
+                    if (used && exists) LoadIfcFile(path, out _);
+                });
+            }
         }
 
         // ========================= WALL DETECTION =========================
@@ -244,15 +255,7 @@ namespace SoundCalcs.UI.ViewModels
             }
             double readS = watch.Elapsed.TotalSeconds;
 
-            var fileNotes = new List<string>();
-            foreach (WallSource source in sources.Where(s => s.IsIfc && s.Walls.Count > 0))
-            {
-                string path = source.IsAttached ? source.IfcFilePath
-                    : _detection.IfcFileOf(WallModels.First(m => m.Id == source.LinkInstanceId).Link);
-                if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) continue;
-                source.File = LoadIfcFile(path, out string error);
-                if (error != null) fileNotes.Add($"{System.IO.Path.GetFileName(path)} could not be read ({error})");
-            }
+            List<string> fileNotes = LoadIfcFiles(sources);
 
             var options = new ModelWallBuildOptions();
             if (_detection.CutElevationM is double cut)
@@ -269,6 +272,26 @@ namespace SoundCalcs.UI.ViewModels
                 $"read in {readS:F1} s, {watch.Elapsed.TotalSeconds:F1} s in all. {_lastDetection.Summary()}" +
                 (fileNotes.Count > 0 ? ". " + string.Join("; ", fileNotes) : ""));
             return _lastDetection.Groups;
+        }
+
+        /// <summary>Gives the IFC sources that have walls their original files, read at the same time; returns what failed.</summary>
+        private List<string> LoadIfcFiles(List<WallSource> sources)
+        {
+            var files = new List<(WallSource Source, string Path)>();
+            foreach (WallSource source in sources.Where(s => s.IsIfc && s.Walls.Count > 0))
+            {
+                string path = source.IsAttached ? source.IfcFilePath
+                    : _detection.IfcFileOf(WallModels.First(m => m.Id == source.LinkInstanceId).Link);
+                if (!string.IsNullOrEmpty(path)) files.Add((source, path));
+            }
+            var notes = new string[files.Count];
+            System.Threading.Tasks.Parallel.For(0, files.Count, i =>
+            {
+                if (!System.IO.File.Exists(files[i].Path)) return;
+                files[i].Source.File = LoadIfcFile(files[i].Path, out string error);
+                if (error != null) notes[i] = $"{System.IO.Path.GetFileName(files[i].Path)} could not be read ({error})";
+            });
+            return notes.Where(n => n != null).ToList();
         }
 
         /// <summary>"412 walls of 14 types from 3 models on 10. korrus (cut at 31.20 m), 35 found in two models counted once".</summary>
