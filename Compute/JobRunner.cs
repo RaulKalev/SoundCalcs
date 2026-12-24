@@ -129,7 +129,8 @@ namespace SoundCalcs.Compute
                 results, bandData,
                 input.Environment.BackgroundNoiseByBand,
                 input.Environment.RT60ByBand,
-                input.Environment.SpeechWeightType);
+                input.Environment.SpeechWeightType,
+                input.Rooms);
 
             // Clarity (C80) and Definition (D50) from early/late energy split
             STICalculator.ComputeC80D50(results, bandData);

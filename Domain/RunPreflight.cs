@@ -30,6 +30,9 @@ namespace SoundCalcs.Domain
         /// <summary>The room the run is limited to, or null for the whole boundary.</summary>
         public RoomSelection CalculationRoom { get; set; }
 
+        /// <summary>The rooms the run splits the boundary into, with their ceiling heights worked out.</summary>
+        public List<RoomPolygon> Rooms { get; set; } = new List<RoomPolygon>();
+
         /// <summary>All picked speakers.</summary>
         public List<SpeakerInstance> Speakers { get; set; } = new List<SpeakerInstance>();
 
@@ -168,6 +171,23 @@ namespace SoundCalcs.Domain
                 if (below > 0)
                     items.Add(Warning($"{below} speaker{Plural(below)} below the floor",
                         "They are lower than the boundary floor. Check the boundary's level.", "Model"));
+            }
+
+            // ── Ceiling heights ──
+            if (hasBoundary && input.Rooms != null)
+            {
+                var assumed = input.Rooms.Where(r => r.CeilingSource == CeilingHeightSource.Assumed).ToList();
+                if (assumed.Count > 0)
+                    items.Add(Warning(input.Rooms.Count == 1 ? "Ceiling height not known"
+                            : $"Ceiling height not known in {assumed.Count} of {input.Rooms.Count} rooms",
+                        "3 m is assumed. In a taller room the real speech intelligibility is lower than calculated. " +
+                        "Type the height, or read it from the model.", "Room"));
+
+                int above = included.Count(s => input.Rooms.Any(r => r.CeilingHeightM > 0.5 && r.ContainsSpeakerPosition(s.Position)
+                    && s.Position.Z > r.FloorElevationM + r.CeilingHeightM + 0.3));
+                if (above > 0)
+                    items.Add(Warning($"{above} speaker{Plural(above)} above the ceiling",
+                        "They are higher than their room's ceiling height. Check the height on the Room page.", "Room"));
             }
 
             if (input.InvalidFieldCount > 0)

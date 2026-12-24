@@ -141,6 +141,8 @@ namespace SoundCalcs.Report
 
             RoomResults = et ? "Ruumide tulemused" : "Room results";
             Ceiling = et ? "Lae kõrgus" : "Ceiling height";
+            NoiseUsed = et ? "Taustamüra" : "Background noise";
+            WholeArea = et ? "kogu ala" : "whole area";
             Enclosure = et ? "Seintega suletud" : "Enclosed by walls";
             Rt60Used = et ? "T60 (500 Hz)" : "RT60 (500 Hz)";
             Estimated = et ? "hinnatud" : "estimated";
@@ -225,7 +227,7 @@ namespace SoundCalcs.Report
         public readonly string SpeakerTypes, SpeakerPositions, FamilyType, Count, Profile, OnAxisLevel, Coverage, Response,
             ProfileOmni, ProfileCone, ProfileWall, ProfileGll, ProfilePolar, Datasheet, Id, Type, Aim, Down, Line,
             SpeakerTableNote, NoSpeakers;
-        public readonly string RoomResults, Ceiling, Enclosure, Rt60Used, Estimated, Entered, Quantity, StiDistribution,
+        public readonly string RoomResults, Ceiling, NoiseUsed, WholeArea, Enclosure, Rt60Used, Estimated, Entered, Quantity, StiDistribution,
             CriteriaHeading, Criterion, Target, Value, ValueChart, ValueChartCaption, ValueChartCaptionAll, Contributions,
             ContributionsIntro, ContributionsSkipped, Share, Speaker, Distance;
         public readonly string Criteria, CriteriaIntro, CritStiMin, CritStiMean, CritSplSpread, CritSplMinA, CritSnr,
@@ -246,6 +248,22 @@ namespace SoundCalcs.Report
                 case 2: return StiFair;
                 case 3: return StiGood;
                 default: return StiExcellent;
+            }
+        }
+
+        /// <summary>Where a ceiling height came from, in a few words; empty when not recorded.</summary>
+        public string CeilingSourceName(CeilingHeightSource? source)
+        {
+            bool et = Language == ReportLanguage.Estonian;
+            switch (source)
+            {
+                case CeilingHeightSource.Entered: return et ? "sisestatud" : "entered";
+                case CeilingHeightSource.ModelCeiling: return et ? "mudeli laest" : "ceiling in the model";
+                case CeilingHeightSource.ModelSlab: return et ? "mudeli vahelaest või katusest" : "floor or roof above in the model";
+                case CeilingHeightSource.RevitRoom: return et ? "Reviti ruumi kõrgus" : "Revit room height";
+                case CeilingHeightSource.Speakers: return et ? "kõrgeima laekõlari järgi" : "from the highest ceiling speaker";
+                case CeilingHeightSource.Assumed: return et ? "eeldus" : "assumed";
+                default: return "";
             }
         }
 

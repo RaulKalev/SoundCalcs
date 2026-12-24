@@ -94,6 +94,9 @@ namespace SoundCalcs.Harness
         public CalculationQuality Quality { get; set; } = CalculationQuality.Full;
         public EnvironmentSettings Environment { get; set; } = new EnvironmentSettings();
 
+        /// <summary>As the Rooms table of the plugin's Room page: ceiling height and noise per room.</summary>
+        public List<RoomSettings> RoomSettings { get; set; } = new List<RoomSettings>();
+
         public List<ProbeSpec> Probes { get; set; } = new List<ProbeSpec>();
 
         /// <summary>
@@ -194,8 +197,8 @@ namespace SoundCalcs.Harness
             var receivers = built.Receivers;
             RoomDetector.ComputeEnclosureRatios(rooms, enclosingSegs);
 
-            JobInputBuilder.ApplyCeilingHeights(rooms, instances.Where((inst, i) =>
-                !JobInputBuilder.IsAimAdjustable(Speakers[i].Profile.ProfileSource)));
+            JobInputBuilder.ApplyRoomSettings(rooms, instances.Where((inst, i) =>
+                !JobInputBuilder.IsAimAdjustable(Speakers[i].Profile.ProfileSource)), RoomSettings);
 
             if (AutoRt60PerRoom)
             {
