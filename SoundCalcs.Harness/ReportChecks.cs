@@ -83,17 +83,16 @@ namespace SoundCalcs.Harness
             ReportDocument doc = built.Document;
             AreaAnalysis area = built.Areas.Single();
 
-            // Plan figures use the viewer's colour range
-            foreach (FigureBlock f in doc.Blocks.OfType<FigureBlock>().Where(f => f.Figure.Values.Count == 0))
+            // Plan figures have the viewer's colours and lines
+            foreach (FigureBlock f in doc.Blocks.OfType<FigureBlock>().Where(f => f.Figure.Display == PlanDisplay.Colours))
             {
-                double[] vals = run.Output.Results.Select(r => HeatmapMath.GetValue(r, f.Figure.Mode)).ToArray();
-                var (lo, hi) = HeatmapMath.ComputeViewerRange(vals, f.Figure.Mode);
-                ctx.Assert($"report: {f.Figure.Mode} plan uses the viewer's range", Math.Abs(lo - f.Figure.MinVal) < 1e-9 && Math.Abs(hi - f.Figure.MaxVal) < 1e-9,
-                    $"figure {f.Figure.MinVal:0.###}–{f.Figure.MaxVal:0.###}, viewer {lo:0.###}–{hi:0.###}");
+                PlanPicture viewer = PlanPicture.Of(run.Input, run.Output, f.Figure.Mode);
+                string Of(PlanPicture p) => string.Join(" ", p.Legend.Select(e => $"{e.Label}={e.Color.R:X2}{e.Color.G:X2}{e.Color.B:X2}")) + " | " + string.Join(" ", p.Isolines().Select(l => l.Label));
+                ctx.Assert($"report: {f.Figure.Mode} plan is the viewer's picture", Of(viewer) == Of(f.Figure.Picture), $"figure {Of(f.Figure.Picture)}, viewer {Of(viewer)}");
             }
 
             // Value charts: one number per receiver of the room, one min and one max
-            var charts = doc.Blocks.OfType<FigureBlock>().Where(f => f.Figure.Values.Count > 0).ToList();
+            var charts = doc.Blocks.OfType<FigureBlock>().Where(f => f.Figure.Display == PlanDisplay.Values).ToList();
             int expectedCharts = area.Rooms.Count * req.Options.ValueChartModes.Distinct().Count();
             ctx.Assert("report: a value chart per room and quantity", charts.Count == expectedCharts, $"{charts.Count} charts, expected {expectedCharts}");
             int bad = 0;
@@ -101,8 +100,9 @@ namespace SoundCalcs.Harness
             {
                 RoomStatistics room = area.Rooms[i / req.Options.ValueChartModes.Distinct().Count()];
                 PlanFigure fig = charts[i].Figure;
-                if (fig.Values.Count != room.ReceiverCount || fig.Values.Count(v => v.IsMin) != 1 ||
-                    fig.Values.Count(v => v.IsMax) != (room.ReceiverCount > 1 ? 1 : 0)) bad++;
+                List<FigureValue> values = fig.Picture.Surfaces.SelectMany(s => s.Values).ToList();
+                if (values.Count != room.ReceiverCount || values.Count(v => v.IsMin) != 1 ||
+                    values.Count(v => v.IsMax) != (room.ReceiverCount > 1 ? 1 : 0)) bad++;
             }
             ctx.Assert("report: value charts list every point of their room, with one min and one max", bad == 0, $"{bad} chart(s) wrong");
 

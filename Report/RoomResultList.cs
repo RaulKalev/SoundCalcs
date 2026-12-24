@@ -48,6 +48,9 @@ namespace SoundCalcs.Report
 
         public List<RoomResultRow> Rows { get; private set; } = new List<RoomResultRow>();
 
+        /// <summary>The rooms as they were judged, for the plan.</summary>
+        public List<RoomAssessment> Assessments { get; private set; } = new List<RoomAssessment>();
+
         /// <summary>Null without results, or when the job's inputs are gone (speakers and noise would be unknown).</summary>
         public static RoomResultList Build(AcousticJobInput input, AcousticJobOutput output, ReportCriteria criteria)
         {
@@ -60,6 +63,7 @@ namespace SoundCalcs.Report
             {
                 Headline = HeadlineText(passed, failed, rooms.Count - passed - failed),
                 CriteriaLine = CriteriaText(c, t),
+                Assessments = rooms,
                 Rows = rooms.OrderBy(r => r.Outcome == RoomOutcome.Fail ? 0 : r.Outcome == RoomOutcome.Pass ? 1 : 2)
                     .Select(r => Row(r, t)).ToList()
             };

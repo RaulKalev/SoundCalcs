@@ -277,14 +277,10 @@ namespace SoundCalcs.Report
                 b.Add(new ParagraphBlock { Text = t.Notes + ": " + area.Notes, Style = ParagraphStyle.Note });
 
             double listenerH = input.Settings?.ReceiverHeightM ?? (input.Receivers.Count > 0 ? input.Receivers[0].Position.Z : 1.2);
-            var ranges = new Dictionary<VisualizationMode, (double, double)>();
             foreach (VisualizationMode mode in (o.PlanModes ?? new List<VisualizationMode>()).Distinct())
             {
-                PlanFigure fig = PlanFigureBuilder.ForArea(input, output, mode, o.ShowIsolines);
-                ranges[mode] = (fig.MinVal, fig.MaxVal);
-                string caption = string.Format(Inv, t.PlanCaption, t.ModeName(mode), listenerH);
-                if (fig.Isolines.Count > 0)
-                    caption += string.Format(Inv, t.IsolinesCaption, string.Join(", ", fig.Isolines.Select(l => l.Label)));
+                PlanFigure fig = PlanFigureBuilder.ForArea(input, output, mode, o.ShowIsolines, t);
+                string caption = string.Format(Inv, t.PlanCaption, t.ModeName(mode), listenerH, fig.Picture.Spacing);
                 b.Add(new FigureBlock { Figure = fig, Caption = caption });
             }
 
@@ -296,7 +292,7 @@ namespace SoundCalcs.Report
             {
                 b.Heading(2, t.RoomResults, false);
                 for (int i = 0; i < a.Rooms.Count; i++)
-                    AddRoom(b, a, i, o, t, ranges);
+                    AddRoom(b, a, i, o, t);
             }
         }
 
@@ -484,8 +480,7 @@ namespace SoundCalcs.Report
             return (preset != null ? preset + ", " : "") + r.BackgroundDbA.ToString("0", Inv) + " dBA";
         }
 
-        static void AddRoom(Blocks b, AreaAnalysis a, int index, ReportOptions o, ReportText t,
-            Dictionary<VisualizationMode, (double, double)> ranges)
+        static void AddRoom(Blocks b, AreaAnalysis a, int index, ReportOptions o, ReportText t)
         {
             RoomStatistics r = a.Rooms[index];
             RoomAssessment ra = a.Assessments[index];
@@ -568,8 +563,7 @@ namespace SoundCalcs.Report
                 double spacing = HeatmapMath.ViewerGridSpacing(output.Results);
                 foreach (VisualizationMode m in (o.ValueChartModes ?? new List<VisualizationMode>()).Distinct())
                 {
-                    (double, double) range = ranges.TryGetValue(m, out var rr) ? rr : PlanFigureBuilder.Range(output, m);
-                    PlanFigure fig = PlanFigureBuilder.ForRoom(a.Area.Input, output, r, m, range, true, false);
+                    PlanFigure fig = PlanFigureBuilder.ForRoom(a.Area.Input, output, r, m, true, false, t);
                     b.Add(new FigureBlock
                     {
                         Figure = fig,
@@ -614,12 +608,9 @@ namespace SoundCalcs.Report
             }
         }
 
-        /// <summary>Colours of the STI categories Bad … Excellent (red → green, as the viewer's gradient).</summary>
+        /// <summary>Colours of the STI categories Bad … Excellent: the middle one each has on the plans.</summary>
         public static readonly Rgba[] StiCategoryColors =
-        {
-            new Rgba(0xCC, 0x00, 0x00), new Rgba(0xFF, 0x77, 0x00), new Rgba(0xFF, 0xCC, 0x00),
-            new Rgba(0x88, 0xDD, 0x00), new Rgba(0x00, 0xAA, 0x00)
-        };
+            new[] { 0.20, 0.37, 0.52, 0.67, 0.90 }.Select(ColourBands.Of(VisualizationMode.STI, new double[0]).ColourOf).ToArray();
 
         // ------------------------------------------------------------------ criteria / method
 

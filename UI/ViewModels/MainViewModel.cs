@@ -2116,14 +2116,14 @@ namespace SoundCalcs.UI.ViewModels
         public bool UseMinSplThreshold
         {
             get => _useMinSplThreshold;
-            set { _useMinSplThreshold = value; OnPropertyChanged(nameof(UseMinSplThreshold)); }
+            set { _useMinSplThreshold = value; OnPropertyChanged(nameof(UseMinSplThreshold)); ShowPicture(); }
         }
 
         private double _minSplThreshold = 65.0;
         public double MinSplThreshold
         {
             get => _minSplThreshold;
-            set { InRange(nameof(MinSplThreshold), value, 0, 150, "dB"); _minSplThreshold = value; OnPropertyChanged(nameof(MinSplThreshold)); }
+            set { InRange(nameof(MinSplThreshold), value, 0, 150, "dB"); _minSplThreshold = value; OnPropertyChanged(nameof(MinSplThreshold)); if (UseMinSplThreshold) ShowPicture(); }
         }
 
         private string _abLineParameterName = "";
@@ -2384,7 +2384,6 @@ namespace SoundCalcs.UI.ViewModels
                 _lastOutput = value;
                 OnPropertyChanged(nameof(LastOutput));
                 OnPropertyChanged(nameof(HasResults));
-                OnPropertyChanged(nameof(LegendItems));
             }
         }
 
@@ -2398,9 +2397,7 @@ namespace SoundCalcs.UI.ViewModels
             {
                 _selectedVisualizationMode = value;
                 OnPropertyChanged(nameof(SelectedVisualizationMode));
-                OnPropertyChanged(nameof(LegendItems));
-                OnPropertyChanged(nameof(VisualizationModeTitle));
-                OnPropertyChanged(nameof(VisualizationModeDescription));
+                ShowPicture();
             }
         }
 
@@ -2409,6 +2406,7 @@ namespace SoundCalcs.UI.ViewModels
         {
             get
             {
+                if (ShowsCriteria) return "Criteria";
                 switch (_selectedVisualizationMode)
                 {
                     case VisualizationMode.SPL:     return "SPL — Sound Pressure Level";
@@ -2435,6 +2433,7 @@ namespace SoundCalcs.UI.ViewModels
         {
             get
             {
+                if (ShowsCriteria) return "Whether each room meets the project's criteria. " + _roomResults.CriteriaLine;
                 switch (_selectedVisualizationMode)
                 {
                     case VisualizationMode.SPL:
@@ -2474,70 +2473,6 @@ namespace SoundCalcs.UI.ViewModels
 
         public VisualizationMode[] AvailableVisualizationModes { get; } =
             (VisualizationMode[])Enum.GetValues(typeof(VisualizationMode));
-
-        /// <summary>
-        /// Legend items for the color band display in the Results tab.
-        /// </summary>
-        public ObservableCollection<LegendItem> LegendItems
-        {
-            get
-            {
-                var items = new ObservableCollection<LegendItem>();
-                if (_lastOutput == null || _lastOutput.Results.Count == 0)
-                    return items;
-
-                List<(int Band, string ColorHex, string Label)> bands;
-                int bandIndex = GetOctaveBandIndex(_selectedVisualizationMode);
-
-                // Use the exact range the renderer used (written back after render),
-                // but only when the rendered mode matches the current selection.
-                // This prevents stale SPL ranges from appearing in the STI legend.
-                bool hasRenderedRange = _lastOutput.RenderedMaxVal > _lastOutput.RenderedMinVal
-                    && string.Equals(_lastOutput.RenderedMode,
-                        _selectedVisualizationMode.ToString(),
-                        StringComparison.Ordinal);
-
-                if (_selectedVisualizationMode == VisualizationMode.STI)
-                {
-                    double lo = hasRenderedRange ? _lastOutput.RenderedMinVal : _lastOutput.MinSti;
-                    double hi = hasRenderedRange ? _lastOutput.RenderedMaxVal : _lastOutput.MaxSti;
-                    bands = FilledRegionRenderer.GetStiLegendBands(lo, hi);
-                }
-                else if (_selectedVisualizationMode == VisualizationMode.SPL_A)
-                {
-                    double lo = hasRenderedRange ? _lastOutput.RenderedMinVal : _lastOutput.MinSplDbA;
-                    double hi = hasRenderedRange ? _lastOutput.RenderedMaxVal : _lastOutput.MaxSplDbA;
-                    bands = FilledRegionRenderer.GetLegendBands(lo, hi, " dBA");
-                }
-                else if (_selectedVisualizationMode == VisualizationMode.C80)
-                {
-                    double lo = hasRenderedRange ? _lastOutput.RenderedMinVal : _lastOutput.MinC80Db;
-                    double hi = hasRenderedRange ? _lastOutput.RenderedMaxVal : _lastOutput.MaxC80Db;
-                    bands = FilledRegionRenderer.GetLegendBands(lo, hi, " dB C80");
-                }
-                else if (bandIndex >= 0
-                    && _lastOutput.MinSplDbByBand != null
-                    && _lastOutput.MaxSplDbByBand != null)
-                {
-                    string freq = OctaveBands.Labels[bandIndex];
-                    double lo = hasRenderedRange ? _lastOutput.RenderedMinVal : _lastOutput.MinSplDbByBand[bandIndex];
-                    double hi = hasRenderedRange ? _lastOutput.RenderedMaxVal : _lastOutput.MaxSplDbByBand[bandIndex];
-                    bands = FilledRegionRenderer.GetLegendBands(lo, hi, $" dB @ {freq} Hz");
-                }
-                else
-                {
-                    double lo = hasRenderedRange ? _lastOutput.RenderedMinVal
-                        : (UseMinSplThreshold ? MinSplThreshold : _lastOutput.MinSplDb);
-                    double hi = hasRenderedRange ? _lastOutput.RenderedMaxVal : _lastOutput.MaxSplDb;
-                    bands = FilledRegionRenderer.GetLegendBands(lo, hi);
-                }
-
-                foreach (var (_, hex, label) in bands)
-                    items.Add(new LegendItem { ColorHex = hex, Label = label });
-
-                return items;
-            }
-        }
 
         /// <summary>
         /// Maps per-band VisualizationMode values to their OctaveBands index (0-6).
@@ -3005,70 +2940,6 @@ namespace SoundCalcs.UI.ViewModels
         }
 
         /// <summary>
-        /// Visualize results on the active view. Uses ExternalEvent.
-        /// Works in plan view, 3D view, or section view.
-        /// </summary>
-        public void VisualizeResults()
-        {
-            if (LastOutput == null || LastOutput.Results.Count == 0)
-            {
-                StatusMessage = "No results to visualize.";
-                return;
-            }
-
-            StatusMessage = "Rendering heatmap...";
-            AcousticJobOutput output = LastOutput;
-
-            _dispatcher.Enqueue(uiApp =>
-            {
-                try
-                {
-                    Document doc = uiApp.ActiveUIDocument?.Document;
-                    View view = doc?.ActiveView;
-                    if (doc == null || view == null)
-                    {
-                        SetStatusFromRevitThread("No active view found.");
-                        return;
-                    }
-
-                    string note = _renderer.Render(doc, view, output,
-                        _selectedVisualizationMode,
-                        UseMinSplThreshold ? MinSplThreshold : (double?)null);
-                    int bi = GetOctaveBandIndex(_selectedVisualizationMode);
-                    string modeLabel = _selectedVisualizationMode == VisualizationMode.STI ? "STI"
-                        : _selectedVisualizationMode == VisualizationMode.SPL_A ? "SPL (dBA)"
-                        : _selectedVisualizationMode == VisualizationMode.C80   ? "C80 (Clarity)"
-                        : bi >= 0 ? $"SPL @{OctaveBands.Labels[bi]} Hz"
-                        : "SPL";
-                    SetStatusFromRevitThread($"{modeLabel} heatmap rendered: {output.Results.Count} points on '{view.Name}'"
-                        + (note == null ? "" : ". " + note));
-                    // Refresh legend so it shows the actual rendered min/max range
-                    _uiDispatcher?.Invoke(
-                        () => OnPropertyChanged(nameof(LegendItems)));
-                }
-                catch (Exception ex)
-                {
-                    // Build a detailed message including inner exceptions
-                    string detail = ex.Message;
-                    if (ex.InnerException != null)
-                        detail += " → " + ex.InnerException.Message;
-
-                    // Include the first line of stack trace to identify the failing method
-                    string trace = ex.StackTrace;
-                    if (!string.IsNullOrEmpty(trace))
-                    {
-                        string firstLine = trace.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-                        if (firstLine != null)
-                            detail += " | " + firstLine.Trim();
-                    }
-
-                    FileLogger.Log($"Visualize failed: {ex}");
-                    SetStatusFromRevitThread($"Heatmap failed: {detail}");
-                }
-            });
-        }
-
-        /// <summary>
         /// Clear visualization from active view. Uses ExternalEvent.
         /// </summary>
         public void ClearVisualization()
@@ -3090,7 +2961,7 @@ namespace SoundCalcs.UI.ViewModels
                     _uiDispatcher?.Invoke(() =>
                     {
                         if (HasResults)
-                            OfferUndo($"Heatmap removed from '{viewName}'.", "Draw again", VisualizeResults);
+                            OfferUndo($"Heatmap removed from '{viewName}'.", "Draw again", () => VisualizeResults());
                         else
                             StatusMessage = $"Heatmap removed from '{viewName}'.";
                     });
@@ -3296,23 +3167,7 @@ namespace SoundCalcs.UI.ViewModels
 
     public class LegendItem
     {
-        public string ColorHex { get; set; }
         public string Label { get; set; }
-
-        public System.Windows.Media.Color ColorValue
-        {
-            get
-            {
-                try
-                {
-                    var c = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(ColorHex);
-                    return c;
-                }
-                catch
-                {
-                    return System.Windows.Media.Colors.Gray;
-                }
-            }
-        }
+        public System.Windows.Media.Color ColorValue { get; set; }
     }
 }

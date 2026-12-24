@@ -151,7 +151,7 @@ Each phase is shippable on its own and keeps `scripts/selftest.sh` green.
 - `SkiaReportPainter`: A4/A3, header/footer, headings, paragraphs, tables with column widths from
   measured text, figure with the heatmap bitmap + vector walls/speakers/legend, page breaks.
 - `PdfReportWriter.Write(model, path)`.
-- UI: **Export report…** secondary button on the Results page next to *Draw in Revit view*,
+- UI: **Export report…** secondary button on the Results page next to *Draw in Revit*,
   enabled when `HasResults`. Opens a small options dialog (Sentinel style, `DynamicResource` only):
   sections (checkboxes), modes (checkboxes, default SPL + STI), page size, project info fields
   (remembered in the project file), criteria values, output path (`SaveFileDialog`, default

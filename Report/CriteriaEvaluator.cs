@@ -144,6 +144,20 @@ namespace SoundCalcs.Report
             return a;
         }
 
+        /// <summary>
+        /// How far a point is above the limits that every point has to meet (STI, level, level over noise): 0 is on the
+        /// limit, below 0 misses one. The smallest of them, in steps of 0.05 STI and 3 dB, and at most 1. Variation and
+        /// the average are of the room as a whole, so no point misses them.
+        /// </summary>
+        public static double Margin(ReceiverResult r, RoomStatistics room, ReportCriteria c)
+        {
+            double m = 1;
+            if (c.CheckStiMin) m = Math.Min(m, (r.Sti - c.StiMin) / 0.05);
+            if (c.CheckSplMinA) m = Math.Min(m, (r.SplDbA - c.SplMinDbA) / 3);
+            if (c.CheckSignalToNoise && !double.IsNaN(room.BackgroundDbA)) m = Math.Min(m, (r.SplDbA - room.BackgroundDbA - c.SignalToNoiseMinDb) / 3);
+            return m;
+        }
+
         public static string OutcomeText(RoomOutcome o, ReportText t) =>
             o == RoomOutcome.Pass ? t.Pass : o == RoomOutcome.Fail ? t.Fail : t.NotAssessed;
 

@@ -42,7 +42,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 ## Pages
 
 - Each page has one primary (filled) button for its next step: *Select boundary*, *Pick speakers*,
-  *Continue to Run*, *Run analysis*, *Draw in Revit view*. Other actions are secondary; destructive ones (*Clear*,
+  *Continue to Run*, *Run analysis*, *Draw in Revit*. Other actions are secondary; destructive ones (*Clear*,
   *Remove from view*) are red plain buttons set apart on the right.
 - There is no Save button: every change is written to `settings.json` 0.6 s after it is made (and on close).
 - Settings are grouped cards with the label (and a short hint) on the left and the value on the right. Numbers are
@@ -96,12 +96,25 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - **Report pages** (the PDF): white A4/A3 portrait pages, Segoe UI, a 10 pt accent band on the cover, section
   headings with a short accent rule, the project and section in the header, title, revision, date and page numbers
   in the footer, contents with links, tables with a light header band and hairlines, pass/fail cells in the status
-  colours, plans with the viewer's colour range, room outlines, walls, speakers (blue, labelled S1…), contour lines
-  with labels that keep clear of room names and speakers, a legend and a scale bar.
+  colours, plans drawn as in the viewer, room outlines, walls, speakers (blue, labelled S1…), a legend and a scale bar.
+- **The picture of a result** (`Visualization/PlanPicture.cs`, drawn by `PlanPainter`) is the same in the viewer, the Revit
+  view and the report, so a colour means one thing everywhere:
+  - Colours are flat and change in steps at round values, red (low) over yellow to green (high): STI always every 0.05 with the
+    IEC 60268-16 category limits as strong lines, levels and C80 at the smallest of 1, 2, 3, 5, 10… dB that needs at most nine
+    colours for the area. An isoline lies exactly where a colour changes and carries its value; an even room gets finer ones.
+  - Edges are lines, not pixels, so they are sharp at any zoom. The picture must not promise more than was calculated: between
+    points the values follow a curve that never leaves the two it runs between, they jump at a wall instead of blending
+    through it, nothing is drawn more than two grid steps from a point, the legend says how far apart the points are, and
+    closer up the points show as dots.
+  - Four displays: *Colours* (with isolines), *Isolines* (on pale paper, for a drawing), *Values* (the numbers at the points
+    over pale colours, as many as fit, lowest and highest of a room ringed) and *Criteria* (each room pale green, pale red or
+    grey with a mark, a word and what it misses; strong red where points are below a limit). Rooms carry their name and
+    range or verdict when they fit.
+  - In Revit the plan and its legend are two pictures. *Draw in new view* copies the active plan into a view only for the
+    result, without a view template, because templates often hide pictures; the same view is used the next time.
 - The plan viewer follows the appearance (canvas, walls, legend and text colours come from the `Viewer.*` keys).
-  Its tools (Fit, Probe, Contour lines, Clear pins) are icon buttons on one floating bar, top left, clear of the
-  legend; Probe and Contour lines show the accent fill while they are on. Contour lines are the report's (traced per
-  room at round levels of the colour range, labelled in screen space).
+  Its tools (Fit, Probe, Clear pins, and after a separator the four displays) are icon buttons on one floating bar, top
+  left, clear of the legend; Probe and the chosen display show the accent fill. *Fit* leaves room for the legend.
 - **Plan viewer motion**: dragging tracks the pointer 1:1 at any display scaling (mouse DIPs are converted to the
   Skia surface's pixels) and a flick glides on and slows down; the wheel zoom settles smoothly around the cursor
   in steps proportional to the wheel delta (precision touchpads zoom finely); *Fit* and new content animate to

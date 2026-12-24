@@ -235,7 +235,7 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
                     Summarise(run, report);
                     report.Rooms = SoundCalcs.Report.RoomStatisticsCalculator.Compute(run.Input, run.Output);
                     ReportChecks.RoomIndices(run.Input, run.Output, ctx);
-                    VisualChecks.Run(run.Input, run.Output, HeatmapMath.ViewerGridSpacing(run.Output.Results), ctx);
+                    VisualChecks.Run(run.Input, run.Output, ctx);
                 }
                 sc.Checks?.Invoke(run, ctx);
 
@@ -248,17 +248,32 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
 
                     if (images)
                     {
-                        foreach (var mode in sc.ViewerModes)
+                        void Viewer(PlanPicture picture, PlanDisplay display, string name)
                         {
-                            string file = Path.Combine(dir, $"viewer_{mode}.png");
-                            ViewerImage.Render(run.Input, run.Output, mode, HeatmapMath.ViewerGridSpacing(run.Output.Results), sc.Spec.Name, file);
+                            string file = Path.Combine(dir, $"viewer_{name}.png");
+                            ViewerImage.Render(run.Input, run.Output, picture, display, sc.Spec.Name, file);
                             report.Images.Add(Rel(outDir, file));
                         }
-                        foreach (var mode in sc.RevitModes)
+                        void Revit(PlanPicture picture, PlanDisplay display, string name)
                         {
-                            string file = Path.Combine(dir, $"revit_{mode}.png");
-                            RevitImage.Render(run.Input, run.Output, mode, null, sc.Spec.Name, file);
+                            string file = Path.Combine(dir, $"revit_{name}.png");
+                            RevitImage.Render(run.Input, run.Output, picture, display, sc.Spec.Name, file);
                             report.Images.Add(Rel(outDir, file));
+                        }
+                        foreach (var mode in sc.ViewerModes) Viewer(PlanPicture.Of(run.Input, run.Output, mode), PlanDisplay.Colours, mode.ToString());
+                        foreach (var mode in sc.RevitModes) Revit(PlanPicture.Of(run.Input, run.Output, mode), PlanDisplay.Colours, mode.ToString());
+
+                        // The other displays, of the first quantity
+                        if (sc.ViewerModes.Length > 0)
+                        {
+                            PlanPicture first = PlanPicture.Of(run.Input, run.Output, sc.ViewerModes[0]);
+                            Viewer(first, PlanDisplay.Isolines, sc.ViewerModes[0] + "_isolines");
+                            Viewer(first, PlanDisplay.Values, sc.ViewerModes[0] + "_values");
+                            var criteria = new Report.ReportCriteria();
+                            PlanPicture judged = PlanPicture.OfCriteria(run.Input, run.Output,
+                                Report.CriteriaEvaluator.AssessRooms(run.Input, run.Output, criteria, new Report.ReportText(Report.ReportLanguage.English)), criteria);
+                            Viewer(judged, PlanDisplay.Criteria, "criteria");
+                            Revit(judged, PlanDisplay.Criteria, "criteria");
                         }
                     }
                     if (_report)

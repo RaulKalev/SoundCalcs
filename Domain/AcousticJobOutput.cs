@@ -144,21 +144,6 @@ namespace SoundCalcs.Domain
         public double AvgD50 { get; set; }
 
         /// <summary>
-        /// The exact min/max value used for colour banding in the last render.
-        /// Written back by FilledRegionRenderer so the UI legend always matches
-        /// what was drawn, regardless of threshold or filtering.
-        /// </summary>
-        public double RenderedMinVal { get; set; }
-        public double RenderedMaxVal { get; set; }
-
-        /// <summary>
-        /// The visualization mode string (e.g. "SPL", "STI", "SPL_125") that
-        /// last wrote RenderedMinVal/MaxVal. Prevents stale SPL ranges from
-        /// being used when the legend switches to STI and vice-versa.
-        /// </summary>
-        public string RenderedMode { get; set; } = "";
-
-        /// <summary>
         /// True if the job was canceled before completion.
         /// </summary>
         public bool WasCanceled { get; set; }

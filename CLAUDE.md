@@ -1,6 +1,6 @@
 # SoundCalcs — notes for Claude
 
-Revit plugin (net48 + net8.0-windows, WPF). Acoustic math is Revit-free in `Compute/` and `Domain/`. The visualization math shared by the viewer, the Revit renderer and the report is in `Visualization/HeatmapMath.cs`. Report content is Revit- and Skia-free in `Report/`; `Report/Pdf/` paints it with SkiaSharp (PDF, dialog preview, harness PNGs). A project's areas live in `%AppData%\RK Tools\SoundCalcs\projects\` (`IO/ProjectStore.cs`); `MainViewModel` shows one area at a time (`ApplyArea` / `CaptureArea`).
+Revit plugin (net48 + net8.0-windows, WPF). Acoustic math is Revit-free in `Compute/` and `Domain/`. A result looks the same in the viewer, the Revit view and the report: `Visualization/PlanPicture.cs` makes the picture (`ColourBands.cs` the colours, `PlanRefiner.cs` the values between points), `PlanPainter.cs` / `LegendPainter.cs` / `PlanSheet.cs` draw it with SkiaSharp; `Visualization/HeatmapMath.cs` has the grid, contour and range math. Report content is Revit- and Skia-free in `Report/`; `Report/Pdf/` paints it with SkiaSharp (PDF, dialog preview, harness PNGs). A project's areas live in `%AppData%\RK Tools\SoundCalcs\projects\` (`IO/ProjectStore.cs`); `MainViewModel` shows one area at a time (`ApplyArea` / `CaptureArea`).
 
 ## Verifying changes (no Revit / Windows needed)
 
@@ -18,5 +18,6 @@ Before changing a calculation, run the harness first to get a baseline. If you f
 - Plugin code must stay C# compatible with net48 (no records/init-only setters).
 - The main `SoundCalcs.csproj` globs `**/*.cs`. New side projects must be excluded there, as `SoundCalcs.Tests`, `SoundCalcs.Harness` and `SoundCalcs.CompileCheck` are.
 - UI follows the Sentinel design language (docs/design.md): colours only as `DynamicResource` palette keys from `UI/Themes/DarkTheme.xaml` / `LightTheme.xaml` (add new keys to both and to `ThemeManager.BuildHighContrast`), sizes and type from `Tokens.xaml`, control styles from `SoundCalcsStyles.xaml`. `AcousticViewerControl` must use `DynamicResource` (it loads before it joins the window).
-- Keep new job-building logic in `Domain/JobInputBuilder.cs` and rendering decisions in `HeatmapMath` so the harness exercises them. Report content decisions go in `Report/` (builder, figures, criteria), not in the painter or the dialog.
+- Keep new job-building logic in `Domain/JobInputBuilder.cs` and rendering decisions in `HeatmapMath` or `PlanPicture` so the harness exercises them. Report content decisions go in `Report/` (builder, figures, criteria), not in the painter or the dialog.
+- The picture must not show detail that was not calculated: no value between points outside of theirs, no blending through walls, nothing far from a point (`PlanPictureTests`).
 - New per-area state must be written in `CaptureArea` and read in `ApplyArea` (and hashed in `AreaFingerprint` if it changes results).

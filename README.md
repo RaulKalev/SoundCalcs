@@ -28,7 +28,8 @@ A Revit plugin for room acoustics analysis. Calculates per-receiver SPL and Spee
 - **Ceiling height and noise per room**: the Room page lists every room. Its ceiling height is read from the model when the boundary or walls are (rays up to the ceiling, floor or roof above, in the host and all links), or typed. Without either it comes from the highest ceiling speaker, else 3 m is assumed and the Run checklist says so. A room can have its own background noise, typed per band or from an NC / NR curve
 - **Linked IFC support** — wall boundaries can be drawn as detail lines over any linked model. *Experimental:* with a linked IFC selected, **Detect walls** rebuilds the walls from the IFC's shapes (Revit links IFC walls as plain geometry, without wall lines or widths) and, when the original `.ifc` is next to the link or chosen in the Model page, uses its exact wall axes, layer thicknesses and `Pset_WallCommon.AcousticRating`
 - **Configurable environment** — temperature, per-band RT60, per-band background noise
-- **Live legend** — always reflects the exact rendered min/max range
+- **One picture everywhere** — the plan in the window, the Revit view and the report show a result with the same colours, which change at round values, with labelled isolines on the edges and room names with their range. Four displays: colours, isolines, values at the points, and *Criteria*, which shows at a glance which rooms meet the project's criteria and where they do not. Values never blend through a wall
+- **In the Revit view** — the plan and its legend are placed over the active plan, or in a view of its own made from it when its template hides pictures
 - **Areas** — a project holds several areas (rooms, floors, zones), each with its own boundary, walls, speakers, Room settings and results, like the rooms of a lighting calculation. Areas are saved per Revit document, can be duplicated, run one by one or all together, and show whether their results still match their inputs
 - **PDF reports** — tick the areas and rooms to include and get a vector PDF (A4 or A3, English or Estonian): cover with project number, revision and checked by, contents, a summary of every room with pass/fail, per-area plans (dBA, STI, …) with contour lines, inputs, walls, speakers and their positions, per-room statistics (mean, min, max, spread, P10/P90), the STI distribution, a criteria check, value charts (the number at every grid point, min and max marked), each speaker's contribution at the room centre, the criteria and the calculation method. Criteria (STI min/mean, SPL variation, dBA min, signal to noise, share of points) are set per project. You choose which quantities (SPL, dBA, STI, C80, octave bands) go in the tables and CSV, which get plans and which get value charts. The room summary and every grid value can be saved as CSV too
 - **Areas in the model** — a project's areas can be stored in the Revit model, so a colleague opening it can load them
@@ -49,7 +50,7 @@ The output DLL is signed with a code-signing certificate.
 3. **Define a receiver grid** (spacing, coverage area).
 4. **Run the analysis** — the plugin computes SPL and STI at every grid point on a background thread with a live progress bar.
 5. **Switch visualization modes** — choose broadband SPL, any octave band, or STI. The heatmap updates in-place without re-running the analysis.
-6. **Read the legend** — each colour band shows the exact dB (or STI) range it covers.
+6. **Read the plan** — each colour covers the dB (or STI) range in the legend. Choose *Criteria* to see which rooms pass and why the others do not.
 7. **Add areas** — the Area bar above the pages adds, duplicates, renames and deletes areas; every page edits the area chosen there. *Run all areas* calculates them in turn.
 8. **Check the rooms** — Results lists every room with pass or fail against the project's criteria and, for a failed one, what is missing. *Criteria…* changes the limits.
 9. **Create the report** — Results → *Create report…*: tick areas and rooms, choose contents, criteria and project details, check the pages in the preview and save the PDF.
@@ -65,7 +66,7 @@ Report/            Report content (room statistics, criteria, plan figures, EN/E
 Report/Pdf/        SkiaSharp painter: pages for the PDF, the dialog preview and the harness PNGs
 Revit/             Revit API helpers (data collector, dispatcher, compat shims)
 UI/                WPF panel (MainWindow, MainViewModel, converters, themes)
-Visualization/     FilledRegionRenderer — heatmap drawing (one see-through picture, or filled regions when the view hides pictures)
+Visualization/     The picture of a result and its painters, shared by the viewer, Revit and the report; FilledRegionRenderer places it in a view
 Assets/            Ribbon icon
 Properties/        AssemblyInfo, application settings
 ```

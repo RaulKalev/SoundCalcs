@@ -3,98 +3,68 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Windows.Media.Imaging;
 using Autodesk.Revit.DB;
 using SoundCalcs.Domain;
 using SoundCalcs.Revit;
 using SoundCalcs.UI.ViewModels;
-using PixelFormats = System.Windows.Media.PixelFormats;
 
 namespace SoundCalcs.Visualization
 {
+    /// <summary>What is drawn in a Revit view.</summary>
+    public sealed class PlanDrawing
+    {
+        public PlanPicture Picture { get; set; }
+        public PlanDisplay Display { get; set; }
+        /// <summary>Head of the legend ("STI").</summary>
+        public string Title { get; set; }
+        /// <summary>Lines under the legend's colours.</summary>
+        public List<string> Notes { get; set; } = new List<string>();
+        /// <summary>Text keeps clear of them (metres).</summary>
+        public List<Vec2> Speakers { get; set; } = new List<Vec2>();
+
+        /// <summary>For filled regions, where a view hides pictures.</summary>
+        public AcousticJobOutput Output { get; set; }
+        public VisualizationMode Mode { get; set; }
+        public double? MinSplThreshold { get; set; }
+    }
+
     /// <summary>
-    /// Renders acoustic analysis results as colored FilledRegion elements in the active Revit
-    /// plan view.  The heatmap is one picture element, because Revit takes seconds to
-    /// save the thousands of outline lines of filled regions. If the picture can't be placed or the view
-    /// hides pictures, each
-    /// dB band is drawn as one FilledRegion holding the outlines of all its areas.
+    /// Draws a result in a Revit plan view as two pictures (<see cref="PlanSheet"/>): the plan, over the model, and its legend
+    /// beside it, which the user can move. Pictures, because Revit takes seconds to save the thousands of outline lines of
+    /// filled regions. If a picture can't be placed or the view hides pictures, each colour is drawn as one FilledRegion
+    /// holding the outlines of all its areas.
     ///
-    /// Must be called on the Revit API thread inside a Transaction.
+    /// Must be called on the Revit API thread, outside a transaction.
     /// </summary>
     public class FilledRegionRenderer
     {
-        // -----------------------------------------------------------------------
-        // Color palette – 8 bands quiet (red) → loud (green). Defined in HeatmapMath
-        // so the headless harness and tests use exactly the same colours.
-        // -----------------------------------------------------------------------
-        private static readonly (string Name, byte R, byte G, byte B)[] BandColors =
-            HeatmapMath.RevitBandColors;
-
         private const string RegionTypePrefix = "SC_SPL_";
         private const string StiRegionTypePrefix = "SC_STI_";
         private const string ImageTypePrefix = "SC_Heatmap_";
-
-        // Cached across calls within a session so we don't re-query the pattern every render
-
-        // -----------------------------------------------------------------------
-        // Public API
-        // -----------------------------------------------------------------------
+        private const string LegendTypePrefix = ImageTypePrefix + "Legend_";
 
         /// <summary>
-        /// Get the band info for building a UI legend.
-        /// Returns (bandIndex, colorHex, labelText) for each band.
+        /// Draws a result in a plan view. Returns a note for the user when the view shows only a part of it, else null.
         /// </summary>
-        public static List<(int Band, string ColorHex, string Label)> GetLegendBands(
-            double minSpl, double maxSpl, string suffix = " dB")
-            => HeatmapMath.GetLegendBands(minSpl, maxSpl, suffix);
-
-        /// <summary>
-        /// Get the band info for building a STI legend.
-        /// Returns (bandIndex, colorHex, labelText) for each band.
-        /// </summary>
-        public static List<(int Band, string ColorHex, string Label)> GetStiLegendBands(
-            double minSti, double maxSti)
-            => HeatmapMath.GetStiLegendBands(minSti, maxSti);
-
-        /// <summary>
-        /// Draws the heatmap in a plan view. Returns a note for the user when it had to be drawn the slow way, else null.
-        /// </summary>
-        public string Render(Document doc, View view, AcousticJobOutput output,
-            VisualizationMode mode = VisualizationMode.SPL,
-            double? minSplThreshold = null)
+        public string Render(Document doc, View view, PlanDrawing drawing)
         {
-            if (output == null || output.Results.Count == 0)
-            {
-                Debug.WriteLine("[SoundCalcs] No results to visualize.");
-                return null;
-            }
-
-            // Range, per-receiver bands and band outlines are decided in pure
-            // code (HeatmapMath) so the headless harness can verify them.
-            FilledRegionPlan plan = HeatmapMath.PlanFilledRegions(output.Results, mode, minSplThreshold);
-            if (plan == null)
-            {
-                Debug.WriteLine("[SoundCalcs] All points below SPL threshold — nothing to render.");
-                return null;
-            }
-
-            int octaveBandIdx = plan.OctaveBandIndex;
-            bool isPerBand = octaveBandIdx >= 0;
-            double minVal = plan.MinVal;
-            double maxVal = plan.MaxVal;
-            int numBands = plan.NumBands;
-
-            // Filled regions are drawn in the view's plane: plan views only (3D views can't hold them, and a
+            // Pictures and filled regions are drawn in the view's plane: plan views only (3D views can't hold them, and a
             // section's plane is vertical)
             if (!(view is ViewPlan))
                 throw new InvalidOperationException("Heatmaps can be drawn in plan views (floor or ceiling plans) only. Open a plan view and try again.");
+            if (drawing.Picture.Surfaces.Count == 0)
+                throw new InvalidOperationException("There is nothing to draw: every point is below the level set under Display.");
 
             // View templates often hide pictures: one placed there would never be seen
             bool picturesHidden = IsHidden(view, BuiltInCategory.OST_RasterImages);
+            if (picturesHidden && drawing.Display == PlanDisplay.Criteria)
+                throw new InvalidOperationException(
+                    "This view hides Raster Images, so the criteria would not be visible. Use 'Draw in new view', " +
+                    "or turn Raster Images on in Visibility/Graphics (or in the view template).");
             if (picturesHidden && IsHidden(view, BuiltInCategory.OST_DetailComponents))
                 throw new InvalidOperationException(
-                    "This view hides both Raster Images and Detail Items, so a heatmap would not be visible. " +
-                    "Turn one of them on in Visibility/Graphics (or in the view template) and try again.");
+                    "This view hides both Raster Images and Detail Items, so a heatmap would not be visible. Use 'Draw in new view', " +
+                    "or turn one of them on in Visibility/Graphics (or in the view template).");
 
             Stopwatch clock = Stopwatch.StartNew();
             using (Transaction tx = new Transaction(doc, "SoundCalcs: Render Heatmap"))
@@ -102,58 +72,31 @@ namespace SoundCalcs.Visualization
                 tx.Start();
                 try
                 {
+                    double z = drawing.Output.Results[0].Position.Z;
+                    XYZ legendAt = LegendPlace(doc, view);
                     ClearOldRegions(doc, view);
 
-                    int created = 0;
-                    if (!picturesHidden && TryPlaceImage(doc, view, plan, mode))
-                        created = 1;
-                    else
+                    int created = picturesHidden ? 0 : PlacePictures(doc, view, drawing, z, legendAt);
+                    bool refused = created == 0 && !picturesHidden;
+                    if (refused && drawing.Display == PlanDisplay.Criteria)
+                        throw new InvalidOperationException("Revit did not accept the picture (details in the log).");
+                    if (created == 0)
                     {
-                        ElementId[] regionTypeIds;
-                        if (mode == VisualizationMode.STI)
-                            regionTypeIds = EnsureStiFilledRegionTypes(doc, minVal, maxVal);
-                        else if (isPerBand)
-                            regionTypeIds = EnsureBandFilledRegionTypes(doc, minVal, maxVal, octaveBandIdx);
-                        else
-                            regionTypeIds = EnsureFilledRegionTypes(doc, minVal, maxVal);
-                        // SPL_A and C80 reuse the broadband FilledRegionTypes (same color ramp)
-
+                        FilledRegionPlan plan = HeatmapMath.PlanFilledRegions(drawing.Output.Results, drawing.Mode, drawing.MinSplThreshold);
+                        ElementId[] types = EnsureRegionTypes(doc, plan.Colours, drawing.Mode);
                         ElementId invisibleStyle = GetInvisibleLinesStyleId(doc);
-
-                        for (int band = 0; band < numBands; band++)
-                        {
-                            ElementId typeId = regionTypeIds[band];
-                            if (typeId == ElementId.InvalidElementId) continue;
-                            created += CreateBand(doc, view, typeId, invisibleStyle, plan, band);
-                        }
+                        for (int band = 0; band < plan.NumBands; band++)
+                            if (types[band] != ElementId.InvalidElementId)
+                                created += CreateBand(doc, view, types[band], invisibleStyle, plan, band);
                     }
 
                     if (created == 0)
                         throw new InvalidOperationException("No heatmap region could be created in this view (details in the log).");
                     tx.Commit();
-                    IO.FileLogger.Log($"Heatmap drawn: {output.Results.Count} points, {created} element(s), {clock.ElapsedMilliseconds} ms");
-
-                    // Write back the exact range used so the UI legend matches.
-                    output.RenderedMinVal = minVal;
-                    output.RenderedMaxVal = maxVal;
-                    output.RenderedMode = mode.ToString();
-
-                    string modeLabel;
-                    if (mode == VisualizationMode.STI)
-                        modeLabel = "STI";
-                    else if (mode == VisualizationMode.SPL_A)
-                        modeLabel = "SPL (A-weighted, dBA)";
-                    else if (mode == VisualizationMode.C80)
-                        modeLabel = "Clarity C80";
-                    else if (isPerBand)
-                        modeLabel = $"SPL @{OctaveBands.Labels[octaveBandIdx]} Hz";
-                    else
-                        modeLabel = "SPL";
-                    Debug.WriteLine($"[SoundCalcs] {modeLabel} heatmap rendered. " +
-                        $"{output.Results.Count} pts, range {minVal:F2}\u2013{maxVal:F2}");
+                    IO.FileLogger.Log($"Heatmap drawn: {drawing.Mode}, {drawing.Display}, {drawing.Output.Results.Count} points, {created} element(s), {clock.ElapsedMilliseconds} ms");
                     return picturesHidden
-                        ? "Drawn as filled regions, because this view hides Raster Images. Turn them on in Visibility/Graphics for faster drawing."
-                        : null;
+                        ? "This view hides Raster Images, so only the colours are drawn. 'Draw in new view' also shows the isolines, room names and legend"
+                        : refused ? "Revit did not accept the picture, so only the colours are drawn (details in the log)" : null;
                 }
                 catch (Exception ex)
                 {
@@ -169,57 +112,138 @@ namespace SoundCalcs.Visualization
             => view.AreModelCategoriesHidden || view.GetCategoryHidden(new ElementId(category));
 
         /// <summary>
-        /// Places the heatmap as one picture stored in the project. Returns false, with nothing left behind, when Revit
-        /// doesn't accept it.
+        /// Draws a result in a view of its own (see <see cref="OwnView"/>), made from <paramref name="from"/>. One step to undo, and
+        /// no empty view is left behind when drawing fails.
         /// </summary>
-        private static bool TryPlaceImage(Document doc, View view, FilledRegionPlan plan, VisualizationMode mode)
+        public string RenderInOwnView(Document doc, View from, string name, PlanDrawing drawing, out View view)
         {
-            string path = Path.Combine(Path.GetTempPath(), $"{ImageTypePrefix}{mode}_{DateTime.Now:yyyyMMdd_HHmmssfff}.png");
+            using (var both = new TransactionGroup(doc, "SoundCalcs: Render Heatmap in a New View"))
+            {
+                both.Start();
+                view = OwnView(doc, from, name);
+                string note = Render(doc, view, drawing);
+                both.Assimilate();
+                return note;
+            }   // rolls back when it was not assimilated
+        }
+
+        /// <summary>
+        /// The view of its own for a result: a copy of a plan without its view template, so pictures can be shown and the
+        /// original stays as it is. Made once for a level and used again by its name.
+        /// </summary>
+        private static ViewPlan OwnView(Document doc, View from, string name)
+        {
+            if (!(from is ViewPlan))
+                throw new InvalidOperationException("Open the floor or ceiling plan to copy and try again.");
+            name = string.Join(" ", name.Split(new[] { '\\', ':', '{', '}', '[', ']', '|', ';', '<', '>', '?', '`', '~' }, StringSplitOptions.RemoveEmptyEntries)).Trim();
+            List<View> views;
+            using (var coll = new FilteredElementCollector(doc).OfClass(typeof(View))) views = coll.Cast<View>().ToList();
+            string free = name;
+            for (int n = 2; ; n++)
+            {
+                List<View> same = views.Where(v => string.Equals(v.Name, free, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (same.Count == 0) break;
+                // The view made for this level before
+                if (same.FirstOrDefault(v => v is ViewPlan && !v.IsTemplate && v.ViewType == from.ViewType && Equals(v.GenLevel?.Id, from.GenLevel?.Id)) is ViewPlan old) return old;
+                free = $"{name} ({n})";
+            }
+            if (!from.CanViewBeDuplicated(ViewDuplicateOption.Duplicate))
+                throw new InvalidOperationException("Revit cannot copy this view. Open another floor or ceiling plan and try again.");
+            using (Transaction tx = new Transaction(doc, "SoundCalcs: Result View"))
+            {
+                tx.Start();
+                var view = (ViewPlan)doc.GetElement(from.Duplicate(ViewDuplicateOption.Duplicate));
+                view.ViewTemplateId = ElementId.InvalidElementId;
+                view.Name = free;
+                if (view.AreModelCategoriesHidden) view.AreModelCategoriesHidden = false;
+                var pictures = new ElementId(BuiltInCategory.OST_RasterImages);
+                if (view.GetCategoryHidden(pictures) && view.CanCategoryBeHidden(pictures)) view.SetCategoryHidden(pictures, false);
+                tx.Commit();
+                return view;
+            }
+        }
+
+        /// <summary>Places the plan and its legend. Returns how many pictures there are: 0 when Revit does not accept the plan.</summary>
+        private static int PlacePictures(Document doc, View view, PlanDrawing drawing, double zM, XYZ legendAt)
+        {
+            double mToFt = UnitConversion.MetersToFeet;
+            SheetImage plan = PlanSheet.Plan(drawing.Picture, drawing.Display, view.Scale, drawing.Speakers);
+            var corner = new XYZ(plan.X0 * mToFt, plan.Y0 * mToFt, zM * mToFt);
+            double width = plan.Width * mToFt, height = plan.Height * mToFt;
+            bool placed = TryPlace(doc, view, plan, $"{ImageTypePrefix}{drawing.Mode}_{drawing.Display}", corner, BoxPlacement.BottomLeft, image =>
+            {
+                // A picture follows the view's directions; the heatmap must follow the model's
+                XYZ along = image.GetLocation(BoxPlacement.BottomRight) - image.GetLocation(BoxPlacement.BottomLeft);
+                double angle = Math.Atan2(along.Y, along.X);
+                if (Math.Abs(angle) > 1e-9)
+                {
+                    ElementTransformUtils.RotateElement(doc, image.Id, Line.CreateBound(corner, corner + XYZ.BasisZ), -angle);
+                    doc.Regenerate();
+                }
+                image.SetLocation(corner, BoxPlacement.BottomLeft);
+                doc.Regenerate();
+
+                // Never leave a heatmap in the wrong place: check the opposite corner to 1 mm
+                XYZ far = image.GetLocation(BoxPlacement.TopRight);
+                if (Math.Abs(far.X - corner.X - width) > 0.003 || Math.Abs(far.Y - corner.Y - height) > 0.003)
+                    throw new InvalidOperationException(
+                        $"placed to ({far.X:F3}, {far.Y:F3}) ft instead of ({corner.X + width:F3}, {corner.Y + height:F3}) ft");
+            });
+            if (!placed) return 0;
+
+            // Upper right of the plan as the view shows it, inside the view's crop
+            SheetImage legend = PlanSheet.Legend(drawing.Picture, drawing.Display, view.Scale, drawing.Title, drawing.Notes);
+            XYZ right = view.RightDirection, up = view.UpDirection;
+            var corners = new[] { corner, corner + new XYZ(width, 0, 0), corner + new XYZ(0, height, 0), corner + new XYZ(width, height, 0) };
+            double gap = 0.008 * view.Scale * mToFt, legendW = legend.Width * mToFt, legendH = legend.Height * mToFt;
+            double x0 = corners.Min(c => c.DotProduct(right)), x1 = corners.Max(c => c.DotProduct(right)), y0 = corners.Min(c => c.DotProduct(up)), y1 = corners.Max(c => c.DotProduct(up));
+            double x = x1 + gap, y = y1;
+            if (view.CropBoxActive)
+            {
+                BoundingBoxXYZ crop = view.CropBox;
+                XYZ a = crop.Transform.OfPoint(crop.Min), b = crop.Transform.OfPoint(crop.Max);
+                x = Math.Max(Math.Min(a.DotProduct(right), b.DotProduct(right)) + gap, Math.Min(x, Math.Max(a.DotProduct(right), b.DotProduct(right)) - gap - legendW));
+                y = Math.Max(Math.Min(a.DotProduct(up), b.DotProduct(up)) + gap + legendH, Math.Min(y, Math.Max(a.DotProduct(up), b.DotProduct(up)) - gap));
+            }
+            // Where the user has moved it, unless that is on the plan now
+            if (legendAt != null)
+            {
+                double ox = legendAt.DotProduct(right), oy = legendAt.DotProduct(up);
+                if (ox > x1 || ox + legendW < x0 || oy < y0 || oy - legendH > y1) { x = ox; y = oy; }
+            }
+            XYZ at = right * x + up * y;
+            return TryPlace(doc, view, legend, $"{LegendTypePrefix}{drawing.Mode}_{drawing.Display}", new XYZ(at.X, at.Y, corner.Z), BoxPlacement.TopLeft, null) ? 2 : 1;
+        }
+
+        /// <summary>
+        /// Places a picture stored in the project. Returns false, with nothing left behind, when Revit doesn't accept it.
+        /// </summary>
+        private static bool TryPlace(Document doc, View view, SheetImage picture, string name, XYZ at, BoxPlacement corner, Action<ImageInstance> adjust)
+        {
+            string path = Path.Combine(Path.GetTempPath(), $"{name}_{DateTime.Now:yyyyMMdd_HHmmssfff}.png");
             using (var step = new SubTransaction(doc))
             {
                 try
                 {
                     step.Start();
-                    BandImage img = HeatmapMath.BuildBandImage(plan);
-                    SavePng(img, path);
-
-                    double mToFt = UnitConversion.MetersToFeet;
-                    var corner = new XYZ(img.X0 * mToFt, img.Y0 * mToFt, plan.Z * mToFt);
-                    double width = (img.X1 - img.X0) * mToFt, height = (img.Y1 - img.Y0) * mToFt;
-
+                    File.WriteAllBytes(path, picture.Png);
                     ImageType type = ImageType.Create(doc, new ImageTypeOptions(path, false, ImageTypeSource.Import));
-                    ImageInstance image = ImageInstance.Create(doc, view, type.Id,
-                        new ImagePlacementOptions(corner, BoxPlacement.BottomLeft));
+                    ImageInstance image = ImageInstance.Create(doc, view, type.Id, new ImagePlacementOptions(at, corner));
                     // In front of the model: any visible floor would hide a picture behind it
                     image.DrawLayer = DrawLayer.Foreground;
                     image.LockProportions = false;
-                    image.Width = width;
-                    image.Height = height;
+                    image.Width = picture.Width * UnitConversion.MetersToFeet;
+                    image.Height = picture.Height * UnitConversion.MetersToFeet;
                     doc.Regenerate();
-
-                    // A picture follows the view's directions; the heatmap must follow the model's
-                    XYZ along = image.GetLocation(BoxPlacement.BottomRight) - image.GetLocation(BoxPlacement.BottomLeft);
-                    double angle = Math.Atan2(along.Y, along.X);
-                    if (Math.Abs(angle) > 1e-9)
-                    {
-                        ElementTransformUtils.RotateElement(doc, image.Id, Line.CreateBound(corner, corner + XYZ.BasisZ), -angle);
-                        doc.Regenerate();
-                    }
-                    image.SetLocation(corner, BoxPlacement.BottomLeft);
-                    doc.Regenerate();
-
-                    // Never leave a heatmap in the wrong place: check the opposite corner to 1 mm
-                    XYZ far = image.GetLocation(BoxPlacement.TopRight);
-                    if (Math.Abs(far.X - corner.X - width) > 0.003 || Math.Abs(far.Y - corner.Y - height) > 0.003)
-                        throw new InvalidOperationException(
-                            $"placed to ({far.X:F3}, {far.Y:F3}) ft instead of ({corner.X + width:F3}, {corner.Y + height:F3}) ft");
+                    if (adjust != null) adjust(image);
+                    else image.SetLocation(at, corner);
                     step.Commit();
                     return true;
                 }
                 catch (Exception ex)
                 {
                     if (step.GetStatus() == TransactionStatus.Started) step.RollBack();
-                    IO.FileLogger.Log($"Heatmap picture failed, drawing filled regions instead: {ex.Message}");
+                    IO.FileLogger.Log($"Heatmap picture failed ({name}): {ex.Message}");
                     return false;
                 }
                 finally
@@ -229,19 +253,14 @@ namespace SoundCalcs.Visualization
             }
         }
 
-        private static void SavePng(BandImage img, string path)
+        /// <summary>The upper left corner of the view's legend; null without one.</summary>
+        private static XYZ LegendPlace(Document doc, View view)
         {
-            var bytes = new byte[img.Pixels.Length * 4];
-            for (int i = 0; i < img.Pixels.Length; i++)
-            {
-                Rgba p = img.Pixels[i];
-                bytes[i * 4] = p.B; bytes[i * 4 + 1] = p.G; bytes[i * 4 + 2] = p.R; bytes[i * 4 + 3] = p.A;
-            }
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(
-                img.Width, img.Height, 96, 96, PixelFormats.Bgra32, null, bytes, img.Width * 4)));
-            using (FileStream file = File.Create(path))
-                encoder.Save(file);
+            using (var coll = new FilteredElementCollector(doc).OwnedByView(view.Id).OfClass(typeof(ImageInstance)))
+                foreach (ImageInstance image in coll.Cast<ImageInstance>())
+                    if (doc.GetElement(image.GetTypeId())?.Name.StartsWith(LegendTypePrefix, StringComparison.OrdinalIgnoreCase) == true)
+                        return image.GetLocation(BoxPlacement.TopLeft);
+            return null;
         }
 
         /// <summary>
@@ -406,246 +425,40 @@ namespace SoundCalcs.Visualization
             return ids;
         }
 
-        private static ElementId[] EnsureFilledRegionTypes(Document doc, double minSpl, double maxSpl)
+        /// <summary>The filled region type of each colour, made when the project has none yet.</summary>
+        private static ElementId[] EnsureRegionTypes(Document doc, ColourBands colours, VisualizationMode mode)
         {
-            int numBands = BandColors.Length;
-            double range = maxSpl - minSpl;
-            double step = numBands > 0 && range > 0 ? range / numBands : 0;
-
-            // Build display names with dB ranges
-            var bandNames = new string[numBands];
-            for (int i = 0; i < numBands; i++)
-            {
-                double lo = minSpl + i * step;
-                double hi = minSpl + (i + 1) * step;
-                bandNames[i] = $"{RegionTypePrefix}{lo:F1}-{hi:F1} dB #{i + 1}";   // the index keeps names unique in narrow ranges
-            }
-
-            // Pick any non-SC type as a duplication template
-            FilledRegionType template = null;
+            List<FilledRegionType> all;
             using (var coll = new FilteredElementCollector(doc))
-            {
-                template = coll
-                    .OfClass(typeof(FilledRegionType))
-                    .Cast<FilledRegionType>()
-                    .FirstOrDefault(frt =>
-                        !frt.Name.StartsWith(RegionTypePrefix, StringComparison.OrdinalIgnoreCase));
-            }
+                all = coll.OfClass(typeof(FilledRegionType)).Cast<FilledRegionType>().ToList();
 
+            // Any type that is not ours can be copied
+            FilledRegionType template = all.FirstOrDefault(t => !IsSoundCalcsType(t.Name));
             if (template == null)
-                throw new InvalidOperationException(
-                    "[SoundCalcs] No FilledRegionType in document to use as template.");
-
-            // Catalogue existing SC types
-            var existing = new Dictionary<string, FilledRegionType>(StringComparer.OrdinalIgnoreCase);
-            using (var coll = new FilteredElementCollector(doc))
-            {
-                foreach (FilledRegionType frt in coll
-                    .OfClass(typeof(FilledRegionType))
-                    .Cast<FilledRegionType>())
-                {
-                    if (frt.Name.StartsWith(RegionTypePrefix, StringComparison.OrdinalIgnoreCase))
-                        existing[frt.Name] = frt;
-                }
-            }
+                throw new InvalidOperationException("The project has no filled region type to copy. Make one in Revit and try again.");
 
             ElementId solidFillId = GetSolidFillPatternId(doc);
-            var typeIds = new ElementId[BandColors.Length];
-
-            for (int i = 0; i < BandColors.Length; i++)
+            var ids = new ElementId[colours.Colours.Length];
+            for (int i = 0; i < ids.Length; i++)
             {
-                string name = bandNames[i];
-                (string _, byte r, byte g, byte b) = BandColors[i];
-
-                FilledRegionType frt = existing.TryGetValue(name, out FilledRegionType found)
-                    ? found
-                    : template.Duplicate(name) as FilledRegionType;
-                if (frt != null) existing[name] = frt;
-
-                if (frt == null)
-                {
-                    typeIds[i] = ElementId.InvalidElementId;
-                    continue;
-                }
-
+                string name = colours.RegionTypeName(mode, i);
+                FilledRegionType type = all.FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase))
+                    ?? template.Duplicate(name) as FilledRegionType;
+                ids[i] = type?.Id ?? ElementId.InvalidElementId;
+                if (type == null) continue;
                 try
                 {
-                    if (solidFillId != ElementId.InvalidElementId)
-                        frt.ForegroundPatternId = solidFillId;
-                    frt.ForegroundPatternColor = new Color(r, g, b);
-                    frt.IsMasking = false;
+                    Rgba c = colours.Colours[i];
+                    if (solidFillId != ElementId.InvalidElementId) type.ForegroundPatternId = solidFillId;
+                    type.ForegroundPatternColor = new Color(c.R, c.G, c.B);
+                    type.IsMasking = false;
                 }
                 catch (Exception ex)
                 {
                     Debug.WriteLine($"[SoundCalcs] Region type styling ({name}): {ex.Message}");
                 }
-
-                typeIds[i] = frt.Id;
             }
-
-            return typeIds;
-        }
-
-        private static ElementId[] EnsureStiFilledRegionTypes(Document doc, double minSti, double maxSti)
-        {
-            int numBands = BandColors.Length;
-            double range = maxSti - minSti;
-            double step = numBands > 0 && range > 0 ? range / numBands : 0;
-
-            var bandNames = new string[numBands];
-            for (int i = 0; i < numBands; i++)
-            {
-                double lo = minSti + i * step;
-                double hi = minSti + (i + 1) * step;
-                string quality = HeatmapMath.StiQuality((lo + hi) / 2);
-                bandNames[i] = $"{StiRegionTypePrefix}{lo:F2}-{hi:F2} ({quality}) #{i + 1}";
-            }
-
-            FilledRegionType template = null;
-            using (var coll = new FilteredElementCollector(doc))
-            {
-                template = coll
-                    .OfClass(typeof(FilledRegionType))
-                    .Cast<FilledRegionType>()
-                    .FirstOrDefault(frt =>
-                        !frt.Name.StartsWith(RegionTypePrefix, StringComparison.OrdinalIgnoreCase)
-                        && !frt.Name.StartsWith(StiRegionTypePrefix, StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (template == null)
-                throw new InvalidOperationException(
-                    "[SoundCalcs] No FilledRegionType in document to use as template.");
-
-            var existing = new Dictionary<string, FilledRegionType>(StringComparer.OrdinalIgnoreCase);
-            using (var coll = new FilteredElementCollector(doc))
-            {
-                foreach (FilledRegionType frt in coll
-                    .OfClass(typeof(FilledRegionType))
-                    .Cast<FilledRegionType>())
-                {
-                    if (frt.Name.StartsWith(StiRegionTypePrefix, StringComparison.OrdinalIgnoreCase))
-                        existing[frt.Name] = frt;
-                }
-            }
-
-            ElementId solidFillId = GetSolidFillPatternId(doc);
-            var typeIds = new ElementId[numBands];
-
-            for (int i = 0; i < numBands; i++)
-            {
-                string name = bandNames[i];
-                (string _, byte r, byte g, byte b) = BandColors[i];
-
-                FilledRegionType frt = existing.TryGetValue(name, out FilledRegionType found)
-                    ? found
-                    : template.Duplicate(name) as FilledRegionType;
-                if (frt != null) existing[name] = frt;
-
-                if (frt == null)
-                {
-                    typeIds[i] = ElementId.InvalidElementId;
-                    continue;
-                }
-
-                try
-                {
-                    if (solidFillId != ElementId.InvalidElementId)
-                        frt.ForegroundPatternId = solidFillId;
-                    frt.ForegroundPatternColor = new Color(r, g, b);
-                    frt.IsMasking = false;
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"[SoundCalcs] STI region type styling ({name}): {ex.Message}");
-                }
-
-                typeIds[i] = frt.Id;
-            }
-
-            return typeIds;
-        }
-
-        /// <summary>
-        /// Ensures per-octave-band FilledRegionTypes exist for a specific frequency band.
-        /// Uses prefix "SC_SPL_{freq}_" to distinguish from broadband and STI types.
-        /// </summary>
-        private static ElementId[] EnsureBandFilledRegionTypes(Document doc, double minSpl, double maxSpl, int bandIndex)
-        {
-            string freq = OctaveBands.Labels[bandIndex];
-            string prefix = $"SC_SPL_{freq}_";
-
-            int numBands = BandColors.Length;
-            double range = maxSpl - minSpl;
-            double step = numBands > 0 && range > 0 ? range / numBands : 0;
-
-            var bandNames = new string[numBands];
-            for (int i = 0; i < numBands; i++)
-            {
-                double lo = minSpl + i * step;
-                double hi = minSpl + (i + 1) * step;
-                bandNames[i] = $"{prefix}{lo:F1}-{hi:F1} dB #{i + 1}";
-            }
-
-            FilledRegionType template = null;
-            using (var coll = new FilteredElementCollector(doc))
-            {
-                template = coll
-                    .OfClass(typeof(FilledRegionType))
-                    .Cast<FilledRegionType>()
-                    .FirstOrDefault(frt => !IsSoundCalcsType(frt.Name));
-            }
-
-            if (template == null)
-                throw new InvalidOperationException(
-                    "[SoundCalcs] No FilledRegionType in document to use as template.");
-
-            var existing = new Dictionary<string, FilledRegionType>(StringComparer.OrdinalIgnoreCase);
-            using (var coll = new FilteredElementCollector(doc))
-            {
-                foreach (FilledRegionType frt in coll
-                    .OfClass(typeof(FilledRegionType))
-                    .Cast<FilledRegionType>())
-                {
-                    if (frt.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                        existing[frt.Name] = frt;
-                }
-            }
-
-            ElementId solidFillId = GetSolidFillPatternId(doc);
-            var typeIds = new ElementId[numBands];
-
-            for (int i = 0; i < numBands; i++)
-            {
-                string name = bandNames[i];
-                (string _, byte r, byte g, byte b) = BandColors[i];
-
-                FilledRegionType frt = existing.TryGetValue(name, out FilledRegionType found)
-                    ? found
-                    : template.Duplicate(name) as FilledRegionType;
-                if (frt != null) existing[name] = frt;
-
-                if (frt == null)
-                {
-                    typeIds[i] = ElementId.InvalidElementId;
-                    continue;
-                }
-
-                try
-                {
-                    if (solidFillId != ElementId.InvalidElementId)
-                        frt.ForegroundPatternId = solidFillId;
-                    frt.ForegroundPatternColor = new Color(r, g, b);
-                    frt.IsMasking = false;
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"[SoundCalcs] Band region type styling ({name}): {ex.Message}");
-                }
-
-                typeIds[i] = frt.Id;
-            }
-
-            return typeIds;
+            return ids;
         }
 
         /// <summary>

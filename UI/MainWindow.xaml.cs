@@ -444,6 +444,11 @@ namespace SoundCalcs.UI
             _vm.VisualizeResults();
         }
 
+        private void VisualizeInOwnView_Click(object sender, RoutedEventArgs e)
+        {
+            _vm.VisualizeResults(inOwnView: true);
+        }
+
         private void ClearVisualization_Click(object sender, RoutedEventArgs e)
         {
             _vm.ClearVisualization();
