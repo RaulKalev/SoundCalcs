@@ -460,6 +460,9 @@ namespace SoundCalcs.Compute
             var resultsBag = new ConcurrentBag<ReceiverResult>();
             var bandDataBag = new ConcurrentBag<ReceiverBandData>();
             int completed = 0;
+            int reported = 0;
+            object reporting = new object();
+            int reportStep = Math.Max(1, totalReceivers / 100);
             int wallHitReceivers = 0;
 
             int cpuCount = Environment.ProcessorCount;
@@ -840,8 +843,19 @@ namespace SoundCalcs.Compute
                     bandDataBag.Add(BuildBandData(receiver.Index, arrivals, tail, tailStart, tailTau, modFreqs, speechFactor));
 
                     int done = Interlocked.Increment(ref completed);
-                    if (done % Math.Max(1, totalReceivers / 100) == 0)
-                        progress?.Report((double)done / totalReceivers);
+                    if (progress != null && done % reportStep == 0)
+                    {
+                        // One thread at a time, and none with a count that another has already passed:
+                        // the progress would step back
+                        lock (reporting)
+                        {
+                            if (done > reported)
+                            {
+                                reported = done;
+                                progress.Report((double)done / totalReceivers);
+                            }
+                        }
+                    }
                 }
             });
 
