@@ -365,14 +365,24 @@ namespace SoundCalcs.Domain
         /// <summary>
         /// Whether an A/B line parameter value means <paramref name="line"/> ("A" or "B"): "A", "a", " A ",
         /// "A-line", "A line", "Line A" all mean A; "AB" or "Bar" mean neither.
+        /// A device number with the line at the end ("3-A", "KÕ-3-A", "3A") counts too. A leading line letter wins.
         /// </summary>
         public static bool IsOnLine(string abLine, string line)
         {
             if (string.IsNullOrWhiteSpace(abLine) || string.IsNullOrEmpty(line)) return false;
             string v = abLine.Trim();
             if (v.StartsWith("line", StringComparison.OrdinalIgnoreCase)) v = v.Substring(4).Trim(' ', '-', '_', ':');
-            if (v.Length == 0 || !string.Equals(v.Substring(0, 1), line, StringComparison.OrdinalIgnoreCase)) return false;
-            return v.Length == 1 || !char.IsLetterOrDigit(v[1]);
+            if (v.Length == 0) return false;
+
+            char letter = v[0];
+            bool leads = char.IsLetter(letter) && (v.Length == 1 || !char.IsLetterOrDigit(v[1]));
+            if (!leads)
+            {
+                // The line ends the value, after a separator or straight after a number.
+                letter = v[v.Length - 1];
+                if (!char.IsLetter(letter) || v.Length < 2 || char.IsLetter(v[v.Length - 2])) return false;
+            }
+            return string.Equals(letter.ToString(), line, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

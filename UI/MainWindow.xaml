@@ -1578,7 +1578,7 @@
                                         Style="{StaticResource Input.Text}"
                                         Tag="Parameter name"
                                         Text="{Binding AbLineParameterName, UpdateSourceTrigger=PropertyChanged}"
-                                        ToolTip="Name of the Revit instance parameter that holds the A/B line value (e.g. 'A' or 'B'). Leave empty to disable A/B filtering." />
+                                        ToolTip="Name of the Revit instance parameter that holds the A/B line value (e.g. 'A', 'Line B' or '3-A'). Leave empty to disable A/B filtering." />
                                     <StackPanel Style="{StaticResource SettingText}">
                                         <TextBlock Style="{StaticResource Type.RowLabel}" Text="A/B line parameter" />
                                         <TextBlock Style="{StaticResource Type.RowHint}" Text="Instance parameter with the speaker's line. Leave empty to turn off." />
