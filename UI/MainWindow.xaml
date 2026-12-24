@@ -2390,6 +2390,7 @@
                                         Go to Run
                                     </Button>
                                     <Button
+                                        Margin="0,0,8,0"
                                         Click="ImportResults_Click"
                                         Style="{StaticResource Button.Secondary}"
                                         ToolTip="Load the most recent results file">
@@ -2398,249 +2399,99 @@
                                             <TextBlock Text="Import latest" />
                                         </StackPanel>
                                     </Button>
+                                    <!--  Other areas have results: the report is about all of them  -->
+                                    <Button
+                                        Click="CreateReport_Click"
+                                        IsEnabled="{Binding CanEditAreas}"
+                                        Style="{StaticResource Button.Secondary}"
+                                        ToolTip="Report on the areas that have results"
+                                        Visibility="{Binding HasAnyResults, Converter={StaticResource BoolToVis}}">
+                                        Create PDF report…
+                                    </Button>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Report" />
-                        <Border Padding="0,2" Style="{StaticResource Card}">
-                            <DockPanel Style="{StaticResource SettingRow}">
-                                <Button
-                                    VerticalAlignment="Center"
-                                    Click="CreateReport_Click"
-                                    DockPanel.Dock="Right"
-                                    IsEnabled="{Binding CanEditAreas}"
-                                    Style="{StaticResource Button.Secondary}"
-                                    ToolTip="Choose areas and rooms, criteria and contents, preview and save the PDF">
-                                    <StackPanel Orientation="Horizontal">
-                                        <materialDesign:PackIcon Kind="FilePdfBox" Style="{StaticResource ButtonIconLabel}" />
-                                        <TextBlock Text="Create report…" />
-                                    </StackPanel>
-                                </Button>
-                                <StackPanel Style="{StaticResource SettingText}">
-                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="PDF report" />
-                                    <TextBlock
-                                        Style="{StaticResource Type.RowHint}"
-                                        Text="Every calculated area: plans, room results, criteria and value charts"
-                                        TextWrapping="Wrap" />
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-
                         <StackPanel Visibility="{Binding HasResults, Converter={StaticResource BoolToVis}}">
-                            <TextBlock
-                                Margin="4,12,0,0"
-                                Style="{StaticResource Type.Secondary}"
-                                Text="{Binding ActiveAreaStatus}" />
-                            <TextBlock
-                                Margin="4,2,0,0"
-                                Style="{StaticResource Type.Secondary}"
-                                Text="{Binding LastRunSummary}" />
-
-                            <!--  This layout against another area's: did the change help?  -->
-                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Compare layouts" />
-                            <Border Padding="0,2" Style="{StaticResource Card}">
-                                <StackPanel>
-                                    <StackPanel
-                                        Margin="14,8,14,10"
-                                        Visibility="{Binding HasCompareOptions, Converter={StaticResource BoolToVisInvertible}, ConverterParameter=Invert}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Nothing to compare with yet" />
-                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="To try another layout, duplicate this area, change the speakers in the copy and run it. The copy is then compared with this one." />
-                                    </StackPanel>
-                                    <DockPanel Style="{StaticResource SettingRow}" Visibility="{Binding HasCompareOptions, Converter={StaticResource BoolToVis}}">
-                                        <ComboBox
-                                            Width="220"
-                                            VerticalAlignment="Center"
-                                            AutomationProperties.Name="Compare with"
-                                            DockPanel.Dock="Right"
-                                            ItemsSource="{Binding CompareOptions}"
-                                            SelectedItem="{Binding SelectedCompareOption}"
-                                            Style="{StaticResource Input.Combo}"
-                                            ToolTip="Areas of this project that have results">
-                                            <ComboBox.ItemTemplate>
-                                                <DataTemplate>
-                                                    <TextBlock
-                                                        VerticalAlignment="Center"
-                                                        Text="{Binding Name}"
-                                                        TextTrimming="CharacterEllipsis" />
-                                                </DataTemplate>
-                                            </ComboBox.ItemTemplate>
-                                        </ComboBox>
-                                        <StackPanel Style="{StaticResource SettingText}">
-                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Compare with" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Another area's results, such as the one this was copied from" />
-                                        </StackPanel>
-                                    </DockPanel>
-
-                                    <StackPanel Visibility="{Binding HasComparison, Converter={StaticResource BoolToVis}}">
-                                        <Rectangle Style="{StaticResource Hairline}" />
-                                        <DockPanel Style="{StaticResource SettingRow}">
-                                            <Border
-                                                VerticalAlignment="Center"
-                                                AutomationProperties.Name="The plan shows"
-                                                DockPanel.Dock="Right"
-                                                Style="{StaticResource Segmented}">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <RadioButton
-                                                        Content="This area"
-                                                        GroupName="PlanView"
-                                                        IsChecked="{Binding ShowThisArea, Mode=TwoWay}"
-                                                        Style="{StaticResource Segment}"
-                                                        ToolTip="This area's heatmap on its own" />
-                                                    <RadioButton
-                                                        Content="Side by side"
-                                                        GroupName="PlanView"
-                                                        IsChecked="{Binding ShowSideBySide, Mode=TwoWay}"
-                                                        Style="{StaticResource Segment}"
-                                                        ToolTip="Both heatmaps in the same colour range" />
-                                                    <RadioButton
-                                                        Content="Difference"
-                                                        GroupName="PlanView"
-                                                        IsChecked="{Binding ShowDifference, Mode=TwoWay}"
-                                                        IsEnabled="{Binding CanShowDifference}"
-                                                        Style="{StaticResource Segment}"
-                                                        ToolTip="How much higher or lower this area is at each point" />
-                                                </StackPanel>
-                                            </Border>
-                                            <StackPanel Style="{StaticResource SettingText}">
-                                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="Plan" />
-                                                <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding ComparePlanHint}" />
-                                            </StackPanel>
-                                        </DockPanel>
-                                        <Rectangle Style="{StaticResource Hairline}" />
-                                        <StackPanel Margin="14,8,14,10">
-                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding Comparison.Headline}" />
-                                            <TextBlock
-                                                Style="{StaticResource Type.RowHint}"
-                                                Text="{Binding Comparison.PassLine}"
-                                                Visibility="{Binding Comparison.PassLine, Converter={StaticResource NotEmptyToVis}}" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding Comparison.Changes.SpeakerText}" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding DifferenceAverage}" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding DifferenceShares}" />
-                                            <ItemsControl AutomationProperties.Name="Notes" ItemsSource="{Binding CompareNotes}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <DockPanel Margin="0,4,0,0">
-                                                            <materialDesign:PackIcon
-                                                                Width="14"
-                                                                Height="14"
-                                                                Margin="0,2,6,0"
-                                                                VerticalAlignment="Top"
-                                                                DockPanel.Dock="Left"
-                                                                Foreground="{DynamicResource Status.Warning}"
-                                                                Kind="AlertCircle" />
-                                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding}" />
-                                                        </DockPanel>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                        <ItemsControl AutomationProperties.Name="Rooms that changed" ItemsSource="{Binding Comparison.ChangedRows}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <StackPanel>
-                                                        <Rectangle Style="{StaticResource Hairline}" />
-                                                        <DockPanel Margin="14,8,14,8">
-                                                            <materialDesign:PackIcon
-                                                                x:Name="Glyph"
-                                                                Width="16"
-                                                                Height="16"
-                                                                Margin="0,1,10,0"
-                                                                VerticalAlignment="Top"
-                                                                DockPanel.Dock="Left"
-                                                                Foreground="{DynamicResource Status.Warning}"
-                                                                Kind="SwapVertical" />
-                                                            <StackPanel>
-                                                                <DockPanel>
-                                                                    <TextBlock
-                                                                        x:Name="Change"
-                                                                        Margin="12,1,0,0"
-                                                                        VerticalAlignment="Top"
-                                                                        DockPanel.Dock="Right"
-                                                                        Style="{StaticResource Type.Secondary}"
-                                                                        Text="{Binding ChangeText}" />
-                                                                    <TextBlock
-                                                                        Margin="8,2,0,0"
-                                                                        VerticalAlignment="Top"
-                                                                        DockPanel.Dock="Right"
-                                                                        Style="{StaticResource Type.RowHint}"
-                                                                        Text="{Binding Facts}" />
-                                                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding Name}" />
-                                                                </DockPanel>
-                                                                <ItemsControl ItemsSource="{Binding Values}">
-                                                                    <ItemsControl.ItemsPanel>
-                                                                        <ItemsPanelTemplate>
-                                                                            <WrapPanel />
-                                                                        </ItemsPanelTemplate>
-                                                                    </ItemsControl.ItemsPanel>
-                                                                    <ItemsControl.ItemTemplate>
-                                                                        <DataTemplate>
-                                                                            <StackPanel Margin="0,2,14,0" Orientation="Horizontal" ToolTip="{Binding Tip}">
-                                                                                <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding Text}" />
-                                                                                <TextBlock
-                                                                                    x:Name="ValueChange"
-                                                                                    Margin="4,2,0,0"
-                                                                                    Style="{StaticResource Type.RowHint}"
-                                                                                    Text="{Binding ChangeText}" />
-                                                                            </StackPanel>
-                                                                            <DataTemplate.Triggers>
-                                                                                <DataTrigger Binding="{Binding Better}" Value="True">
-                                                                                    <Setter TargetName="ValueChange" Property="Foreground" Value="{DynamicResource Status.Ok}" />
-                                                                                </DataTrigger>
-                                                                                <DataTrigger Binding="{Binding Worse}" Value="True">
-                                                                                    <Setter TargetName="ValueChange" Property="Foreground" Value="{DynamicResource Status.Error}" />
-                                                                                </DataTrigger>
-                                                                            </DataTemplate.Triggers>
-                                                                        </DataTemplate>
-                                                                    </ItemsControl.ItemTemplate>
-                                                                </ItemsControl>
-                                                            </StackPanel>
-                                                        </DockPanel>
-                                                    </StackPanel>
-                                                    <DataTemplate.Triggers>
-                                                        <DataTrigger Binding="{Binding Better}" Value="True">
-                                                            <Setter TargetName="Glyph" Property="Kind" Value="TrendingUp" />
-                                                            <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Status.Ok}" />
-                                                            <Setter TargetName="Change" Property="Foreground" Value="{DynamicResource Status.Ok}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Worse}" Value="True">
-                                                            <Setter TargetName="Glyph" Property="Kind" Value="TrendingDown" />
-                                                            <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Status.Error}" />
-                                                            <Setter TargetName="Change" Property="Foreground" Value="{DynamicResource Status.Error}" />
-                                                        </DataTrigger>
-                                                    </DataTemplate.Triggers>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                        <StackPanel Visibility="{Binding Comparison.UnchangedLine, Converter={StaticResource NotEmptyToVis}}">
-                                            <Rectangle Style="{StaticResource Hairline}" />
-                                            <TextBlock
-                                                Margin="14,8,14,10"
-                                                Style="{StaticResource Type.RowHint}"
-                                                Text="{Binding Comparison.UnchangedLine}" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </StackPanel>
+                            <!--  Results of another state of the area: said first, because everything below is about that one  -->
+                            <Border
+                                Margin="0,0,0,4"
+                                Padding="0,2"
+                                Background="{DynamicResource Status.Warning.Subtle}"
+                                BorderBrush="{DynamicResource Status.Warning}"
+                                Style="{StaticResource Card}"
+                                Visibility="{Binding SelectedAreaItem.IsOutdated, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <Button
+                                        VerticalAlignment="Center"
+                                        Click="StartFull_Click"
+                                        DockPanel.Dock="Right"
+                                        IsEnabled="{Binding CanRun}"
+                                        Style="{StaticResource Button.Secondary}"
+                                        ToolTip="Calculate this area as it is now">
+                                        Run again
+                                    </Button>
+                                    <materialDesign:PackIcon
+                                        Width="16"
+                                        Height="16"
+                                        Margin="0,0,10,0"
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Left"
+                                        Foreground="{DynamicResource Status.Warning}"
+                                        Kind="AlertCircle" />
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource Type.RowLabel}"
+                                        Text="Something has changed since these results were calculated." />
+                                </DockPanel>
                             </Border>
 
-                            <!--  Every room against the project's criteria: the same result as in the PDF report  -->
+                            <!--  The answer first: every room against the project's requirements, the same result as in the PDF report  -->
                             <StackPanel Visibility="{Binding HasRoomResults, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Rooms" />
+                                <TextBlock
+                                    Margin="4,6,0,8"
+                                    Style="{StaticResource Type.GroupTitle}"
+                                    Text="Does it work?" />
                                 <Border Padding="0,2" Style="{StaticResource Card}">
                                     <StackPanel>
-                                        <DockPanel Style="{StaticResource SettingRow}">
+                                        <DockPanel Margin="14,10,14,10">
                                             <Button
+                                                Margin="16,0,0,0"
                                                 VerticalAlignment="Center"
                                                 Click="EditCriteria_Click"
                                                 DockPanel.Dock="Right"
                                                 IsEnabled="{Binding CanEditAreas}"
                                                 Style="{StaticResource Button.Secondary}"
-                                                ToolTip="Change the criteria in the report dialog. They apply here and in the PDF report.">
-                                                Criteria…
+                                                ToolTip="Change what the rooms have to meet. It applies here, on the plan and in the PDF report.">
+                                                Requirements…
                                             </Button>
-                                            <StackPanel Style="{StaticResource SettingText}">
+                                            <materialDesign:PackIcon
+                                                Width="28"
+                                                Height="28"
+                                                Margin="0,0,12,0"
+                                                VerticalAlignment="Center"
+                                                DockPanel.Dock="Left">
+                                                <materialDesign:PackIcon.Style>
+                                                    <Style TargetType="{x:Type materialDesign:PackIcon}">
+                                                        <Setter Property="Kind" Value="MinusCircleOutline" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource Text.Tertiary}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding RoomResults.Passed}" Value="True">
+                                                                <Setter Property="Kind" Value="CheckCircle" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource Status.Ok}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding RoomResults.Failed}" Value="True">
+                                                                <Setter Property="Kind" Value="CloseCircle" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource Status.Error}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </materialDesign:PackIcon.Style>
+                                            </materialDesign:PackIcon>
+                                            <StackPanel VerticalAlignment="Center">
                                                 <TextBlock
-                                                    Style="{StaticResource Type.RowLabel}"
+                                                    AutomationProperties.LiveSetting="Polite"
+                                                    Style="{StaticResource Type.Section}"
                                                     Text="{Binding RoomResults.Headline}"
                                                     TextWrapping="Wrap" />
                                                 <TextBlock
@@ -2659,7 +2510,10 @@
                                                 <DataTemplate>
                                                     <StackPanel>
                                                         <Rectangle Style="{StaticResource Hairline}" />
-                                                        <DockPanel Margin="14,8,14,8">
+                                                        <DockPanel
+                                                            Margin="14,8,14,8"
+                                                            Background="Transparent"
+                                                            ToolTip="{Binding Tip}">
                                                             <materialDesign:PackIcon
                                                                 x:Name="Glyph"
                                                                 Width="16"
@@ -2672,53 +2526,35 @@
                                                             <StackPanel>
                                                                 <DockPanel>
                                                                     <TextBlock
-                                                                        x:Name="Outcome"
-                                                                        Margin="12,1,0,0"
-                                                                        VerticalAlignment="Top"
-                                                                        DockPanel.Dock="Right"
-                                                                        Style="{StaticResource Type.Secondary}"
-                                                                        Text="{Binding OutcomeText}" />
-                                                                    <TextBlock
-                                                                        Margin="8,2,0,0"
+                                                                        Margin="12,2,0,0"
                                                                         VerticalAlignment="Top"
                                                                         DockPanel.Dock="Right"
                                                                         Style="{StaticResource Type.RowHint}"
                                                                         Text="{Binding Facts}" />
                                                                     <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding Name}" />
                                                                 </DockPanel>
-                                                                <ItemsControl ItemsSource="{Binding Values}">
-                                                                    <ItemsControl.ItemsPanel>
-                                                                        <ItemsPanelTemplate>
-                                                                            <WrapPanel />
-                                                                        </ItemsPanelTemplate>
-                                                                    </ItemsControl.ItemsPanel>
+                                                                <ItemsControl Focusable="False" ItemsSource="{Binding Problems}">
                                                                     <ItemsControl.ItemTemplate>
                                                                         <DataTemplate>
                                                                             <TextBlock
-                                                                                x:Name="Value"
-                                                                                Margin="0,2,14,0"
-                                                                                Style="{StaticResource Type.RowHint}"
-                                                                                Text="{Binding Text}"
-                                                                                ToolTip="{Binding Tip}" />
-                                                                            <DataTemplate.Triggers>
-                                                                                <DataTrigger Binding="{Binding Failed}" Value="True">
-                                                                                    <Setter TargetName="Value" Property="Foreground" Value="{DynamicResource Status.Error}" />
-                                                                                </DataTrigger>
-                                                                            </DataTemplate.Triggers>
+                                                                                Margin="0,2,0,0"
+                                                                                Foreground="{DynamicResource Status.Error}"
+                                                                                Style="{StaticResource Type.Secondary}"
+                                                                                Text="{Binding}" />
                                                                         </DataTemplate>
                                                                     </ItemsControl.ItemTemplate>
                                                                 </ItemsControl>
                                                                 <TextBlock
-                                                                    Margin="0,2,0,0"
+                                                                    Style="{StaticResource Type.RowHint}"
+                                                                    Text="{Binding Values}"
+                                                                    Visibility="{Binding Values, Converter={StaticResource NotEmptyToVis}}" />
+                                                                <TextBlock
                                                                     Style="{StaticResource Type.RowHint}"
                                                                     Text="{Binding Suggestion}"
-                                                                    TextWrapping="Wrap"
                                                                     Visibility="{Binding Suggestion, Converter={StaticResource NotEmptyToVis}}" />
                                                                 <TextBlock
-                                                                    Margin="0,2,0,0"
                                                                     Style="{StaticResource Type.RowHint}"
                                                                     Text="{Binding SuggestionNote}"
-                                                                    TextWrapping="Wrap"
                                                                     Visibility="{Binding SuggestionNote, Converter={StaticResource NotEmptyToVis}}" />
                                                             </StackPanel>
                                                         </DockPanel>
@@ -2727,212 +2563,429 @@
                                                         <DataTrigger Binding="{Binding Passed}" Value="True">
                                                             <Setter TargetName="Glyph" Property="Kind" Value="CheckCircle" />
                                                             <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Status.Ok}" />
-                                                            <Setter TargetName="Outcome" Property="Foreground" Value="{DynamicResource Status.Ok}" />
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding Failed}" Value="True">
                                                             <Setter TargetName="Glyph" Property="Kind" Value="CloseCircle" />
                                                             <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Status.Error}" />
-                                                            <Setter TargetName="Outcome" Property="Foreground" Value="{DynamicResource Status.Error}" />
                                                         </DataTrigger>
                                                     </DataTemplate.Triggers>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
+                                        <StackPanel Visibility="{Binding RoomResults.NotJudgedText, Converter={StaticResource NotEmptyToVis}}">
+                                            <Rectangle Style="{StaticResource Hairline}" />
+                                            <Expander
+                                                Header="{Binding RoomResults.NotJudgedText}"
+                                                Style="{StaticResource Fold}"
+                                                Tag="Not judged">
+                                                <ItemsControl
+                                                    Margin="40,0,14,8"
+                                                    AutomationProperties.Name="Rooms that were not judged"
+                                                    Focusable="False"
+                                                    ItemsSource="{Binding RoomResults.NotJudged}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <DockPanel Margin="0,3">
+                                                                <TextBlock
+                                                                    Margin="12,2,0,0"
+                                                                    VerticalAlignment="Top"
+                                                                    DockPanel.Dock="Right"
+                                                                    Style="{StaticResource Type.RowHint}"
+                                                                    Text="{Binding Facts}" />
+                                                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding Name}" />
+                                                            </DockPanel>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </Expander>
+                                        </StackPanel>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
 
-                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Heatmap" />
+                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Show on the plan" />
                             <Border Padding="0,2" Style="{StaticResource Card}">
-                                <StackPanel>
-                                    <DockPanel Style="{StaticResource SettingRow}">
-                                        <ComboBox
-                                            Width="220"
-                                            VerticalAlignment="Center"
-                                            AutomationProperties.Name="Heatmap quantity"
-                                            DockPanel.Dock="Right"
-                                            ItemsSource="{Binding AvailableVisualizationModes}"
-                                            SelectedItem="{Binding SelectedVisualizationMode}"
-                                            Style="{StaticResource Input.Combo}">
-                                            <ComboBox.ItemTemplate>
-                                                <DataTemplate>
-                                                    <TextBlock VerticalAlignment="Center" Text="{Binding Converter={StaticResource VisModeDisplayName}}" />
-                                                </DataTemplate>
-                                            </ComboBox.ItemTemplate>
-                                        </ComboBox>
-                                        <StackPanel Style="{StaticResource SettingText}">
-                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Show" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="The plan, the comparison and the Revit view use this quantity" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                    <Rectangle Style="{StaticResource Hairline}" />
-                                    <DockPanel Style="{StaticResource SettingRow}">
-                                        <ComboBox
-                                            Width="220"
-                                            VerticalAlignment="Center"
-                                            AutomationProperties.Name="How the plan shows the results"
-                                            DisplayMemberPath="Value"
-                                            DockPanel.Dock="Right"
-                                            ItemsSource="{Binding AvailableDisplays}"
-                                            SelectedValue="{Binding SelectedDisplay}"
-                                            SelectedValuePath="Key"
-                                            Style="{StaticResource Input.Combo}" />
-                                        <StackPanel Style="{StaticResource SettingText}">
-                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="As" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Criteria shows which rooms meet them and where they do not" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                    <Rectangle Style="{StaticResource Hairline}" />
-                                    <DockPanel Margin="14,10,8,10">
-                                        <Button
-                                            Height="28"
-                                            Click="ClearVisualization_Click"
-                                            DockPanel.Dock="Right"
-                                            Style="{StaticResource Button.Plain.Destructive}"
-                                            ToolTip="Delete the heatmap and its legend from the active Revit view">
-                                            Remove from view
-                                        </Button>
-                                        <WrapPanel>
-                                            <Button
-                                                Margin="0,0,8,0"
-                                                Click="Visualize_Click"
-                                                IsEnabled="{Binding HasResults}"
-                                                Style="{StaticResource Button.Primary}"
-                                                ToolTip="Draw this result and its legend in the active Revit plan view. For PDF, choose Raster processing so the walls show through.">
-                                                Draw in Revit
-                                            </Button>
-                                            <Button
-                                                Margin="0,0,8,0"
-                                                Click="VisualizeInOwnView_Click"
-                                                IsEnabled="{Binding HasResults}"
-                                                Style="{StaticResource Button.Plain}"
-                                                ToolTip="Copy the active plan with its details into a view only for this result, without a view template, and draw it there. The next time the same view is used again.">
-                                                Draw in new view
-                                            </Button>
-                                            <Button
-                                                Click="ImportResults_Click"
-                                                Style="{StaticResource Button.Plain}"
-                                                ToolTip="Load the most recent results file">
-                                                Import latest
-                                            </Button>
-                                        </WrapPanel>
-                                    </DockPanel>
-                                </StackPanel>
-                            </Border>
-
-                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Summary" />
-                            <Border Padding="0,2" Style="{StaticResource Card}">
-                                <StackPanel>
-                                    <DockPanel Style="{StaticResource SettingRow}" MinHeight="40">
-                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}" Text="{Binding LastOutput.ReceiverCount}" />
-                                        <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Receiver points" />
-                                    </DockPanel>
-                                    <Rectangle Style="{StaticResource Hairline}" />
-                                    <DockPanel Style="{StaticResource SettingRow}" MinHeight="40">
-                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}">
-                                            <TextBlock.Text>
-                                                <MultiBinding StringFormat="{}{0:F1} – {1:F1} dB">
-                                                    <Binding Path="LastOutput.MinSplDb" />
-                                                    <Binding Path="LastOutput.MaxSplDb" />
-                                                </MultiBinding>
-                                            </TextBlock.Text>
-                                        </TextBlock>
-                                        <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Sound level" />
-                                    </DockPanel>
-                                    <Rectangle Style="{StaticResource Hairline}" />
-                                    <DockPanel
-                                        MinHeight="40"
-                                        Style="{StaticResource SettingRow}"
-                                        ToolTip="A-weighted level, used for noise regulation compliance (IEC 61672-1)">
-                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}">
-                                            <TextBlock.Text>
-                                                <MultiBinding StringFormat="{}{0:F1} – {1:F1} dBA">
-                                                    <Binding Path="LastOutput.MinSplDbA" />
-                                                    <Binding Path="LastOutput.MaxSplDbA" />
-                                                </MultiBinding>
-                                            </TextBlock.Text>
-                                        </TextBlock>
-                                        <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="A-weighted level" />
-                                    </DockPanel>
-                                    <Rectangle Style="{StaticResource Hairline}" />
-                                    <DockPanel
-                                        MinHeight="40"
-                                        Style="{StaticResource SettingRow}"
-                                        ToolTip="Speech Transmission Index, 0 (bad) to 1 (excellent)">
-                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}">
-                                            <TextBlock.Text>
-                                                <MultiBinding StringFormat="{}{0:F2} – {1:F2}">
-                                                    <Binding Path="LastOutput.MinSti" />
-                                                    <Binding Path="LastOutput.MaxSti" />
-                                                </MultiBinding>
-                                            </TextBlock.Text>
-                                        </TextBlock>
-                                        <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Speech intelligibility (STI)" />
-                                    </DockPanel>
-                                    <Rectangle Style="{StaticResource Hairline}" />
-                                    <DockPanel
-                                        MinHeight="40"
-                                        Style="{StaticResource SettingRow}"
-                                        ToolTip="Average clarity C80: ratio of early to late energy. Target for speech: above 0 dB.">
-                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}" Text="{Binding LastOutput.AvgC80Db, StringFormat={}{0:F1} dB}" />
-                                        <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Average clarity (C80)" />
-                                    </DockPanel>
-                                    <Rectangle Style="{StaticResource Hairline}" />
-                                    <DockPanel
-                                        MinHeight="40"
-                                        Style="{StaticResource SettingRow}"
-                                        ToolTip="Average definition D50: fraction of early energy. Target: above 0.5 for speech.">
-                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}" Text="{Binding LastOutput.AvgD50, StringFormat={}{0:F2}}" />
-                                        <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Average definition (D50)" />
-                                    </DockPanel>
-                                    <Rectangle Style="{StaticResource Hairline}" />
-                                    <DockPanel Style="{StaticResource SettingRow}" MinHeight="40">
-                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}" Text="{Binding LastOutput.ComputeTimeSeconds, StringFormat={}{0:F2} s}" />
-                                        <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Compute time" />
-                                    </DockPanel>
-                                </StackPanel>
-                            </Border>
-
-                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Legend" />
-                            <Border Style="{StaticResource Card}">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="20" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <ItemsControl AutomationProperties.Name="Legend" ItemsSource="{Binding LegendItems}">
-                                        <ItemsControl.ItemTemplate>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <ComboBox
+                                        Width="220"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="Quantity on the plan"
+                                        DockPanel.Dock="Right"
+                                        ItemsSource="{Binding AvailableVisualizationModes}"
+                                        SelectedItem="{Binding SelectedVisualizationMode}"
+                                        Style="{StaticResource Input.Combo}"
+                                        ToolTip="The plan, the comparison and the drawing in Revit show this. How it is drawn (colours, lines, numbers or requirements) is chosen on the plan.">
+                                        <ComboBox.ItemTemplate>
                                             <DataTemplate>
-                                                <StackPanel Margin="0,2" Orientation="Horizontal">
-                                                    <Border
-                                                        Width="28"
-                                                        Height="16"
-                                                        Margin="0,0,10,0"
-                                                        BorderBrush="{DynamicResource Surface.Stroke}"
-                                                        BorderThickness="1"
-                                                        CornerRadius="{StaticResource Radius.Small}">
-                                                        <Border.Background>
-                                                            <SolidColorBrush Color="{Binding ColorValue}" />
-                                                        </Border.Background>
-                                                    </Border>
-                                                    <TextBlock
-                                                        VerticalAlignment="Center"
-                                                        FontSize="{StaticResource FontSize.Secondary}"
-                                                        Text="{Binding Label}" />
-                                                </StackPanel>
+                                                <TextBlock VerticalAlignment="Center" Text="{Binding Converter={StaticResource VisModeDisplayName}}" />
                                             </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <StackPanel Grid.Column="2">
-                                        <TextBlock
-                                            Margin="0,0,0,6"
-                                            Style="{StaticResource Type.Heading}"
-                                            Text="{Binding VisualizationModeTitle}"
-                                            TextWrapping="Wrap" />
-                                        <TextBlock Style="{StaticResource Type.Secondary}" Text="{Binding VisualizationModeDescription}" />
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <StackPanel Style="{StaticResource SettingText}" ToolTip="{Binding VisualizationModeDescription}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Quantity" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding VisualizationModeHint}" />
                                     </StackPanel>
-                                </Grid>
+                                </DockPanel>
+                            </Border>
+
+                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Use the result" />
+                            <Border Padding="0,2" Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <WrapPanel Margin="14,10,14,10">
+                                        <Button
+                                            Margin="0,0,8,0"
+                                            Click="Visualize_Click"
+                                            Style="{StaticResource Button.Primary}"
+                                            ToolTip="Draw this result and its legend in the active Revit plan view. For PDF, choose Raster processing so the walls show through.">
+                                            Draw in Revit
+                                        </Button>
+                                        <Button
+                                            Click="CreateReport_Click"
+                                            IsEnabled="{Binding CanEditAreas}"
+                                            Style="{StaticResource Button.Secondary}"
+                                            ToolTip="Every calculated area with its plans, rooms, requirements and values. Choose what goes in, preview and save.">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="FilePdfBox" Style="{StaticResource ButtonIconLabel}" />
+                                                <TextBlock Text="Create PDF report…" />
+                                            </StackPanel>
+                                        </Button>
+                                    </WrapPanel>
+
+                                    <Rectangle Style="{StaticResource Hairline}" />
+                                    <Expander
+                                        Header="More about drawing in Revit"
+                                        Style="{StaticResource Fold}"
+                                        Tag="New view, remove from view">
+                                        <StackPanel>
+                                            <DockPanel Style="{StaticResource SettingRow}">
+                                                <Button
+                                                    VerticalAlignment="Center"
+                                                    AutomationProperties.Name="Draw in new view"
+                                                    Click="VisualizeInOwnView_Click"
+                                                    DockPanel.Dock="Right"
+                                                    Style="{StaticResource Button.Secondary}"
+                                                    ToolTip="Copy the active plan with its details into a view only for this result, without a view template, and draw it there. The next time the same view is used again.">
+                                                    Draw
+                                                </Button>
+                                                <StackPanel Style="{StaticResource SettingText}">
+                                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Draw in a view of its own" />
+                                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="Copies the active plan for it, so your own view stays as it is" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <Rectangle Style="{StaticResource Hairline}" />
+                                            <DockPanel Style="{StaticResource SettingRow}">
+                                                <Button
+                                                    Height="28"
+                                                    VerticalAlignment="Center"
+                                                    AutomationProperties.Name="Remove from view"
+                                                    Click="ClearVisualization_Click"
+                                                    DockPanel.Dock="Right"
+                                                    Style="{StaticResource Button.Plain.Destructive}"
+                                                    ToolTip="Delete the heatmap and its legend from the active Revit view">
+                                                    Remove
+                                                </Button>
+                                                <StackPanel Style="{StaticResource SettingText}">
+                                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Remove the drawing" />
+                                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="Takes the colours and the legend out of the active Revit view" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Expander>
+
+                                    <!--  This layout against another area's: did the change help?  -->
+                                    <Rectangle Style="{StaticResource Hairline}" />
+                                    <Expander
+                                        Header="Compare with another layout"
+                                        IsExpanded="{Binding IsCompareOpen, Mode=TwoWay}"
+                                        Style="{StaticResource Fold}"
+                                        Tag="{Binding CompareFoldText}">
+                                        <StackPanel>
+                                            <DockPanel
+                                                Style="{StaticResource SettingRow}"
+                                                Visibility="{Binding HasCompareOptions, Converter={StaticResource BoolToVisInvertible}, ConverterParameter=Invert}">
+                                                <Button
+                                                    VerticalAlignment="Center"
+                                                    Click="DuplicateArea_Click"
+                                                    DockPanel.Dock="Right"
+                                                    IsEnabled="{Binding CanEditAreas}"
+                                                    Style="{StaticResource Button.Secondary}"
+                                                    ToolTip="Make a copy of this area with its layout, speakers and settings">
+                                                    Copy this area
+                                                </Button>
+                                                <TextBlock
+                                                    Margin="0,8,16,8"
+                                                    VerticalAlignment="Center"
+                                                    Style="{StaticResource Type.RowHint}"
+                                                    Text="Copy this area, change the speakers in the copy and run it. The copy is then compared with this one." />
+                                            </DockPanel>
+                                            <DockPanel Style="{StaticResource SettingRow}" Visibility="{Binding HasCompareOptions, Converter={StaticResource BoolToVis}}">
+                                                <ComboBox
+                                                    Width="220"
+                                                    VerticalAlignment="Center"
+                                                    AutomationProperties.Name="Compare with"
+                                                    DockPanel.Dock="Right"
+                                                    ItemsSource="{Binding CompareOptions}"
+                                                    SelectedItem="{Binding SelectedCompareOption}"
+                                                    Style="{StaticResource Input.Combo}"
+                                                    ToolTip="Areas of this project that have results">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock
+                                                                VerticalAlignment="Center"
+                                                                Text="{Binding Name}"
+                                                                TextTrimming="CharacterEllipsis" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                                <StackPanel Style="{StaticResource SettingText}">
+                                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Compare with" />
+                                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="Another area's results, such as the one this was copied from" />
+                                                </StackPanel>
+                                            </DockPanel>
+
+                                            <StackPanel Visibility="{Binding HasComparison, Converter={StaticResource BoolToVis}}">
+                                                <Rectangle Style="{StaticResource Hairline}" />
+                                                <DockPanel Style="{StaticResource SettingRow}">
+                                                    <Border
+                                                        VerticalAlignment="Center"
+                                                        AutomationProperties.Name="The plan shows"
+                                                        DockPanel.Dock="Right"
+                                                        Style="{StaticResource Segmented}">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <RadioButton
+                                                                Content="This area"
+                                                                GroupName="PlanView"
+                                                                IsChecked="{Binding ShowThisArea, Mode=TwoWay}"
+                                                                Style="{StaticResource Segment}"
+                                                                ToolTip="This area's heatmap on its own" />
+                                                            <RadioButton
+                                                                Content="Side by side"
+                                                                GroupName="PlanView"
+                                                                IsChecked="{Binding ShowSideBySide, Mode=TwoWay}"
+                                                                Style="{StaticResource Segment}"
+                                                                ToolTip="Both heatmaps in the same colour range" />
+                                                            <RadioButton
+                                                                Content="Difference"
+                                                                GroupName="PlanView"
+                                                                IsChecked="{Binding ShowDifference, Mode=TwoWay}"
+                                                                IsEnabled="{Binding CanShowDifference}"
+                                                                Style="{StaticResource Segment}"
+                                                                ToolTip="How much higher or lower this area is at each point" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                    <StackPanel Style="{StaticResource SettingText}">
+                                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Plan" />
+                                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding ComparePlanHint}" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                                <Rectangle Style="{StaticResource Hairline}" />
+                                                <StackPanel Margin="14,8,14,10">
+                                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding Comparison.Headline}" />
+                                                    <TextBlock
+                                                        Style="{StaticResource Type.RowHint}"
+                                                        Text="{Binding Comparison.PassLine}"
+                                                        Visibility="{Binding Comparison.PassLine, Converter={StaticResource NotEmptyToVis}}" />
+                                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding Comparison.Changes.SpeakerText}" />
+                                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding DifferenceAverage}" />
+                                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding DifferenceShares}" />
+                                                    <ItemsControl AutomationProperties.Name="Notes" ItemsSource="{Binding CompareNotes}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <DockPanel Margin="0,4,0,0">
+                                                                    <materialDesign:PackIcon
+                                                                        Width="14"
+                                                                        Height="14"
+                                                                        Margin="0,2,6,0"
+                                                                        VerticalAlignment="Top"
+                                                                        DockPanel.Dock="Left"
+                                                                        Foreground="{DynamicResource Status.Warning}"
+                                                                        Kind="AlertCircle" />
+                                                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding}" />
+                                                                </DockPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                                <ItemsControl AutomationProperties.Name="Rooms that changed" ItemsSource="{Binding Comparison.ChangedRows}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <StackPanel>
+                                                                <Rectangle Style="{StaticResource Hairline}" />
+                                                                <DockPanel Margin="14,8,14,8">
+                                                                    <materialDesign:PackIcon
+                                                                        x:Name="Glyph"
+                                                                        Width="16"
+                                                                        Height="16"
+                                                                        Margin="0,1,10,0"
+                                                                        VerticalAlignment="Top"
+                                                                        DockPanel.Dock="Left"
+                                                                        Foreground="{DynamicResource Status.Warning}"
+                                                                        Kind="SwapVertical" />
+                                                                    <StackPanel>
+                                                                        <DockPanel>
+                                                                            <TextBlock
+                                                                                x:Name="Change"
+                                                                                Margin="12,1,0,0"
+                                                                                VerticalAlignment="Top"
+                                                                                DockPanel.Dock="Right"
+                                                                                Style="{StaticResource Type.Secondary}"
+                                                                                Text="{Binding ChangeText}" />
+                                                                            <TextBlock
+                                                                                Margin="8,2,0,0"
+                                                                                VerticalAlignment="Top"
+                                                                                DockPanel.Dock="Right"
+                                                                                Style="{StaticResource Type.RowHint}"
+                                                                                Text="{Binding Facts}" />
+                                                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding Name}" />
+                                                                        </DockPanel>
+                                                                        <ItemsControl ItemsSource="{Binding Values}">
+                                                                            <ItemsControl.ItemsPanel>
+                                                                                <ItemsPanelTemplate>
+                                                                                    <WrapPanel />
+                                                                                </ItemsPanelTemplate>
+                                                                            </ItemsControl.ItemsPanel>
+                                                                            <ItemsControl.ItemTemplate>
+                                                                                <DataTemplate>
+                                                                                    <StackPanel Margin="0,2,14,0" Orientation="Horizontal" ToolTip="{Binding Tip}">
+                                                                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding Text}" />
+                                                                                        <TextBlock
+                                                                                            x:Name="ValueChange"
+                                                                                            Margin="4,2,0,0"
+                                                                                            Style="{StaticResource Type.RowHint}"
+                                                                                            Text="{Binding ChangeText}" />
+                                                                                    </StackPanel>
+                                                                                    <DataTemplate.Triggers>
+                                                                                        <DataTrigger Binding="{Binding Better}" Value="True">
+                                                                                            <Setter TargetName="ValueChange" Property="Foreground" Value="{DynamicResource Status.Ok}" />
+                                                                                        </DataTrigger>
+                                                                                        <DataTrigger Binding="{Binding Worse}" Value="True">
+                                                                                            <Setter TargetName="ValueChange" Property="Foreground" Value="{DynamicResource Status.Error}" />
+                                                                                        </DataTrigger>
+                                                                                    </DataTemplate.Triggers>
+                                                                                </DataTemplate>
+                                                                            </ItemsControl.ItemTemplate>
+                                                                        </ItemsControl>
+                                                                    </StackPanel>
+                                                                </DockPanel>
+                                                            </StackPanel>
+                                                            <DataTemplate.Triggers>
+                                                                <DataTrigger Binding="{Binding Better}" Value="True">
+                                                                    <Setter TargetName="Glyph" Property="Kind" Value="TrendingUp" />
+                                                                    <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Status.Ok}" />
+                                                                    <Setter TargetName="Change" Property="Foreground" Value="{DynamicResource Status.Ok}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Worse}" Value="True">
+                                                                    <Setter TargetName="Glyph" Property="Kind" Value="TrendingDown" />
+                                                                    <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Status.Error}" />
+                                                                    <Setter TargetName="Change" Property="Foreground" Value="{DynamicResource Status.Error}" />
+                                                                </DataTrigger>
+                                                            </DataTemplate.Triggers>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <StackPanel Visibility="{Binding Comparison.UnchangedLine, Converter={StaticResource NotEmptyToVis}}">
+                                                    <Rectangle Style="{StaticResource Hairline}" />
+                                                    <TextBlock
+                                                        Margin="14,8,14,10"
+                                                        Style="{StaticResource Type.RowHint}"
+                                                        Text="{Binding Comparison.UnchangedLine}" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Expander>
+
+                                    <Rectangle Style="{StaticResource Hairline}" />
+                                    <Expander
+                                        Header="All figures"
+                                        Style="{StaticResource Fold}"
+                                        Tag="STI, dBA, C80, D50">
+                                        <StackPanel>
+                                            <DockPanel Style="{StaticResource SettingRow}" MinHeight="40">
+                                                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}" Text="{Binding LastOutput.ReceiverCount}" />
+                                                <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Receiver points" />
+                                            </DockPanel>
+                                            <Rectangle Style="{StaticResource Hairline}" />
+                                            <DockPanel Style="{StaticResource SettingRow}" MinHeight="40">
+                                                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}">
+                                                    <TextBlock.Text>
+                                                        <MultiBinding StringFormat="{}{0:F1} – {1:F1} dB">
+                                                            <Binding Path="LastOutput.MinSplDb" />
+                                                            <Binding Path="LastOutput.MaxSplDb" />
+                                                        </MultiBinding>
+                                                    </TextBlock.Text>
+                                                </TextBlock>
+                                                <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Sound level" />
+                                            </DockPanel>
+                                            <Rectangle Style="{StaticResource Hairline}" />
+                                            <DockPanel
+                                                MinHeight="40"
+                                                Style="{StaticResource SettingRow}"
+                                                ToolTip="A-weighted level, used for noise regulation compliance (IEC 61672-1)">
+                                                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}">
+                                                    <TextBlock.Text>
+                                                        <MultiBinding StringFormat="{}{0:F1} – {1:F1} dBA">
+                                                            <Binding Path="LastOutput.MinSplDbA" />
+                                                            <Binding Path="LastOutput.MaxSplDbA" />
+                                                        </MultiBinding>
+                                                    </TextBlock.Text>
+                                                </TextBlock>
+                                                <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="A-weighted level" />
+                                            </DockPanel>
+                                            <Rectangle Style="{StaticResource Hairline}" />
+                                            <DockPanel
+                                                MinHeight="40"
+                                                Style="{StaticResource SettingRow}"
+                                                ToolTip="Speech Transmission Index, 0 (bad) to 1 (excellent)">
+                                                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}">
+                                                    <TextBlock.Text>
+                                                        <MultiBinding StringFormat="{}{0:F2} – {1:F2}">
+                                                            <Binding Path="LastOutput.MinSti" />
+                                                            <Binding Path="LastOutput.MaxSti" />
+                                                        </MultiBinding>
+                                                    </TextBlock.Text>
+                                                </TextBlock>
+                                                <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Speech intelligibility (STI)" />
+                                            </DockPanel>
+                                            <Rectangle Style="{StaticResource Hairline}" />
+                                            <DockPanel
+                                                MinHeight="40"
+                                                Style="{StaticResource SettingRow}"
+                                                ToolTip="Average clarity C80: ratio of early to late energy. Target for speech: above 0 dB.">
+                                                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}" Text="{Binding LastOutput.AvgC80Db, StringFormat={}{0:F1} dB}" />
+                                                <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Average clarity (C80)" />
+                                            </DockPanel>
+                                            <Rectangle Style="{StaticResource Hairline}" />
+                                            <DockPanel
+                                                MinHeight="40"
+                                                Style="{StaticResource SettingRow}"
+                                                ToolTip="Average definition D50: fraction of early energy. Target: above 0.5 for speech.">
+                                                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}" Text="{Binding LastOutput.AvgD50, StringFormat={}{0:F2}}" />
+                                                <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Average definition (D50)" />
+                                            </DockPanel>
+                                            <Rectangle Style="{StaticResource Hairline}" />
+                                            <DockPanel Style="{StaticResource SettingRow}" MinHeight="40">
+                                                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}" Text="{Binding LastOutput.ComputeTimeSeconds, StringFormat={}{0:F2} s}" />
+                                                <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Compute time" />
+                                            </DockPanel>
+                                            <Rectangle Style="{StaticResource Hairline}" />
+                                            <DockPanel Style="{StaticResource SettingRow}">
+                                                <Button
+                                                    Height="28"
+                                                    VerticalAlignment="Center"
+                                                    Click="ImportResults_Click"
+                                                    DockPanel.Dock="Right"
+                                                    Style="{StaticResource Button.Plain}"
+                                                    ToolTip="Load the most recent results file">
+                                                    Import latest
+                                                </Button>
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    Style="{StaticResource Type.RowHint}"
+                                                    Text="Shows the last results saved on this computer again" />
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Expander>
+                                </StackPanel>
                             </Border>
                         </StackPanel>
                     </StackPanel>

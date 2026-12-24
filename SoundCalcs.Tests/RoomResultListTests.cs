@@ -48,27 +48,47 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
-        public void FailedRoomsComeFirst_RoomsWithoutSpeakersLast()
+        public void FailedRoomsComeFirst_RoomsWithoutSpeakersApart()
         {
             RoomResultList list = Build(new ReportCriteria(), 0.6, null, 0.42, 0.7);
-            Assert.Equal(new[] { "Room 3", "Room 1", "Room 4", "Room 2" }, list.Rows.Select(r => r.Name));
-            Assert.Equal(new[] { "Fail", "Pass", "Pass", "Not assessed" }, list.Rows.Select(r => r.OutcomeText));
-            Assert.Equal("1 of 3 rooms does not meet the criteria, 1 not assessed", list.Headline);
+            Assert.Equal(new[] { "Room 3", "Room 1", "Room 4" }, list.Rows.Select(r => r.Name));
+            Assert.Equal(new[] { true, false, false }, list.Rows.Select(r => r.Failed));
+            Assert.Equal("1 of 3 rooms needs work", list.Headline);
+            Assert.True(list.Failed);
             Assert.Equal("16 m² · 1 speaker", list.Rows[0].Facts);
-            Assert.Equal("16 m² · no speakers", list.Rows[3].Facts);
-            Assert.Empty(list.Rows[3].Values);
+
+            RoomResultRow silent = Assert.Single(list.NotJudged);
+            Assert.Equal("Room 2", silent.Name);
+            Assert.Equal("16 m² · no speakers", silent.Facts);
+            Assert.Null(silent.Tip);
+            Assert.Equal("1 room without speakers", list.NotJudgedText);
         }
 
         [Fact]
-        public void OnlyTheFailedCriterionSaysWhatItNeeds()
+        public void ARoomSaysWhatIsWrong_ThenWhatIsFine()
         {
             RoomResultRow row = Build(new ReportCriteria(), 0.42).Rows.Single();
-            Assert.Equal("STI 0.42, needs ≥ 0.50", row.Values[0].Text);
-            Assert.True(row.Values[0].Failed);
-            Assert.Equal("STI at every point: 0.42, target ≥ 0.50", row.Values[0].Tip);
-            Assert.Equal("Variation 2.0 dB", row.Values[1].Text);
-            Assert.Equal("Level 68.0 dBA", row.Values[2].Text);
-            Assert.All(row.Values.Skip(1), v => Assert.False(v.Failed));
+            Assert.Equal("Speech is not clear enough: STI 0.42, 0.50 needed.", Assert.Single(row.Problems));
+            Assert.Equal("even within 2.0 dB · 68.0 dBA · 26.2 dB above noise", row.Values);
+            Assert.StartsWith("STI at every point: 0.42, target ≥ 0.50\n", row.Tip);
+
+            row = Build(new ReportCriteria { CheckStiMean = true, StiMeanMin = 0.7, SplSpreadMaxDb = 1.5, SplMinDbA = 70, SignalToNoiseMinDb = 30 }, 0.6).Rows.Single();
+            Assert.Equal("STI 0.60", row.Values);
+            Assert.Equal(new[]
+            {
+                "Speech is not clear enough on average: STI 0.65, 0.70 needed.",
+                "Too uneven: 2.0 dB between the loudest and the quietest spot, 1.5 dB allowed.",
+                "Too quiet: 68.0 dBA, 70 dBA needed.",
+                "Too close to the background noise: 26.2 dB above it, 30 dB needed."
+            }, row.Problems);
+        }
+
+        // "STI 0.50, 0.50 needed" would read as if it were met
+        [Fact]
+        public void AValueJustBelowItsLimitIsNotRoundedUpToIt()
+        {
+            Assert.Equal("Speech is not clear enough: STI 0.498, 0.50 needed.", Build(new ReportCriteria(), 0.498).Rows[0].Problems[0]);
+            Assert.Equal("Speech is not clear enough: STI 0.49996, 0.50 needed.", Build(new ReportCriteria(), 0.49996).Rows[0].Problems[0]);
         }
 
         [Fact]
@@ -83,27 +103,29 @@ namespace SoundCalcs.Tests
             c = new ReportCriteria { PointCoverage = 0.9 };
             RoomResultList list = Build(c, 0.46);
             Assert.True(list.Rows[0].Passed);
-            Assert.EndsWith("(P10)", list.Rows[0].Values[0].Text);
-            Assert.Equal("STI ≥ 0.50, variation ≤ 6 dB, level ≥ 65 dBA, above noise ≥ 10 dB. The worst 10 % of the points are left out.", list.CriteriaLine);
+            Assert.Contains("(P10)", list.Rows[0].Tip);
+            Assert.Equal("Speech clarity (STI) from 0.50, even within 6 dB, level from 65 dBA, 10 dB above noise. The worst 10 % of the points are left out.", list.CriteriaLine);
 
             c = new ReportCriteria { CheckStiMin = false, CheckSplSpread = false, CheckSplMinA = false, CheckSignalToNoise = false };
             list = Build(c, 0.42);
-            Assert.Equal("No criterion is switched on.", list.CriteriaLine);
-            Assert.Equal("No room was assessed", list.Headline);
-            Assert.Empty(list.Rows.Single().Values);
-            Assert.Equal(RoomOutcome.NotAssessed, list.Rows[0].Outcome);
+            Assert.Equal("No requirement is switched on.", list.CriteriaLine);
+            Assert.Equal("No room was judged", list.Headline);
+            Assert.False(list.Passed || list.Failed);
+            Assert.Empty(list.Rows);
+            Assert.Equal("1 room not judged", list.NotJudgedText);      // it has a speaker
         }
 
         [Fact]
         public void Headline_CountsTheRooms()
         {
             var c = new ReportCriteria();
-            Assert.Equal("The room meets the criteria", Build(c, 0.6).Headline);
-            Assert.Equal("The room does not meet the criteria", Build(c, 0.3).Headline);
-            Assert.Equal("All 2 rooms meet the criteria", Build(c, 0.6, 0.6).Headline);
-            Assert.Equal("None of the 2 rooms meets the criteria", Build(c, 0.3, 0.3).Headline);
-            Assert.Equal("2 of 3 rooms do not meet the criteria", Build(c, 0.3, 0.6, 0.3).Headline);
-            Assert.Equal("No room was assessed", Build(c, new double?[] { null }).Headline);
+            Assert.Equal("The room is fine", Build(c, 0.6).Headline);
+            Assert.Equal("The room needs work", Build(c, 0.3).Headline);
+            Assert.Equal("All 2 rooms are fine", Build(c, 0.6, 0.6).Headline);
+            Assert.True(Build(c, 0.6, 0.6).Passed);
+            Assert.Equal("All 2 rooms need work", Build(c, 0.3, 0.3).Headline);
+            Assert.Equal("2 of 3 rooms need work", Build(c, 0.3, 0.6, 0.3).Headline);
+            Assert.Equal("No room was judged", Build(c, new double?[] { null }).Headline);
         }
 
         [Fact]
@@ -118,7 +140,7 @@ namespace SoundCalcs.Tests
             }).Single();
             Assert.Equal(
                 report.Assessments.ToDictionary(a => PlanFigureBuilder.RoomDisplayName(a.Room.Name), a => a.Outcome),
-                RoomResultList.Build(input, output, c)!.Rows.ToDictionary(r => r.Name, r => r.Outcome));
+                RoomResultList.Build(input, output, c) is { } list ? list.Rows.Concat(list.NotJudged).ToDictionary(r => r.Name, r => r.Outcome) : null);
         }
 
         [Fact]
@@ -146,6 +168,14 @@ namespace SoundCalcs.Tests
             Assert.Equal("Suggested: 1 speaker in the middle", second.Suggestion);
             Assert.Equal("Needs 3 dB more: 93 dB at 1 m.", second.SuggestionNote);
             Assert.Equal("", first.Suggestion);       // it has 1 speaker now, not the 4 suggested
+
+            // A room without speakers that the suggestion says something about stays in sight
+            var (input3, output3) = Job(0.6, null);
+            input3.Sources[0].ElementId = -1002;
+            list = RoomResultList.Build(input3, output3, new ReportCriteria(), new[] { new SuggestedRoom { AnchorX = 6, AnchorY = 2, SpeakerCount = 0, Note = "Too small." } })!;
+            Assert.Equal("No layout found", list.Rows.Single(r => r.Name == "Room 2").Suggestion);
+            Assert.Empty(list.NotJudged);
+            Assert.Equal("", list.NotJudgedText);
 
             input.Sources[1].ElementId = 12;           // built: nothing in the area is a suggestion any more
             list = RoomResultList.Build(input, output, new ReportCriteria(), suggested)!;

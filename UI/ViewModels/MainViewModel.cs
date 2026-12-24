@@ -326,13 +326,13 @@ namespace SoundCalcs.UI.ViewModels
             OnPropertyChanged(nameof(HasSeveralAreas));
             OnPropertyChanged(nameof(ActiveAreaName));
             OnPropertyChanged(nameof(ActiveAreaNotes));
-            OnPropertyChanged(nameof(ActiveAreaStatus));
+            OnPropertyChanged(nameof(HasAnyResults));
             if (RefreshComparison()) ShowPicture();
             RunAutomaticallySoon();
         }
 
-        /// <summary>One line about the active area's results, for the Run and Results pages.</summary>
-        public string ActiveAreaStatus => Areas.FirstOrDefault(a => a.Id == _project?.ActiveArea?.Id)?.StatusText ?? "";
+        /// <summary>Whether there is anything to report on, in this area or another.</summary>
+        public bool HasAnyResults => Areas.Any(a => a.IsCurrent || a.IsOutdated);
 
         /// <summary>Saves the active area and shows another one. False when a calculation is running.</summary>
         public bool SwitchArea(string id) => SwitchArea(id, false);
@@ -2110,34 +2110,26 @@ namespace SoundCalcs.UI.ViewModels
             }
         }
 
-        /// <summary>Short title for the currently selected visualization mode.</summary>
-        public string VisualizationModeTitle
+        /// <summary>What the quantity on the plan says, in a sentence or two; <see cref="VisualizationModeDescription"/> is its tooltip.</summary>
+        public string VisualizationModeHint
         {
             get
             {
-                if (ShowsCriteria) return "Criteria";
-                if (CompareView == PlanView.Difference) return "Change of " + HeatmapMath.QuantityName(_selectedVisualizationMode);
+                if (ShowsCriteria) return "The plan shows where the requirements are met and where they are not.";
+                if (CompareView == PlanView.Difference) return VisualizationModeDescription;
                 switch (_selectedVisualizationMode)
                 {
-                    case VisualizationMode.SPL:     return "SPL — Sound Pressure Level";
-                    case VisualizationMode.SPL_A:   return "SPL (A-weighted) — dBA";
-                    case VisualizationMode.STI:     return "STI — Speech Transmission Index";
-                    case VisualizationMode.C80:     return "C80 — Clarity";
-                    case VisualizationMode.SPL_125: return "SPL at 125 Hz";
-                    case VisualizationMode.SPL_250: return "SPL at 250 Hz";
-                    case VisualizationMode.SPL_500: return "SPL at 500 Hz";
-                    case VisualizationMode.SPL_1k:  return "SPL at 1 kHz";
-                    case VisualizationMode.SPL_2k:  return "SPL at 2 kHz";
-                    case VisualizationMode.SPL_4k:  return "SPL at 4 kHz";
-                    case VisualizationMode.SPL_8k:  return "SPL at 8 kHz";
-                    default: return _selectedVisualizationMode.ToString();
+                    case VisualizationMode.SPL: return "How loud it is. The more even over the room, the better.";
+                    case VisualizationMode.SPL_A: return "How loud it is for the ear. Announcements usually need 65 dBA or more.";
+                    case VisualizationMode.STI: return "How well speech is understood, from 0 to 1. Announcements usually need 0.50 or more.";
+                    case VisualizationMode.C80: return "How clear the sound is. Above 0 dB is good for speech.";
+                    default: return "How loud one part of the sound is, from low tones to high ones.";
                 }
             }
         }
 
         /// <summary>
-        /// Plain-language description of what the current visualization mode means
-        /// and how to interpret its values. Shown to the right of the legend.
+        /// Description of what the current visualization mode means and how to interpret its values.
         /// </summary>
         public string VisualizationModeDescription
         {
@@ -2734,11 +2726,5 @@ namespace SoundCalcs.UI.ViewModels
         public WallLineGroup GetGroup() => _group;
 
         public event PropertyChangedEventHandler PropertyChanged;
-    }
-
-    public class LegendItem
-    {
-        public string Label { get; set; }
-        public System.Windows.Media.Color ColorValue { get; set; }
     }
 }

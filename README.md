@@ -56,9 +56,9 @@ The output DLL is signed with a code-signing certificate.
 5. **Switch visualization modes** — choose broadband SPL, any octave band, or STI. The heatmap updates in-place without re-running the analysis.
 6. **Read the plan** — each colour covers the dB (or STI) range in the legend. Choose *Criteria* to see which rooms pass and why the others do not.
 7. **Add areas** — the Area bar above the pages adds, duplicates, renames and deletes areas; every page edits the area chosen there. *Run all areas* calculates them in turn.
-8. **Check the rooms** — Results lists every room with pass or fail against the project's criteria and, for a failed one, what is missing. *Criteria…* changes the limits.
-9. **Compare two layouts** — duplicate the area, change its speakers and run it. Results → *Compare layouts* then says whether the change helped, room by room; choose *Side by side* or *Difference* for the plan.
-10. **Create the report** — Results → *Create report…*: tick areas and rooms, choose contents, criteria and project details, check the pages in the preview and save the PDF.
+8. **Check the rooms** — Results says first whether it works: how many rooms need work and, for each of them, what is wrong and how much is missing. *Requirements…* changes the limits.
+9. **Compare two layouts** — duplicate the area, change its speakers and run it. Results → *Compare with another layout* then says whether the change helped, room by room; choose *Side by side* or *Difference* for the plan.
+10. **Create the report** — Results → *Create PDF report…*: tick areas and rooms, choose contents, criteria and project details, check the pages in the preview and save the PDF.
 
 ## Project Structure
 
