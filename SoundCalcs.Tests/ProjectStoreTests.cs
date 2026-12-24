@@ -215,5 +215,27 @@ namespace SoundCalcs.Tests
             p.Areas.Add(new AnalysisArea { Name = "Area 3" });
             Assert.Equal("Area 2", p.NextAreaName());
         }
+
+        [Fact]
+        public void CopiesAndSuggestions_GetNamesNoOtherAreaHas()
+        {
+            var p = new SoundCalcsProject();
+            void Add(string name) => p.Areas.Add(new AnalysisArea { Name = name });
+            Add("Area 1");
+            Assert.Equal("Area 1 (copy)", p.CopyAreaName("Area 1"));
+            Add("Area 1 (Copy)");
+            Assert.Equal("Area 1 (copy 2)", p.CopyAreaName("Area 1"));
+            Add("Area 1 (copy 2)");
+            // A copy of a copy counts on instead of growing a second ending
+            Assert.Equal("Area 1 (copy 3)", p.CopyAreaName("Area 1 (copy)"));
+            Assert.Equal("Area 1 (copy 3)", p.CopyAreaName("Area 1 (copy 2)"));
+            p.Areas.RemoveAt(1);
+            Assert.Equal("Area 1 (copy)", p.CopyAreaName("Area 1"));
+
+            Assert.Equal("Area 1 (suggested)", p.SuggestedAreaName("Area 1"));
+            Add("Area 1 (suggested)");
+            Assert.Equal("Area 1 (suggested 2)", p.SuggestedAreaName("Area 1 (suggested)"));
+            Assert.Equal("Area 1 (suggested) (copy)", p.CopyAreaName("Area 1 (suggested)"));
+        }
     }
 }
