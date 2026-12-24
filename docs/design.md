@@ -32,7 +32,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - **Body**: the page on the left, the live plan on the right in a rounded surface. The splitter between them shows
   an accent line on hover; its position is remembered.
 - **Area bar** above the pages: the project's areas in a list (each with a glyph and a caption: calculated with
-  date and quality, *Changed since calculated*, *Not calculated*) and icon buttons to add, duplicate, rename (the
+  date and quality, *Out of date*, *Not calculated*) and icon buttons to add, duplicate, rename (the
   list turns into a text field: Enter or leaving it renames, Esc cancels) and delete (red; Undo on the status
   line). Every page edits the area chosen here and the plan shows it. The bar is disabled while a calculation runs.
 - **Status line** under the content: the last result with a glyph, and the progress while running. After a
@@ -50,6 +50,10 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - **Validation is inline**: a value out of range or not a number turns the field red and replaces the hint under
   its label with what to enter (`FieldHint`); an octave-band table shows the first bad band on a line under it.
   The typed value stays as typed, and the Run checklist blocks until it is fixed.
+- The Walls table's *Insulation* column shows the wall type's STC, or the Rw of values the user entered. The card under
+  it holds the selected walls' R (dB) per octave band: the type's typical values until one is typed or *Paste* reads
+  them from the clipboard (octaves, or 1/3 octaves that are combined). *Use type values* and choosing a wall type go
+  back to the type's; *Paste* and *Use type values* offer Undo.
 - The Speakers table shows each type's response preset and coverage model; the card under it edits the selected
   type: speaker library, sensitivity and tap power (which calculate the SPL column), tilt of wall speakers, directivity
   CSV, then response (dB) and datasheet coverage (°) per band, one field per band. The card scrolls inside itself so
@@ -63,6 +67,11 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - The speaker line filter (All / A line / B line) is a segmented control.
 - Empty states say what to do: *No walls yet*, *No speakers yet*, *No results yet* (with *Go to Run* and
   *Import latest*).
+- The Results page lists every **room** of the area against the project's criteria, above the heatmap settings: a glyph and
+  *Pass* / *Fail* / *Not assessed* in the status colours, floor area and speakers, and the value of each criterion. A failed
+  one is red and says what it needs (*STI 0.42, needs ≥ 0.50*). Rooms that fail come first, rooms without speakers last.
+  The headline counts them, and *Criteria…* opens the report dialog at its criteria. The list and the PDF use the same
+  `Report/CriteriaEvaluator.cs`, so they always agree.
 - The results summary shows ranges (min – max) for SPL, dBA and STI.
 - The Model page ends with **Areas in the Revit model**: *Store in model* (secondary) writes a copy of every area and
   the report settings to a DataStorage element in one transaction; *Load from model* (plain) replaces the areas with
@@ -100,7 +109,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   motion the view jumps and does not glide. Hovering an aimable speaker shows a halo and *Drag to aim*; while
   dragging, the live angle.
 - **Wall info**: clicking a wall line (within 6 DIP, a click rather than a drag; speakers win) opens a floating card
-  beside the point with the group's name, wall type, STC, surface, height, the clicked segment's length and
+  beside the point with the group's name, wall type, sound insulation (STC, or Rw of entered values), surface, height, the clicked segment's length and
   thickness, and the group's segment count and total length. The group is drawn in the accent colour, the clicked
   segment stronger. The card follows the plan while it pans or zooms; Esc, its close button or a click on empty
   plan closes it.

@@ -24,15 +24,21 @@ namespace SoundCalcs.Domain
 
     /// <summary>
     /// A wall segment for transmission-loss calculations.
-    /// Defined as a 2D line segment (plan view) with an STC rating.
+    /// Defined as a 2D line segment (plan view) with its sound insulation.
     /// </summary>
     public class ComputeWall
     {
         public Vec2 Start { get; set; }
         public Vec2 End { get; set; }
 
-        /// <summary>Sound Transmission Class rating in dB.</summary>
+        /// <summary>Single-number sound insulation (STC or Rw) in dB. 0 = no wall: it blocks nothing.</summary>
         public int StcRating { get; set; }
+
+        /// <summary>
+        /// Laboratory sound reduction index R per octave band, dB. Null (older job files) = the rating's contour,
+        /// <see cref="WallInsulation.FromRating"/>.
+        /// </summary>
+        public double[] InsulationByBand { get; set; }
 
         /// <summary>Half the physical wall thickness in meters, for proximity blocking.</summary>
         public double HalfThicknessM { get; set; } = 0.10;
@@ -92,13 +98,8 @@ namespace SoundCalcs.Domain
         public double[] BackgroundNoiseByBand { get; set; } = (double[])OctaveBands.DefaultBackgroundNoise.Clone();
 
         /// <summary>
-        /// Speech weighting type for STI calculation (Male or Female).
-        /// </summary>
-        public SpeechWeightType SpeechWeightType { get; set; } = SpeechWeightType.Male;
-
-        /// <summary>
         /// When true (default), STI, C80 and D50 are computed for standard IEC speech
-        /// (male or female spectrum, per <see cref="SpeechWeightType"/>) played through each
+        /// (<see cref="OctaveBands.MaleSpeechSpectrumDb"/>) played through each
         /// speaker's frequency response at its rated level. When false, for the speaker's
         /// full-range program, like the SPL maps.
         /// </summary>
@@ -151,7 +152,7 @@ namespace SoundCalcs.Domain
         public List<RoomPolygon> Rooms { get; set; } = new List<RoomPolygon>();
 
         /// <summary>
-        /// Wall segments with STC ratings for transmission-loss calculation.
+        /// Wall segments with their sound insulation for transmission-loss calculation.
         /// </summary>
         public List<ComputeWall> Walls { get; set; } = new List<ComputeWall>();
 

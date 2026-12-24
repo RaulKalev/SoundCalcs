@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Xunit;
 using SoundCalcs.Compute;
 using SoundCalcs.Domain;
@@ -168,28 +169,52 @@ namespace SoundCalcs.Tests
         // Speech weighting tests
         // ---------------------------------------------------------------------------
 
-        [Fact]
-        public void STI_MaleAndFemaleWeightsProduceDifferentValues()
+        [Theory]
+        [InlineData(0, 0.13)]
+        [InlineData(1, 0.28)]
+        [InlineData(2, 0.40)]
+        [InlineData(3, 0.53)]
+        [InlineData(4, 0.49)]
+        [InlineData(5, 0.30)]
+        public void STI_TwoAdjacentBands_MatchEdition5WeightingFactorTest(int lowerBand, double expected)
         {
-            // Unequal early energy per band: higher-frequency bands are louder,
-            // which favours female weighting (heavier weight on 2 kHz / 4 kHz).
-            var bd = new ReceiverBandData { ReceiverIndex = 0 };
-            double[] earlyPerBand = { 1e3, 1e4, 1e5, 1e6, 1e8, 1e8, 1e5 };
-            for (int k = 0; k < OctaveBands.Count; k++)
-                bd.EarlyLinearByBand[k] = earlyPerBand[k];
+            // IEC 60268-16:2020 A.2.2 verification of the weighting factors: speech in two adjacent bands only
+            // (expected values as published in MathWorks' edition 5 compliance example, tolerance 0.01).
+            var bd = new ReceiverBandData();
+            bd.EarlyLinearByBand[lowerBand] = bd.EarlyLinearByBand[lowerBand + 1] = 1e7;   // 70 dB
+            double sti = STICalculator.ComputeSti(bd, Enumerable.Repeat(-100.0, 7).ToArray(), new double[7]);
+            Assert.InRange(sti, expected - 0.01, expected + 0.01);
+        }
 
-            var bgNoise = new double[] { 20, 20, 20, 20, 20, 20, 20 };
-            var rt60 = new double[] { 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 };
+        [Theory]
+        [InlineData(0.1, 0.18)]
+        [InlineData(0.2, 0.30)]
+        [InlineData(0.3, 0.38)]
+        [InlineData(0.4, 0.44)]
+        [InlineData(0.5, 0.50)]
+        [InlineData(0.6, 0.56)]
+        [InlineData(0.7, 0.62)]
+        [InlineData(0.8, 0.70)]
+        [InlineData(0.9, 0.82)]
+        public void STI_UniformModulation_MatchesEdition5DirectTest(double m, double expected)
+        {
+            // IEC 60268-16:2020 C.3.2: the same modulation transfer m in every band (here from steady noise), and the
+            // STI it must give (values from the same MathWorks example, tolerance 0.01).
+            double noise = 70 - 10 * Math.Log10(m / (1 - m));
+            double sti = STICalculator.ComputeSti(MakeBandData(0, 1e7, 0), Enumerable.Repeat(noise, 7).ToArray(), new double[7]);
+            Assert.InRange(sti, expected - 0.01, expected + 0.01);
+        }
 
-            var rMale = new List<ReceiverResult> { MakeResult(0) };
-            STICalculator.Calculate(rMale, new List<ReceiverBandData> { bd }, bgNoise, rt60,
-                SpeechWeightType.Male);
-
-            var rFemale = new List<ReceiverResult> { MakeResult(0) };
-            STICalculator.Calculate(rFemale, new List<ReceiverBandData> { bd }, bgNoise, rt60,
-                SpeechWeightType.Female);
-
-            Assert.NotEqual(rMale[0].Sti, rFemale[0].Sti);
+        [Fact]
+        public void SpeechSpectrum_IsEdition5_NormalisedToZeroDbA()
+        {
+            double[] ed4 = { 2.9, 2.9, -0.8, -6.8, -12.8, -18.8, -24.8 };
+            double[] ed5 = OctaveBands.MaleSpeechSpectrumDb;
+            double dbA = 10 * Math.Log10(ed5.Select((l, k) => Math.Pow(10, (l + OctaveBands.AWeightingDb[k]) / 10)).Sum());
+            Assert.InRange(dbA, -0.05, 0.05);
+            // The published differences from the 2011 edition: 5.4 dB less at 125 Hz, 2.4 dB less at 250 Hz
+            Assert.Equal(-5.4, ed5[0] - ed4[0], 6);
+            Assert.Equal(-2.4, ed5[1] - ed4[1], 6);
         }
 
         // ---------------------------------------------------------------------------
@@ -284,7 +309,7 @@ namespace SoundCalcs.Tests
         [Fact]
         public void STI_MaskingCorrection_ReducesSTIWhenLowerBandIsLouder()
         {
-            // IEC 60268-16:2011 level-dependent auditory masking (§A.2.3):
+            // IEC 60268-16:2020 level-dependent auditory masking (§A.4.2):
             //   I_am,k = I_{k-1} · 10^(amdB/10), amdB = −10 dB for L_{k-1} ≥ 100 dB
             //   m'_k   = m_k · I_k / (I_k + I_am,k + I_rt,k)
             //
@@ -313,36 +338,6 @@ namespace SoundCalcs.Tests
 
             Assert.True(rMasked[0].Sti < rUniform[0].Sti,
                 $"Masking should reduce STI: {rMasked[0].Sti:F3} must be < uniform {rUniform[0].Sti:F3}");
-        }
-
-        [Fact]
-        public void STI_FemaleWeights_ZeroForFirstAndLastBand()
-        {
-            // IEC female α = [0.000, 0.117, 0.223, 0.216, 0.328, 0.250, 0.194]
-            // Band 0 (125 Hz) carries zero female weight.
-            // If only band 0 has signal and all other bands have near-zero SNR:
-            //   Male   STI ≈ weight_male[0] × TI[0] = 0.085 × 1.0 = 0.085  (non-zero)
-            //   Female STI ≈ weight_female[0] × TI[0] = 0.000 × 1.0 = 0.000
-            var bd = new ReceiverBandData { ReceiverIndex = 0 };
-            bd.EarlyLinearByBand[0] = 1e9; // very strong 125 Hz signal
-            // bands 1-6: zero early energy, loud background → near-zero TI
-
-            var bgNoise = new double[] { -100, 80, 80, 80, 80, 80, 80 };
-            var rt60 = new double[7];
-
-            var rMale = new List<ReceiverResult> { MakeResult(0) };
-            STICalculator.Calculate(rMale, new List<ReceiverBandData> { bd }, bgNoise, rt60,
-                SpeechWeightType.Male);
-
-            var rFemale = new List<ReceiverResult> { MakeResult(0) };
-            STICalculator.Calculate(rFemale, new List<ReceiverBandData> { bd }, bgNoise, rt60,
-                SpeechWeightType.Female);
-
-            // Male uses 125 Hz band (weight 0.085): STI must be clearly above zero
-            Assert.True(rMale[0].Sti > 0.05,
-                $"Male STI with strong 125 Hz signal should be > 0.05, got {rMale[0].Sti}");
-            // Female weight for 125 Hz = 0.000: STI must be effectively zero
-            Assert.InRange(rFemale[0].Sti, 0.0, 0.01);
         }
 
         // ---------------------------------------------------------------------------

@@ -54,14 +54,39 @@ namespace SoundCalcs.Domain
             wallType != null && wallType.Surface == WallAbsorptionPreset.Open;
 
         /// <summary>
-        /// Convert a detail-line wall segment into a compute wall with the STC and surface
+        /// The compute walls of the wall groups: each group's type, own sound insulation values, height and obstacle mark
+        /// on every one of its segments.
+        /// </summary>
+        public static List<ComputeWall> BuildWalls(IEnumerable<WallLineGroup> groups)
+        {
+            var walls = new List<ComputeWall>();
+            foreach (WallLineGroup g in groups)
+                foreach (WallSegment2D seg in g.Segments)
+                {
+                    ComputeWall w = ToComputeWall(seg, g.WallType, g.HeightM);
+                    if (g.HasOwnInsulation)
+                    {
+                        w.StcRating = g.Rating;
+                        w.InsulationByBand = (double[])g.InsulationByBand.Clone();
+                    }
+                    w.IsObstacle = g.IsObstacle;
+                    walls.Add(w);
+                }
+            return walls;
+        }
+
+        /// <summary>
+        /// Convert a detail-line wall segment into a compute wall with the sound insulation and surface
         /// material of its assigned wall type (null = no type: STC 0, default surface).
         /// </summary>
         public static ComputeWall ToComputeWall(WallSegment2D seg, WallTypeInfo wallType, double heightM = 0)
         {
             ComputeWall w = ToComputeWall(seg, wallType?.StcRating ?? 0);
             if (wallType != null)
+            {
+                w.InsulationByBand = (double[])wallType.InsulationByBand.Clone();
                 w.AbsorptionByBand = (double[])wallType.AbsorptionByBand.Clone();
+            }
             w.HeightM = Math.Max(0, heightM);
             return w;
         }
@@ -109,7 +134,8 @@ namespace SoundCalcs.Domain
                     result.Add(new ComputeWall
                     {
                         Start = w.Start + u * fl, End = w.Start + u * fh,
-                        StcRating = w.StcRating, HalfThicknessM = w.HalfThicknessM, HeightM = w.HeightM,
+                        StcRating = w.StcRating, InsulationByBand = w.InsulationByBand,
+                        HalfThicknessM = w.HalfThicknessM, HeightM = w.HeightM,
                         BaseElevationM = w.BaseElevationM, AbsorptionByBand = w.AbsorptionByBand
                     });
                 }

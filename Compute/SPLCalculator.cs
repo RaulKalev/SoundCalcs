@@ -144,9 +144,7 @@ namespace SoundCalcs.Compute
             // response only shapes the spectrum; the broadband level stays OnAxisSplAtOneMeter.
             // For STI/C80/D50 the program is standard IEC speech played through that response:
             // speechFactor rescales each band from the program spectrum to the speech spectrum.
-            double[] speechDb = input.Environment.SpeechWeightType == SpeechWeightType.Female
-                ? OctaveBands.FemaleSpeechSpectrumDb
-                : OctaveBands.MaleSpeechSpectrumDb;
+            double[] speechDb = OctaveBands.MaleSpeechSpectrumDb;
             double[][] sourceBand = new double[numSources][];
             double[][] speechFactor = new double[numSources][];
             for (int s = 0; s < numSources; s++)
@@ -261,11 +259,12 @@ namespace SoundCalcs.Compute
                         double timeToWall = Vec2.Distance(srcXY, part.Midpoint) / speedOfSound;
                         if (transmitted[s] == null) { transmitted[s] = new double[numRooms][]; transmitVia[s] = new Vec2[numRooms]; }
                         if (transmitted[s][other] == null) transmitted[s][other] = new double[numBands];
+                        double[] partitionLoss = WallLossByBand(walls[part.Wall]);
                         double sum = 0;
                         for (int k = 0; k < numBands; k++)
                         {
                             double atWall = reverbBySource[s][k] * Math.Exp(-13.82 * timeToWall / sourceT60[s][k]);
-                            double tau = Math.Pow(10.0, -WallTlDb(walls[part.Wall].StcRating, k) / 10.0);
+                            double tau = Math.Pow(10.0, -partitionLoss[k] / 10.0);
                             double aB = Math.Max(0.161 * volB / Math.Max(rtB[k], 0.05), 1.0);
                             double e = atWall * tau * part.AreaM2 / aB * EnclosureFactor(recvRoomPoly, numBands);
                             transmitted[s][other][k] += e;
@@ -974,9 +973,9 @@ namespace SoundCalcs.Compute
         // --- Propagation helpers ---
 
         /// <summary>
-        /// Field correction penalty in dB, subtracted from per-band nominal TL.
+        /// Field correction penalty in dB, subtracted from the laboratory values of every band.
         /// Accounts for flanking paths, leaks and installation imperfections
-        /// that degrade lab STC to in-situ performance (typically 3–8 dB).
+        /// that degrade lab insulation to in-situ performance (typically 3–8 dB).
         /// </summary>
         private const double FieldPenaltyDb = 5.0;
         private const double MaxTotalLossDb = 60.0;
@@ -997,15 +996,21 @@ namespace SoundCalcs.Compute
         }
 
         /// <summary>
-        /// In-situ transmission loss of one wall in band k: its rating on the reference contour
-        /// (<see cref="OctaveBands.StcBandOffsets"/>) minus the field penalty, never negative.
+        /// In-situ transmission loss of one wall per band: its laboratory values (those of the wall, else its
+        /// rating on the reference contour) minus the field penalty, never negative.
         /// </summary>
-        internal static double WallTlDb(int stc, int k) =>
-            stc > 0 ? Math.Max(0, stc + OctaveBands.StcBandOffsets[k] - FieldPenaltyDb) : 0;
+        internal static double[] WallLossByBand(ComputeWall wall)
+        {
+            var loss = new double[OctaveBands.Count];
+            if (wall.StcRating <= 0) return loss;
+            double[] lab = wall.InsulationByBand?.Length == loss.Length ? wall.InsulationByBand : WallInsulation.FromRating(wall.StcRating);
+            for (int k = 0; k < loss.Length; k++) loss[k] = Math.Max(0, lab[k] - FieldPenaltyDb);
+            return loss;
+        }
 
         /// <summary>
         /// Linear loss for band k from the walls crossed (<paramref name="tlByBand"/>: their TLs summed per band,
-        /// each wall on its own contour) and air absorption, capped at <see cref="MaxTotalLossDb"/>.
+        /// each wall with its own values) and air absorption, capped at <see cref="MaxTotalLossDb"/>.
         /// </summary>
         private static double LossFactor(double[] tlByBand, int k, double airLossDb)
         {
@@ -1020,8 +1025,7 @@ namespace SoundCalcs.Compute
         /// (the reflecting walls of a reflected path; -1 for none) block only where the leg really crosses
         /// them, not at its ends (the bounce points on them).
         /// Indices of blocking walls are added to <paramref name="hits"/> when given; each blocking wall's
-        /// per-band TL is added to <paramref name="tlByBand"/> when given (walls in series add in dB, each
-        /// on its own contour).
+        /// per-band TL is added to <paramref name="tlByBand"/> when given (walls in series add in dB).
         /// </summary>
         private static double SumWallStc(Vec2 p, Vec2 q, double zp, double zq, WallTree walls,
             int exclude1, int exclude2, List<int> hits, double[] tlByBand = null, bool trimStart = true, bool trimEnd = true)
@@ -1056,7 +1060,10 @@ namespace SoundCalcs.Compute
                 total += w.StcRating;
                 hits?.Add(i);
                 if (tlByBand != null)
-                    for (int k = 0; k < tlByBand.Length; k++) tlByBand[k] += WallTlDb(w.StcRating, k);
+                {
+                    double[] loss = walls.LossByBand(i);
+                    for (int k = 0; k < tlByBand.Length; k++) tlByBand[k] += loss[k];
+                }
             }
             return total;
         }

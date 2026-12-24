@@ -102,6 +102,9 @@ namespace SoundCalcs.Harness
         /// <summary>Documented wall model, one wall: TL_k = max(0, STC + StcBandOffsets[k] − 5 dB field penalty).</summary>
         public static double[] WallTl(double stcSum) =>
             OctaveBands.StcBandOffsets.Select(o => stcSum > 0 ? Math.Max(0, stcSum + o - 5.0) : 0).ToArray();
+
+        /// <summary>The same for a wall with laboratory values per band: TL_k = max(0, R_k − 5 dB field penalty).</summary>
+        public static double[] WallTl(double[] labByBand) => labByBand.Select(r => Math.Max(0, r - 5.0)).ToArray();
     }
 
     public static class BuiltInScenarios
@@ -120,6 +123,7 @@ namespace SoundCalcs.Harness
                 WallMaterials(),
                 ScreenDiffraction(),
                 TwoRooms(),
+                WallInsulationPerBand(),
                 SelectedRoom(),
                 RoomHeightAndNoise(),
                 OpenOutline(),
@@ -191,6 +195,19 @@ namespace SoundCalcs.Harness
                     ctx.Assert("no late energy → D50 = 1 and C80 = +15 dB everywhere",
                         run.Output.Results.All(r => r.D50 == 1.0 && r.C80Db == 15.0),
                         $"D50 range {run.Output.Results.Min(r => r.D50)}..{run.Output.Results.Max(r => r.D50)}");
+
+                    // Free field, so STI follows from levels alone: the 2020 male speech spectrum at the speaker's
+                    // broadband level, minus spreading and air absorption, against the background noise.
+                    double speechTotal = Analytic.Db(IecReference.MaleSpectrum.Sum(l => Math.Pow(10, l / 10)));
+                    double worstSti = run.Output.Results.Where(r => Dist(r.Position, src) >= 0.5).Max(r =>
+                    {
+                        double d = Dist(r.Position, src);
+                        double[] speech = IecReference.MaleSpectrum
+                            .Select((l, k) => 90 + l - speechTotal - 20 * Math.Log10(d) - air[k] * d).ToArray();
+                        return Math.Abs(r.Sti - IecReference.Sti(speech, run.Spec.Environment.BackgroundNoiseByBand, IecReference.Fill(0)));
+                    });
+                    ctx.Assert("STI = IEC 60268-16:2020 male speech at the computed level (±0.002)", worstSti <= 0.002,
+                        $"worst error {worstSti:0.####}");
 
                     // In a noisy space STI falls with distance as the SNR drops …
                     var noisySpec = run.Spec.Clone("_noisy");
@@ -850,7 +867,7 @@ namespace SoundCalcs.Harness
                     // L2 = L1 − R + 10·log(S/A2), L1 the large room's Barron level at the partition (5 m from the
                     // speaker), R the concrete wall's in-situ TL, S = 8 × 3 m², A2 = 0.161·V2/T. Independent of
                     // SPLCalculator; the direct ray through the wall only adds a little on top.
-                    double[] tlConcrete = Analytic.WallTl(55);
+                    double[] tlConcrete = Analytic.WallTl(WallTypeCatalog.FindByKey("concrete_200").InsulationByBand);
                     double l2 = Analytic.Db(Enumerable.Range(0, 7).Sum(k =>
                         Math.Pow(10, 9) / 7 * 16 * Math.PI / (qk[k] * 0.161 * 240 / env.RT60ByBand[k])
                         * Math.Exp(-13.82 * 5.0 / (c * env.RT60ByBand[k]))
@@ -915,6 +932,84 @@ namespace SoundCalcs.Harness
                     ctx.Assert("longer auto RT60 (bare concrete) raises the large room's reverberant level",
                         bigRoom.RT60ByBand[2] > 0.8 && splAuto > far.SplDb,
                         $"{CheckContext.F(far.SplDb)} → {CheckContext.F(splAuto)} dB");
+                }
+            };
+        }
+
+        // -----------------------------------------------------------------
+        // 5e1. Sound insulation per octave band
+        // -----------------------------------------------------------------
+        static Scenario WallInsulationPerBand()
+        {
+            // A light stud wall and a heavy wall can have the same rating: the first lets the low bands through
+            double[] light = { 17, 27, 38, 46, 52, 48, 50 };
+            var walls = ScenarioSpec.RectangleWalls(0, 0, 16, 8, 50, "concrete_200");
+            walls.Add(new WallSpec { X1 = 10, Y1 = 0, X2 = 10, Y2 = 8, WallType = "metal_stud", Insulation = light });
+            var spec = new ScenarioSpec
+            {
+                Name = "wall_insulation",
+                Description = "The two_rooms layout with a partition whose R values per octave band were typed in " +
+                              "(17/27/38/46/52/48/50 dB), Full quality. The level behind it must follow the values band by band, " +
+                              "and two partitions with the same rating but another spectrum must differ in level.",
+                Walls = walls,
+                Quality = CalculationQuality.Full,
+                Environment = new EnvironmentSettings { RT60ByBand = IecReference.Fill(0.8) },
+                Speakers = { new SpeakerSpec { X = 5, Y = 4, HeightM = 3.0, Profile = ScenarioSpec.Cone(100, 60, -12) } }
+            };
+
+            return new Scenario
+            {
+                Spec = spec,
+                ViewerModes = new[] { VisualizationMode.SPL_A, VisualizationMode.STI },
+                Checks = (run, ctx) =>
+                {
+                    double[] Behind(ScenarioRun r) => Enumerable.Range(0, 7).Select(k => Analytic.Db(r.Output.Results
+                        .Where(x => x.Position.X > 10.5).Average(x => Math.Pow(10, x.SplDbByBand[k] / 10)))).ToArray();
+                    double DbaBehind(ScenarioRun r) => Analytic.Db(r.Output.Results.Where(x => x.Position.X > 10.5).Average(x => Math.Pow(10, x.SplDbA / 10)));
+                    ScenarioRun With(string suffix, string type, double[] own)
+                    {
+                        var other = run.Spec.Clone(suffix);
+                        other.Walls[4].WallType = type;
+                        other.Walls[4].Insulation = own;
+                        return ScenarioRun.Execute(other);
+                    }
+
+                    ComputeWall partition = run.Input.Walls[4];
+                    ctx.Assert("the typed values reach the calculation", partition.InsulationByBand.SequenceEqual(light),
+                        string.Join("/", partition.InsulationByBand));
+                    ctx.Assert("their rating is Rw by ISO 717-1", partition.StcRating == WallInsulation.Rating(light), $"Rw {partition.StcRating}");
+                    ctx.Assert("the other walls keep their type's values",
+                        run.Input.Walls[0].InsulationByBand.SequenceEqual(WallTypeCatalog.FindByKey("concrete_200").InsulationByBand), "");
+
+                    // Only one band better by 9 dB: only that band drops, by the 9 dB
+                    var better = (double[])light.Clone();
+                    better[1] += 9;
+                    double[] a = Behind(run), b = Behind(With("_250", "metal_stud", better));
+                    ctx.Near("9 dB more at 250 Hz lowers that band behind the partition by 9 dB", a[1] - b[1], 9, 0.3, " dB");
+                    double others = Enumerable.Range(0, 7).Where(k => k != 1).Max(k => Math.Abs(a[k] - b[k]));
+                    ctx.Assert("the other bands stay the same", others < 1e-9, $"max change {CheckContext.F(others)} dB");
+
+                    // Reverberant sound through the partition per band, worked out here (EN ISO 12354-1), as in two_rooms
+                    var env = run.Spec.Environment;
+                    double c = 331.3 + 0.606 * env.TemperatureC;
+                    double[] qk = Analytic.BandQ(new SimpleConeProvider(100, 60, -12), flush: true);
+                    double[] tl = Analytic.WallTl(light);
+                    double[] above = Enumerable.Range(0, 7).Select(k => a[k] - Analytic.Db(
+                        Math.Pow(10, 10) / 7 * 16 * Math.PI / (qk[k] * 0.161 * 240 / env.RT60ByBand[k])
+                        * Math.Exp(-13.82 * 5.0 / (c * env.RT60ByBand[k]))
+                        * Math.Pow(10, -tl[k] / 10) * 24 / (0.161 * 144 / env.RT60ByBand[k]))).ToArray();
+                    ctx.Assert("every band behind the partition is at L1 − R + 10·log(S/A2), plus at most 4 dB direct sound",
+                        above.All(d => d > -0.1 && d < 4), string.Join(" / ", above.Select(CheckContext.F)) + " dB above it");
+
+                    // Same rating, other spectrum: concrete moved to the light wall's rating
+                    int rw = WallInsulation.Rating(light);
+                    double[] concrete = WallTypeCatalog.FindByKey("concrete_150").InsulationByBand;
+                    double[] heavy = concrete.Select(v => v + rw - WallInsulation.Rating(concrete)).ToArray();
+                    ScenarioRun heavyRun = With("_heavy", "concrete_150", heavy);
+                    double dA = DbaBehind(run) - DbaBehind(heavyRun);
+                    double low = a[0] - Behind(heavyRun)[0];
+                    ctx.Assert("a light and a heavy wall of the same rating: the light one lets more bass through",
+                        WallInsulation.Rating(heavy) == rw && low > 3, $"Rw {rw}: 125 Hz +{CheckContext.F(low)} dB, dBA {CheckContext.F(dA)}");
                 }
             };
         }
@@ -1590,7 +1685,7 @@ namespace SoundCalcs.Harness
                 {
                     Name = "sti_reference",
                     Description = "STICalculator fed synthetic early/late energies with flat spectra: " +
-                                  "exact TI end points, and comparison with an independent IEC 60268-16:2011 " +
+                                  "exact TI end points, and comparison with an independent IEC 60268-16:2020 " +
                                   "(indirect method, male) implementation for pure noise and pure reverberation."
                 },
                 Checks = (run, ctx) =>

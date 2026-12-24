@@ -120,7 +120,7 @@ namespace SoundCalcs.UI
                 case SoundCalcsPage.Speakers: return "Speakers and their acoustic data";
                 case SoundCalcsPage.Room: return "Receiver grid, room acoustics and surfaces";
                 case SoundCalcsPage.Run: return "Calculate the sound field";
-                default: return "Heatmaps, figures and the Revit view";
+                default: return "Room results, heatmaps and the Revit view";
             }
         }
 
@@ -402,6 +402,19 @@ namespace SoundCalcs.UI
             _vm.EstimateRT60();
         }
 
+        private void PasteWallInsulation_Click(object sender, RoutedEventArgs e)
+        {
+            string text = "";
+            try { text = Clipboard.GetText(); }
+            catch (System.Runtime.InteropServices.ExternalException) { }   // another program holds the clipboard: reads as empty
+            _vm.PasteWallInsulation(text);
+        }
+
+        private void ResetWallInsulation_Click(object sender, RoutedEventArgs e)
+        {
+            _vm.ResetWallInsulation();
+        }
+
         private void ReadRooms_Click(object sender, RoutedEventArgs e)
         {
             _vm.ReadRoomsFromModel();
@@ -446,10 +459,15 @@ namespace SoundCalcs.UI
             _vm.RunAllAreas(SoundCalcs.Domain.CalculationQuality.Full);
         }
 
-        private void CreateReport_Click(object sender, RoutedEventArgs e)
+        private void CreateReport_Click(object sender, RoutedEventArgs e) => OpenReport(false);
+
+        private void EditCriteria_Click(object sender, RoutedEventArgs e) => OpenReport(true);
+
+        /// <summary>The report dialog also holds the criteria, so the rooms are judged again when it closes.</summary>
+        private void OpenReport(bool showCriteria)
         {
-            var dialog = new ReportWindow(_vm) { Owner = this };
-            dialog.ShowDialog();
+            new ReportWindow(_vm, showCriteria) { Owner = this }.ShowDialog();
+            _vm.RefreshRoomResults();
         }
 
         // ============ Areas ============

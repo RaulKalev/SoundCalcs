@@ -21,6 +21,9 @@ namespace SoundCalcs.Harness
         /// </summary>
         public string WallType { get; set; }
 
+        /// <summary>Own R values per octave band, as typed under the walls table; null = the wall type's.</summary>
+        public double[] Insulation { get; set; }
+
         /// <summary>Wall height in metres; 0 = full height (as the Height column in the plugin).</summary>
         public double HeightM { get; set; }
 
@@ -218,7 +221,14 @@ namespace SoundCalcs.Harness
             for (int i = 0; i < segments.Count; i++)
             {
                 ComputeWall cw = Walls[i].WallType != null
-                    ? JobInputBuilder.ToComputeWall(segments[i], Walls[i].CatalogType(), Walls[i].HeightM)
+                    ? JobInputBuilder.BuildWalls(new[]
+                    {
+                        new WallLineGroup
+                        {
+                            WallType = Walls[i].CatalogType(), InsulationByBand = Walls[i].Insulation, HeightM = Walls[i].HeightM,
+                            Segments = new List<WallSegment2D> { segments[i] }
+                        }
+                    }).Single()
                     : JobInputBuilder.ToComputeWall(segments[i], Walls[i].Stc);
                 cw.HeightM = Walls[i].HeightM;
                 walls.Add(cw);
@@ -278,7 +288,8 @@ namespace SoundCalcs.Harness
         {
             var segs = WallSegments();
             return Walls.Select((w, i) => (w, seg: segs[i]))
-                .GroupBy(x => (x.w.WallType ?? "STC " + x.w.Stc) + "|" + x.w.HeightM.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .GroupBy(x => (x.w.WallType ?? "STC " + x.w.Stc) + "|" + x.w.HeightM.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                    "|" + string.Join("/", x.w.Insulation ?? new double[0]))
                 .Select(g =>
                 {
                     WallSpec w0 = g.First().w;
@@ -287,6 +298,7 @@ namespace SoundCalcs.Harness
                     {
                         LineStyleName = w0.WallType != null ? type.DisplayName : "Walls STC " + w0.Stc,
                         WallType = type,
+                        InsulationByBand = w0.Insulation,
                         HeightM = w0.HeightM,
                         SegmentCount = g.Count(),
                         TotalLengthM = g.Sum(x => x.seg.Length),

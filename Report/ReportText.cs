@@ -73,8 +73,8 @@ namespace SoundCalcs.Report
             SpeakerLine = et ? "Kõlariliin" : "Speaker line";
             LineBoth = et ? "Mõlemad (A ja B)" : "Both (A and B)";
             Outdated = et
-                ? "Tähelepanu: ala sisendeid on pärast arvutust muudetud. Tulemused ei pruugi kehtida — arvuta ala uuesti."
-                : "Note: this area's inputs changed after it was calculated. The results may be out of date; run the area again.";
+                ? "Tähelepanu: ala sisendeid või arvutusmeetodit on pärast arvutust muudetud. Tulemused ei pruugi kehtida — arvuta ala uuesti."
+                : "Note: this area's inputs or the calculation method changed after it was calculated. The results may be out of date; run the area again.";
             NotCalculated = et ? "Ala pole arvutatud." : "This area has not been calculated.";
             Notes = et ? "Märkused" : "Notes";
             PlanCaption = et ? "{0} kuulaja kõrgusel {1:0.0#} m. Värviskaala P2–P98." : "{0} at listener height {1:0.0#} m. Colour range P2–P98.";
@@ -93,8 +93,7 @@ namespace SoundCalcs.Report
             Rt60PerRoom = et ? "hinnatud iga ruumi geomeetriast ja materjalidest" : "estimated per room from its geometry and materials";
             Rt60Global = et ? "sisestatud väärtused (kõik ruumid)" : "entered values (all rooms)";
             SpeechSpectrum = et ? "STI testsignaal" : "STI test signal";
-            SpeechMale = et ? "IEC 60268-16 meeshääl" : "IEC 60268-16 male speech";
-            SpeechFemale = et ? "IEC 60268-16 naishääl" : "IEC 60268-16 female speech";
+            SpeechMale = et ? "IEC 60268-16:2020 meeshääl" : "IEC 60268-16:2020 male speech";
             RoomShapeModel = et ? "Ruumikuju mudel" : "Room shape model";
             On = et ? "sees" : "on";
             Off = et ? "väljas" : "off";
@@ -106,7 +105,9 @@ namespace SoundCalcs.Report
             Walls = et ? "Seinad" : "Walls";
             LineStyle = et ? "Joonestiil" : "Line style";
             WallType = et ? "Seinatüüp" : "Wall type";
-            Stc = "STC";
+            Stc = "STC / Rw";
+            OwnInsulation = et ? "sisestatud väärtused" : "entered values";
+            InsulationCaption = et ? "Seinte heliisolatsioon R laboris, dB" : "Laboratory sound insulation R of the walls, dB";
             Surface = et ? "Pind" : "Surface";
             Height = et ? "Kõrgus" : "Height";
             Segments = et ? "Lõike" : "Segments";
@@ -181,6 +182,11 @@ namespace SoundCalcs.Report
             CritSplSpread = et ? "SPL hajuvus ruumis (max − min)" : "SPL variation in the room (max − min)";
             CritSplMinA = et ? "Helitugevus igas punktis" : "Sound level at every point";
             CritSnr = et ? "Signaali ja müra suhe igas punktis" : "Signal-to-noise ratio at every point";
+            ShortStiMin = "STI";
+            ShortStiMean = et ? "Keskmine STI" : "Average STI";
+            ShortSplSpread = et ? "Hajuvus" : "Variation";
+            ShortSplMinA = et ? "Tase" : "Level";
+            ShortSnr = et ? "Üle müra" : "Above noise";
             CritCoverage = et ? "Punktinõuded peavad kehtima {0:0} % punktides (halvimad {1:0} % jäetakse välja)." : "Point criteria must hold at {0:0} % of the points (the worst {1:0} % are left out).";
             CritSkipNoSpeakers = et ? "Kõlariteta ruume ei hinnata." : "Rooms without speakers are not assessed.";
             CritStandard = et
@@ -192,17 +198,17 @@ namespace SoundCalcs.Report
             MethodParagraphs = et ? new[]
             {
                 "Helirõhutase arvutatakse igas võrgupunktis oktaavribades 125 Hz – 8 kHz iga kõlari otsesest helist, peegeldustest ja hajusväljast. Kõlari suunavus tuleb koonusmudelist, andmelehe kattenurkadest või mõõdetud polaartabelist; sagedusvastus kõlaritüübi seadetest.",
-                "Peegeldused arvutatakse peegelallikate meetodiga: esimese järgu seinapeegeldused, täielikus režiimis ka teise järgu ning põranda- ja laepeegeldused. Iga tee läbib seinad oma heliisolatsiooniga (STC, ISO 717-1 kontuur ribade kaupa) ning ekraanide servadel arvestatakse difraktsiooni (Kurze–Anderson / Maekawa).",
+                "Peegeldused arvutatakse peegelallikate meetodiga: esimese järgu seinapeegeldused, täielikus režiimis ka teise järgu ning põranda- ja laepeegeldused. Iga tee läbib seinad nende heliisolatsiooniga oktaavribade kaupa (laboriväärtused, millest on kaudse heliülekande ja lekete tõttu lahutatud 5 dB) ning ekraanide servadel arvestatakse difraktsiooni (Kurze–Anderson / Maekawa).",
                 "Hajusväli arvutatakse Barroni muudetud teooriaga iga ruumi mahu ja järelkõlaaja järgi. Täisnurksetes ruumides (≥ 90 % ümbritsevast ristkülikust) kasutatakse täielikus režiimis kastruumi peegelallikate võret. Ruumidevaheline heli: L2 = L1 − R + 10·log S/A2 (EN ISO 12354-1).",
-                "Kõne edastusindeks STI arvutatakse IEC 60268-16:2011 kaudse meetodiga arvutatud impulsskaja modulatsiooni ülekandefunktsioonist, arvestades taustamüra, kuulmise maskeerimist ja kuulmisläve. C80 ja D50 arvutatakse 500 Hz ja 1 kHz ribadest.",
+                "Kõne edastusindeks STI arvutatakse IEC 60268-16:2020 kaudse meetodiga arvutatud impulsskaja modulatsiooni ülekandefunktsioonist, arvestades taustamüra, kuulmise maskeerimist ja kuulmisläve. C80 ja D50 arvutatakse 500 Hz ja 1 kHz ribadest.",
                 "Õhu neeldumine arvestatakse ISO 9613-1 järgi temperatuuri ja niiskuse alusel. Järelkõlaaeg on kas sisestatud või hinnatud Eyringi valemiga ruumi pindade, materjalide, inimeste ja õhu neeldumise järgi.",
                 "Tulemused on mudeli ennustused ja sõltuvad sisendandmete täpsusest (kõlarite andmed, materjalid, järelkõlaaeg, taustamüra). Kriitilistes ruumides soovitatakse tulemusi mõõtmisega kontrollida."
             } : new[]
             {
                 "Sound pressure level is calculated at every grid point in the octave bands 125 Hz – 8 kHz from each speaker's direct sound, reflections and the diffuse field. Speaker directivity comes from a cone model, datasheet coverage angles or a measured polar table; the frequency response from the speaker type's settings.",
-                "Reflections use the image-source method: first-order wall reflections, in Full quality also second-order and floor/ceiling reflections. Every path passes the walls it crosses with their transmission loss (STC, ISO 717-1 reference contour per band), and diffraction around the ends and over the top of screens is included (Kurze–Anderson / Maekawa).",
+                "Reflections use the image-source method: first-order wall reflections, in Full quality also second-order and floor/ceiling reflections. Every path passes the walls it crosses with their sound insulation per octave band (laboratory values less 5 dB for flanking paths and leaks), and diffraction around the ends and over the top of screens is included (Kurze–Anderson / Maekawa).",
                 "The diffuse field follows Barron's revised theory per room, from its volume and reverberation time. In Full quality, rooms that are (near-)rectangular (≥ 90 % of their fitted box) use a shoebox image-source lattice instead. Sound between rooms: L2 = L1 − R + 10·log S/A2 (EN ISO 12354-1).",
-                "The Speech Transmission Index is calculated by the indirect method of IEC 60268-16:2011 from the modulation transfer function of the computed impulse response, with background noise, auditory masking and the reception threshold. C80 and D50 use the 500 Hz and 1 kHz bands.",
+                "The Speech Transmission Index is calculated by the indirect method of IEC 60268-16:2020 from the modulation transfer function of the computed impulse response, with background noise, auditory masking and the reception threshold. C80 and D50 use the 500 Hz and 1 kHz bands.",
                 "Air absorption follows ISO 9613-1 for the temperature and humidity. The reverberation time is either entered or estimated with Eyring's formula from the room's surfaces, materials, occupants and air absorption.",
                 "Results are predictions of the model and depend on the accuracy of the input data (speaker data, materials, reverberation time, background noise). For critical rooms, verifying the results by measurement is recommended."
             };
@@ -222,9 +228,9 @@ namespace SoundCalcs.Report
         public readonly string AreaHeading, Level, Calculated, Quality, QualityDraft, QualityFull, Receivers, RoomsCount,
             SpeakerLine, LineBoth, Outdated, NotCalculated, Notes, PlanCaption, IsolinesCaption;
         public readonly string Inputs, GridSpacing, ReceiverHeight, BoundaryOffset, Temperature, Humidity, Occupants, FloorFinish,
-            CeilingFinish, Rt60Mode, Rt60PerRoom, Rt60Global, SpeechSpectrum, SpeechMale, SpeechFemale, RoomShapeModel, On, Off,
+            CeilingFinish, Rt60Mode, Rt60PerRoom, Rt60Global, SpeechSpectrum, SpeechMale, RoomShapeModel, On, Off,
             Band, BackgroundNoise, Rt60, BandsCaption;
-        public readonly string Walls, LineStyle, WallType, Stc, Surface, Height, Segments, Length, FullHeight, Obstacle, NoWalls;
+        public readonly string Walls, LineStyle, WallType, Stc, OwnInsulation, InsulationCaption, Surface, Height, Segments, Length, FullHeight, Obstacle, NoWalls;
         public readonly string SpeakerTypes, SpeakerPositions, FamilyType, Count, Profile, OnAxisLevel, Coverage, Response,
             ProfileOmni, ProfileCone, ProfileWall, ProfileGll, ProfilePolar, Datasheet, Id, Type, Aim, Down, Up, Line,
             SpeakerTableNote, NoSpeakers;
@@ -232,7 +238,7 @@ namespace SoundCalcs.Report
             CriteriaHeading, Criterion, Target, Value, ValueChart, ValueChartCaption, ValueChartCaptionAll, Contributions,
             ContributionsIntro, ContributionsSkipped, Share, Speaker, Distance;
         public readonly string Criteria, CriteriaIntro, CritStiMin, CritStiMean, CritSplSpread, CritSplMinA, CritSnr,
-            CritCoverage, CritSkipNoSpeakers, CritStandard, StiScale;
+            ShortStiMin, ShortStiMean, ShortSplSpread, ShortSplMinA, ShortSnr, CritCoverage, CritSkipNoSpeakers, CritStandard, StiScale;
         public readonly string Method;
         public readonly string[] MethodParagraphs;
         public readonly string StiBad, StiPoor, StiFair, StiGood, StiExcellent, OutsideRooms;

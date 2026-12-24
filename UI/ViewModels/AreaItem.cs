@@ -16,7 +16,7 @@ namespace SoundCalcs.UI.ViewModels
 
         public AreaResultStatus Status { get; private set; } = AreaResultStatus.NotCalculated;
 
-        /// <summary>"Calculated 3 Nov 14:05, Full", "Changed since calculated", "Not calculated".</summary>
+        /// <summary>"Calculated 3 Nov 14:05, Full", "Out of date", "Not calculated".</summary>
         public string StatusText { get; private set; } = "";
 
         /// <summary>"6 speakers · 120 m²".</summary>
@@ -38,7 +38,7 @@ namespace SoundCalcs.UI.ViewModels
                                  (a.LastRunQuality.HasValue ? ", " + a.LastRunQuality.Value : "");
                     break;
                 case AreaResultStatus.Outdated:
-                    StatusText = "Changed since calculated";
+                    StatusText = "Out of date";
                     break;
                 default:
                     StatusText = "Not calculated";

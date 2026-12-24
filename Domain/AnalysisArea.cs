@@ -169,11 +169,17 @@ namespace SoundCalcs.Domain
     }
 
     /// <summary>
-    /// A hash of everything in an area that changes its results (geometry, walls, speakers, room settings), so a report
-    /// can tell when an area's results no longer match its inputs. Names, notes and display settings are left out.
+    /// A hash of everything in an area that changes its results (geometry, walls, speakers, room settings) and of the
+    /// calculation version, so a report can tell when an area's results are out of date. Names, notes and display settings are left out.
     /// </summary>
     public static class AreaFingerprint
     {
+        /// <summary>
+        /// Goes into every fingerprint. Change it when the calculation gives other results for the same inputs, so
+        /// results stored by an earlier version show as outdated.
+        /// </summary>
+        const string CalculationVersion = "STI:IEC 60268-16:2020";
+
         public static string Compute(AnalysisArea a)
         {
             var sb = new StringBuilder();
@@ -183,6 +189,7 @@ namespace SoundCalcs.Domain
             void P(Vec2 v) { N(v.X); N(v.Y); }
             void P3(Vec3 v) { N(v.X); N(v.Y); N(v.Z); }
 
+            S(CalculationVersion);
             AnalysisSettings s = a.Settings ?? new AnalysisSettings();
             N(s.GridSpacingM); N(s.ReceiverHeightM); N(s.BoundaryOffsetM); N(s.RelativeHumidityPct); N(s.Occupants);
             S(s.AutoRt60PerRoom.ToString()); S(s.FloorSurface.ToString()); S(s.CeilingSurface.ToString());
@@ -215,6 +222,7 @@ namespace SoundCalcs.Domain
             foreach (WallLineGroup g in a.WallGroups ?? new List<WallLineGroup>())
             {
                 sb.Append("W:"); S(g.WallType?.Key); N(g.HeightM); S(g.IsObstacle.ToString());
+                B(g.EffectiveInsulation);   // the type's own too: results from before a type's values changed are out of date
                 foreach (WallSegment2D seg in g.Segments) { P(seg.Start); P(seg.End); N(seg.ThicknessM); N(seg.HeightM); N(seg.BaseElevationM); }
             }
             foreach (SpeakerTypeGroup g in a.SpeakerGroups ?? new List<SpeakerTypeGroup>())

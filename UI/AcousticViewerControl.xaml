@@ -107,7 +107,7 @@
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Style="{DynamicResource Type.Label}" Text="Wall type" VerticalAlignment="Top" Margin="0,0,12,4" />
                     <TextBlock x:Name="WallCardType" Grid.Row="0" Grid.Column="1" Margin="{DynamicResource Gap.Bottom.XS}" Style="{DynamicResource Type.Body}" />
-                    <TextBlock Grid.Row="1" Style="{DynamicResource Type.Label}" Text="STC" VerticalAlignment="Top" Margin="0,0,12,4" />
+                    <TextBlock Grid.Row="1" Style="{DynamicResource Type.Label}" Text="Insulation" VerticalAlignment="Top" Margin="0,0,12,4" />
                     <TextBlock x:Name="WallCardStc" Grid.Row="1" Grid.Column="1" Margin="{DynamicResource Gap.Bottom.XS}" Style="{DynamicResource Type.Body}" />
                     <TextBlock Grid.Row="2" Style="{DynamicResource Type.Label}" Text="Surface" VerticalAlignment="Top" Margin="0,0,12,4" />
                     <TextBlock x:Name="WallCardSurface" Grid.Row="2" Grid.Column="1" Margin="{DynamicResource Gap.Bottom.XS}" Style="{DynamicResource Type.Body}" />

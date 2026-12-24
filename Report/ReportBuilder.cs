@@ -94,12 +94,12 @@ namespace SoundCalcs.Report
             foreach (ReportAreaData area in IncludedAreas(req))
             {
                 var a = new AreaAnalysis { Area = area };
-                foreach (RoomStatistics room in RoomStatisticsCalculator.Compute(area.Input, area.Output, t.OutsideRooms))
+                foreach (RoomAssessment room in CriteriaEvaluator.AssessRooms(area.Input, area.Output, req.Criteria, t))
                 {
                     if (req.Options.ExcludedRooms != null &&
-                        req.Options.ExcludedRooms.Contains(ReportOptions.RoomKey(area.AreaId, room.Name))) continue;
-                    a.Rooms.Add(room);
-                    a.Assessments.Add(CriteriaEvaluator.Assess(room, area.Output, req.Criteria, t));
+                        req.Options.ExcludedRooms.Contains(ReportOptions.RoomKey(area.AreaId, room.Room.Name))) continue;
+                    a.Rooms.Add(room.Room);
+                    a.Assessments.Add(room);
                 }
                 list.Add(a);
             }
@@ -317,7 +317,7 @@ namespace SoundCalcs.Report
             KV(t.CeilingFinish, SurfaceMaterialCatalog.Find(SurfaceMaterialCatalog.CeilingOptions, e.CeilingSurface)?.DisplayName ?? e.CeilingSurface.ToString());
             bool perRoom = s?.AutoRt60PerRoom ?? (input.Rooms != null && input.Rooms.Any(r => r.RT60ByBand != null));
             KV(t.Rt60Mode, perRoom ? t.Rt60PerRoom : t.Rt60Global);
-            KV(t.SpeechSpectrum, e.SpeechWeightType == SpeechWeightType.Female ? t.SpeechFemale : t.SpeechMale);
+            KV(t.SpeechSpectrum, t.SpeechMale);
             KV(t.RoomShapeModel, e.UseRoomShapeModel ? t.On : t.Off);
             b.Add(kv);
 
@@ -347,7 +347,7 @@ namespace SoundCalcs.Report
                 TextScale = 0.9f,
                 Columns =
                 {
-                    new TableColumn(t.LineStyle, 2.2f), new TableColumn(t.WallType, 2.6f), new TableColumn(t.Stc, 0.6f, CellAlign.Right),
+                    new TableColumn(t.LineStyle, 2.2f), new TableColumn(t.WallType, 2.4f), new TableColumn(t.Stc, 1f, CellAlign.Right),
                     new TableColumn(t.Surface, 1.3f), new TableColumn(t.Height, 0.9f, CellAlign.Right),
                     new TableColumn(t.Segments, 0.8f, CellAlign.Right), new TableColumn(t.Length, 0.9f, CellAlign.Right)
                 }
@@ -355,11 +355,22 @@ namespace SoundCalcs.Report
             foreach (WallLineGroup g in area.WallGroups)
             {
                 WallTypeInfo wt = g.WallType ?? WallTypeCatalog.Default;
-                table.AddRow(g.LineStyleName + (g.IsObstacle ? " (" + t.Obstacle + ")" : ""), wt.DisplayName, wt.StcRating.ToString(Inv),
+                table.AddRow(g.LineStyleName + (g.IsObstacle ? " (" + t.Obstacle + ")" : ""),
+                    g.HasOwnInsulation ? t.OwnInsulation : wt.DisplayName, g.RatingText,
                     HeatmapMath.WallSurfaceLabel(wt.Surface), g.HeightM > 0 ? g.HeightM.ToString("0.0#", Inv) + " m" : t.FullHeight,
                     g.SegmentCount.ToString(Inv), g.TotalLengthM.ToString("0.0", Inv) + " m");
             }
             b.Add(table);
+
+            // R per band: a row for each wall type used, and for each line style with values of its own
+            var bands = new TableBlock { Caption = t.InsulationCaption, TextScale = 0.9f };
+            bands.Columns.Add(new TableColumn(t.Band, 3.4f));
+            foreach (string l in OctaveBands.Labels) bands.Columns.Add(new TableColumn(l + " Hz", 1f, CellAlign.Right));
+            foreach (var row in area.WallGroups.Where(g => g.Rating > 0)
+                .Select(g => (Name: g.HasOwnInsulation ? g.LineStyleName + " (" + t.OwnInsulation + ")" : g.WallType.DisplayName, R: g.EffectiveInsulation))
+                .GroupBy(x => x.Name).Select(x => x.First()))
+                bands.AddRow(new[] { row.Name }.Concat(row.R.Select(v => v.ToString("0.#", Inv))).ToArray());
+            if (bands.Rows.Count > 0) b.Add(bands);
         }
 
         static void AddSpeakers(Blocks b, ReportAreaData area, ReportOptions o, ReportText t)
@@ -620,11 +631,7 @@ namespace SoundCalcs.Report
             {
                 Columns = { new TableColumn(t.Criterion, 3.4f), new TableColumn(t.Target, 1.4f, CellAlign.Right) }
             };
-            if (c.CheckStiMin) table.AddRow(t.CritStiMin, "≥ " + c.StiMin.ToString("0.00", Inv));
-            if (c.CheckStiMean) table.AddRow(t.CritStiMean, "≥ " + c.StiMeanMin.ToString("0.00", Inv));
-            if (c.CheckSplSpread) table.AddRow(t.CritSplSpread, "≤ " + c.SplSpreadMaxDb.ToString("0.#", Inv) + " dB");
-            if (c.CheckSplMinA) table.AddRow(t.CritSplMinA, "≥ " + c.SplMinDbA.ToString("0.#", Inv) + " dBA");
-            if (c.CheckSignalToNoise) table.AddRow(t.CritSnr, "≥ " + c.SignalToNoiseMinDb.ToString("0.#", Inv) + " dB");
+            foreach (CriterionTarget target in CriteriaEvaluator.Targets(c, t)) table.AddRow(target.Name, target.Target);
             if (table.Rows.Count == 0) table.AddRow(t.NoCriteria, "–");
             b.Add(table);
             if (c.PointCoverage < 1.0)
