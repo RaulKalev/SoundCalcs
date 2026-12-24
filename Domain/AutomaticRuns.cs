@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace SoundCalcs.Domain
 {
     /// <summary>
-    /// Which calculations "Calculate automatically" may start: one for each state of an area's inputs. A run the user stopped, or
+    /// Which calculations "Calculate again after every change" may start: one for each state of an area's inputs. A run the user stopped, or
     /// one that failed, is not started again before something changes, and results that cannot be stored do not start runs forever.
     /// </summary>
     public class AutomaticRuns

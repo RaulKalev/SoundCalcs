@@ -25,8 +25,14 @@ namespace SoundCalcs.Domain
         /// <summary>The speaker type to choose a speaker for, when that is what fixes it.</summary>
         public string SpeakerTypeKey { get; set; }
 
+        /// <summary>Reading the ceiling heights from the model is what fixes it; it can be done from where it is shown.</summary>
+        public bool ReadsCeilings { get; set; }
+
+        /// <summary>Why it matters, for those who want to know; null when the text says it all.</summary>
+        public string Why { get; set; }
+
         /// <summary>What the button that fixes it says; null without one.</summary>
-        public string FixLabel => FixPage == null ? null : SpeakerTypeKey != null ? "Choose speaker" : $"Go to {FixPage}";
+        public string FixLabel => FixPage == null ? null : SpeakerTypeKey != null ? "Choose speaker" : ReadsCeilings ? "Read from model" : $"Go to {FixPage}";
 
         public bool IsOk => Severity == PreflightSeverity.Ok;
         public bool IsWarning => Severity == PreflightSeverity.Warning;
@@ -58,11 +64,17 @@ namespace SoundCalcs.Domain
         public List<RoomPolygon> Boundary { get; set; } = new List<RoomPolygon>();
         public int WallLineStyleCount { get; set; }
 
+        /// <summary>How many of the wall types are only a guess (<see cref="WallLineGroup.NeedsCheck"/>).</summary>
+        public int GuessedWallTypeCount { get; set; }
+
         /// <summary>The room the run is limited to, or null for the whole boundary.</summary>
         public RoomSelection CalculationRoom { get; set; }
 
         /// <summary>The rooms the run splits the boundary into, with their ceiling heights worked out.</summary>
         public List<RoomPolygon> Rooms { get; set; } = new List<RoomPolygon>();
+
+        /// <summary>The ceiling heights were read from the model in this session: those still missing are not in it.</summary>
+        public bool CeilingsWereRead { get; set; }
 
         /// <summary>All picked speakers.</summary>
         public List<SpeakerInstance> Speakers { get; set; } = new List<SpeakerInstance>();
@@ -119,31 +131,33 @@ namespace SoundCalcs.Domain
             // ── Boundary ──
             if (!hasBoundary)
             {
-                items.Add(Blocker("No room boundary", "Detect the walls from the model in the floor's plan view, or select the lines that outline the room.", "Model", missing: true));
+                items.Add(Blocker("No walls yet", "Open the floor's plan view in Revit and detect its walls.", "Model", missing: true));
             }
             else
             {
                 double area = input.Boundary.Sum(r => r.Area);
                 if (input.WallLineStyleCount == 0)
                     items.Add(Warning("No walls",
-                        $"The boundary ({area:F0} m²) has no walls, so it is treated as one open area. Detect the walls from the model to split it into rooms.", "Model"));
+                        $"The {area:F0} m² count as one open room. Detect the walls to divide it.", "Model"));
                 else
-                    items.Add(Ok("Room boundary",
-                        $"{area:F0} m², {input.WallLineStyleCount} wall type{Plural(input.WallLineStyleCount)}", "Model"));
+                    items.Add(Ok("Floor and walls",
+                        $"{area:F0} m², " + (input.Rooms?.Count > 0 ? $"{input.Rooms.Count} room{Plural(input.Rooms.Count)}, " : "") +
+                        $"{input.WallLineStyleCount} wall type{Plural(input.WallLineStyleCount)}" +
+                        (input.GuessedWallTypeCount > 0 ? $" ({input.GuessedWallTypeCount} guessed)" : ""), "Model"));
 
                 if (Differs(input.LayoutProjectKey, input.ProjectKey))
-                    items.Add(Warning("Boundary is from another project",
-                        $"It was selected in {Name(input.LayoutProjectName)}. Detect the walls again in this project.", "Model"));
+                    items.Add(Warning("The walls are from another project",
+                        $"They were read in {Name(input.LayoutProjectName)}. Detect them again here.", "Model"));
 
                 RoomSelection room = input.CalculationRoom;
                 if (room != null)
                 {
                     if (!room.IsValid)
                         items.Add(Blocker("Selected room has no outline",
-                            "Pick the room again, or calculate the whole boundary.", "Model"));
+                            "Pick the room again, or calculate the whole floor.", "Model"));
                     else if (!Overlaps(input.Boundary, room.Polygon))
-                        items.Add(Blocker("Selected room is outside the boundary",
-                            $"{room.Name} does not overlap the boundary, so it would get no listener points. Pick the room again, or calculate the whole boundary.",
+                        items.Add(Blocker("Selected room is outside the walls",
+                            $"{room.Name} is not on this floor. Pick the room again, or calculate the whole floor.",
                             "Model"));
                     else
                         items.Add(Ok("Calculating one room", $"{room.Summary}. The rest of the layout still counts.", "Model"));
@@ -155,12 +169,12 @@ namespace SoundCalcs.Domain
             var included = input.IncludedSpeakers ?? new List<SpeakerInstance>();
             if (total == 0)
             {
-                items.Add(Blocker("No speakers", "Add the speakers of the model.", "Speakers", missing: true));
+                items.Add(Blocker("No speakers", "Add the speakers of the model, or let SoundCalcs suggest where they could be.", "Speakers", missing: true));
             }
             else if (included.Count == 0)
             {
                 items.Add(Blocker($"No speakers on the {input.LineFilterName ?? "selected line"}",
-                    "Choose All above, or check the A/B line parameter on the Speakers page and press Refresh there.", "Speakers"));
+                    "Choose All under 'Only one speaker line' below, or check the A/B line parameter on the Speakers page and press Refresh there.", "Speakers"));
             }
             else
             {
@@ -183,12 +197,12 @@ namespace SoundCalcs.Domain
             {
                 int outside = included.Count(s => !IsInsideOrNear(input.Boundary, s.Position));
                 if (outside == included.Count)
-                    items.Add(Warning("No speaker is inside the boundary",
-                        "The boundary and the speakers do not overlap, so they may come from different areas or projects. Detect the walls again in the speakers' plan.",
+                    items.Add(Warning("No speaker is inside the walls",
+                        "The walls and the speakers may be of different floors. Detect the walls again in the speakers' plan.",
                         "Model"));
                 else if (outside > 0)
-                    items.Add(Warning($"{outside} of {included.Count} speakers are outside the boundary",
-                        "They still contribute, but levels are only calculated inside the boundary.", null, "Speakers"));
+                    items.Add(Warning($"{outside} of {included.Count} speakers are outside the walls",
+                        "They are heard, but the levels are only calculated inside.", null, "Speakers"));
 
                 double floor = input.Boundary[0].FloorElevationM;
                 var otherLevel = included
@@ -198,17 +212,18 @@ namespace SoundCalcs.Domain
                 {
                     var top = otherLevel.GroupBy(s => s.LevelName).OrderByDescending(g => g.Count()).First();
                     double delta = top.First().LevelElevationM - floor;
-                    items.Add(Warning(
+                    PreflightItem level = Warning(
                         $"{otherLevel.Count} speaker{Plural(otherLevel.Count)} on another level",
-                        $"Level '{top.Key}' is {delta:+0.00;-0.00} m from the boundary floor. Listeners are placed above the " +
-                        "boundary floor, so distances would be wrong. Detect the walls again in a plan of the speakers' level.",
-                        "Model"));
+                        $"Level '{top.Key}' is {delta:+0.00;-0.00} m from the floor of the walls. Detect the walls in the speakers' plan.",
+                        "Model");
+                    level.Why = "The listeners stand on the floor of the walls, so the distances to these speakers would be wrong.";
+                    items.Add(level);
                 }
 
                 int below = included.Count(s => s.Position.Z < floor - 0.1);
                 if (below > 0)
                     items.Add(Warning($"{below} speaker{Plural(below)} below the floor",
-                        "They are lower than the boundary floor. Check the boundary's level.", "Model"));
+                        "They are lower than the floor of the walls. Check which plan the walls were read in.", "Model"));
             }
 
             // ── Ceiling heights ──
@@ -216,16 +231,20 @@ namespace SoundCalcs.Domain
             {
                 var assumed = input.Rooms.Where(r => r.CeilingSource == CeilingHeightSource.Assumed).ToList();
                 if (assumed.Count > 0)
-                    items.Add(Warning(input.Rooms.Count == 1 ? "Ceiling height not known"
-                            : $"Ceiling height not known in {assumed.Count} of {input.Rooms.Count} rooms",
-                        "3 m is assumed. In a taller room the real speech intelligibility is lower than calculated. " +
-                        "Type the height, or read it from the model.", "Room"));
+                {
+                    PreflightItem ceilings = Warning(input.Rooms.Count == 1 ? "Ceiling height missing"
+                            : $"Ceiling height missing in {assumed.Count} of {input.Rooms.Count} rooms",
+                        input.CeilingsWereRead ? "The model has none there, so 3 m is assumed. Type the height if you know it." : "3 m is assumed.", "Room");
+                    ceilings.ReadsCeilings = !input.CeilingsWereRead;
+                    ceilings.Why = "In a taller room speech is really less clear than calculated.";
+                    items.Add(ceilings);
+                }
 
                 int above = included.Count(s => input.Rooms.Any(r => r.CeilingHeightM > 0.5 && r.ContainsSpeakerPosition(s.Position)
                     && s.Position.Z > r.FloorElevationM + r.CeilingHeightM + 0.3));
                 if (above > 0)
                     items.Add(Warning($"{above} speaker{Plural(above)} above the ceiling",
-                        "They are higher than their room's ceiling height. Check the height on the Room page.", "Room"));
+                        "Check the height of their room.", "Room"));
             }
 
             if (input.InvalidFieldCount > 0)
@@ -246,7 +265,7 @@ namespace SoundCalcs.Domain
             }));
             bool one = types.Count == 1;
             PreflightItem item = Warning(one ? "1 speaker type has no data" : $"{types.Count} speaker types have no data",
-                $"{names} {(one ? "is" : "are")} calculated as {(one ? "a general speaker" : "general speakers")} of {types[0].OnAxisSplDb:F0} dB, so the results are only a guess.", "Speakers");
+                $"{names} {(one ? "is" : "are")} counted as {(one ? "a general speaker" : "general speakers")} of {types[0].OnAxisSplDb:F0} dB, so the results are only a guess.", "Speakers");
             item.SpeakerTypeKey = types[0].TypeKey ?? "";
             return item;
         }

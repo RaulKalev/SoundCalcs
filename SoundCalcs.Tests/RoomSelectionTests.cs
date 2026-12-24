@@ -143,8 +143,8 @@ namespace SoundCalcs.Tests
 
             Assert.Contains(inside, i => i.IsOk && i.Title == "Calculating one room" && i.Detail.Contains("B201, 48 m²"));
             Assert.Null(RunPreflight.BlockReason(inside));
-            Assert.Contains(outside, i => i.IsBlocker && i.Title == "Selected room is outside the boundary");
-            Assert.DoesNotContain(none, i => i.Title.Contains("room") && i.Title != "Room boundary");
+            Assert.Contains(outside, i => i.IsBlocker && i.Title == "Selected room is outside the walls");
+            Assert.DoesNotContain(none, i => i.Title.Contains("room"));
         }
     }
 }

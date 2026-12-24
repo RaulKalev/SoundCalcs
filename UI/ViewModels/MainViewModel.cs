@@ -125,8 +125,7 @@ namespace SoundCalcs.UI.ViewModels
                 SelectedSpeakerGroup = _speakerGroups.FirstOrDefault();
             if (sender == _speakerGroups)
                 foreach (SpeakerGroupViewModel g in _speakerGroups) g.NamesFamily = _speakerGroups.Count(o => o.TypeName == g.TypeName) > 1;
-            if (sender == _wallLineGroups && (SelectedWallGroup == null || !_wallLineGroups.Contains(SelectedWallGroup)))
-                SelectedWallGroup = _wallLineGroups.FirstOrDefault();
+            if (sender == _wallLineGroups && !_fillingWalls) RefreshWallRows();
             RefreshPreflight();
         }
 
@@ -136,7 +135,7 @@ namespace SoundCalcs.UI.ViewModels
             ScheduleSave();
             ScheduleRoomRows();   // an opened wall joins two rooms; a speaker's profile says whether it is on the ceiling
             // The checklist looks at these
-            if (e.PropertyName == nameof(SpeakerGroupViewModel.ProfileSource) || e.PropertyName == nameof(SpeakerGroupViewModel.DirectivityFilePath) || e.PropertyName == nameof(SpeakerGroupViewModel.HasData))
+            if (e.PropertyName == nameof(SpeakerGroupViewModel.ProfileSource) || e.PropertyName == nameof(SpeakerGroupViewModel.DirectivityFilePath) || e.PropertyName == nameof(SpeakerGroupViewModel.HasData) || e.PropertyName == nameof(WallLineGroupViewModel.NeedsCheck))
                 RefreshPreflight();
         }
 
@@ -483,6 +482,9 @@ namespace SoundCalcs.UI.ViewModels
                 BackgroundNoiseDb = st.BackgroundNoiseDb;
                 LoadOctaveBandSettings(st);
                 SpeakerLineFilter = a.SpeakerLineFilter;
+                IsLineOpen = false;
+                _wantsAllWalls = false;
+                _ceilingsWereRead = false;
 
                 _unsavedAims.Clear();
                 SpeakerGroups.Clear();
@@ -499,12 +501,9 @@ namespace SoundCalcs.UI.ViewModels
                 SelectedSpeakerGroup = SpeakerGroups.FirstOrDefault();
                 OnPropertyChanged(nameof(PickedSpeakerSummary));
 
-                WallLineGroups.Clear();
-                foreach (WallLineGroup grp in a.WallGroups)
-                {
-                    grp.WallType = WallTypeCatalog.FindByKey(grp.WallType?.Key ?? "");
-                    WallLineGroups.Add(new WallLineGroupViewModel(grp));
-                }
+                foreach (WallLineGroup grp in a.WallGroups) grp.WallType = WallTypeCatalog.FindByKey(grp.WallType?.Key ?? "");
+                SelectedWallGroup = null;
+                SetWalls(a.WallGroups.Select(g => new WallLineGroupViewModel(g)));
                 DetectedRooms.Clear();
                 foreach (RoomPolygon room in a.BoundaryRooms) DetectedRooms.Add(room);
                 _boundaryLineIds = a.BoundaryLineIds ?? new List<int>();
@@ -516,7 +515,6 @@ namespace SoundCalcs.UI.ViewModels
                 // The area's last results, if their files are still there
                 var (input, output) = LoadJob(area.LastJobId);
                 ShowResults(input, output);
-                LastRunSummary = output == null ? "" : RunSummary(output);
             }
             finally
             {
@@ -532,12 +530,6 @@ namespace SoundCalcs.UI.ViewModels
             OnPropertyChanged(nameof(ActiveAreaName));
             OnPropertyChanged(nameof(ActiveAreaNotes));
         }
-
-        private static string RunSummary(AcousticJobOutput output) =>
-            $"{output.ReceiverCount} points | {output.Quality} | " +
-            $"SPL: {output.MinSplDb:F1}–{output.MaxSplDb:F1} dB | dBA: {output.MinSplDbA:F1}–{output.MaxSplDbA:F1} | " +
-            $"STI: {output.MinSti:F2}–{output.MaxSti:F2} | C80 avg: {output.AvgC80Db:F1} dB | D50 avg: {output.AvgD50:F2} | " +
-            $"Time: {output.ComputeTimeSeconds:F1}s";
 
         // ---- Run all areas ----
 
@@ -816,6 +808,7 @@ namespace SoundCalcs.UI.ViewModels
                 Boundary = DetectedRooms.ToList(),
                 CalculationRoom = _selectedRoom,
                 WallLineStyleCount = WallLineGroups.Count,
+                GuessedWallTypeCount = WallsToCheck,
                 Speakers = all,
                 IncludedSpeakers = included,
                 SpeakerTypes = SpeakerGroups.Where(g => g.GetGroup().Instances.Any(included.Contains)).Select(g => g.GetMapping()).ToList(),
@@ -826,6 +819,7 @@ namespace SoundCalcs.UI.ViewModels
                 SpeakersProjectKey = _speakersProjectKey,
                 SpeakersProjectName = _speakersProjectName,
                 Rooms = RoomRows.Select(r => r.Room).ToList(),
+                CeilingsWereRead = _ceilingsWereRead,
                 InvalidFieldCount = InvalidFieldCount
             });
 
@@ -838,6 +832,8 @@ namespace SoundCalcs.UI.ViewModels
             OnPropertyChanged(nameof(RoomStep));
             OnPropertyChanged(nameof(CanRefreshSpeakers));
             OnPropertyChanged(nameof(CanRefreshLayout));
+            RaiseWallTexts();
+            if (included.Count == 0 && all.Count > 0) IsLineOpen = true;   // the line chosen there has no speakers
         }
 
         // ========================= UNDO =========================
@@ -1098,12 +1094,7 @@ namespace SoundCalcs.UI.ViewModels
         /// </summary>
         private void ApplyBoundaryLines(List<WallLineGroup> groups, double lineZ, List<int> lineIds, bool replaceWalls)
         {
-            if (replaceWalls)
-            {
-                WallLineGroups.Clear();
-                foreach (var grp in groups)
-                    WallLineGroups.Add(new WallLineGroupViewModel(grp));
-            }
+            if (replaceWalls) SetWalls(groups.Select(g => new WallLineGroupViewModel(g)));
 
             // Floor elevation: prefer speaker level elevation if available
             double elevM = lineZ;
@@ -1208,9 +1199,7 @@ namespace SoundCalcs.UI.ViewModels
                 else
                 {
                     ModelSync.KeepWallSettings(previous, groups);
-                    WallLineGroups.Clear();
-                    foreach (var grp in groups)
-                        WallLineGroups.Add(new WallLineGroupViewModel(grp));
+                    SetWalls(groups.Select(g => new WallLineGroupViewModel(g)));
                     parts.Add(DetectionSummary(groups));
                     if (ApplyWallBoundary(groups)) parts.Add($"boundary {DetectedRooms[0].Area:F0} m² from the walls");
                 }
@@ -1224,8 +1213,7 @@ namespace SoundCalcs.UI.ViewModels
             ReadRoomsFromModel(quiet: true);
             OfferUndo("Refreshed from the model: " + string.Join("; ", parts) + ". Wall types kept.", "Undo", () =>
             {
-                WallLineGroups.Clear();
-                foreach (var w in walls) WallLineGroups.Add(w);
+                SetWalls(walls);
                 DetectedRooms.Clear();
                 foreach (var r in rooms) DetectedRooms.Add(r);
                 _boundaryLineIds = lineIds;
@@ -1264,7 +1252,7 @@ namespace SoundCalcs.UI.ViewModels
             RoomSelection pickedRoom = _selectedRoom;
             string key = _layoutProjectKey, name = _layoutProjectName;
 
-            WallLineGroups.Clear();
+            SetWalls(new WallLineGroupViewModel[0]);
             DetectedRooms.Clear();
             _boundaryLineIds = new List<int>();
             _wallsDetected = false;
@@ -1275,7 +1263,7 @@ namespace SoundCalcs.UI.ViewModels
 
             OfferUndo("Boundary and walls cleared.", "Undo", () =>
             {
-                foreach (var w in walls) WallLineGroups.Add(w);
+                SetWalls(walls);
                 foreach (var r in rooms) DetectedRooms.Add(r);
                 _boundaryLineIds = lineIds;
                 _wallsDetected = detected;
@@ -1296,9 +1284,9 @@ namespace SoundCalcs.UI.ViewModels
         /// <summary>True when the calculation is limited to one picked room.</summary>
         public bool HasSelectedRoom => _selectedRoom != null;
 
-        /// <summary>"101 Office, 24 m²" or "Whole boundary", for the Model page.</summary>
+        /// <summary>"101 Office, 24 m²" or "The whole floor", for the Model page.</summary>
         public string SelectedRoomSummary =>
-            _selectedRoom == null ? "Whole boundary" : _selectedRoom.Summary;
+            _selectedRoom == null ? "The whole floor" : _selectedRoom.Summary;
 
         private void SetSelectedRoom(RoomSelection room)
         {
@@ -2029,9 +2017,17 @@ namespace SoundCalcs.UI.ViewModels
                 OnPropertyChanged(nameof(FilterBoth));
                 OnPropertyChanged(nameof(FilterALine));
                 OnPropertyChanged(nameof(FilterBLine));
+                OnPropertyChanged(nameof(LineText));
                 RefreshPreflight();
             }
         }
+
+        /// <summary>The speakers a run uses, for the folded row.</summary>
+        public string LineText => FilterALine ? "A line only" : FilterBLine ? "B line only" : "All speakers";
+
+        private bool _isLineOpen;
+        /// <summary>The choice of one speaker line: opens when the chosen one has no speakers.</summary>
+        public bool IsLineOpen { get => _isLineOpen; set { if (_isLineOpen == value) return; _isLineOpen = value; OnPropertyChanged(nameof(IsLineOpen)); } }
 
         public bool FilterBoth
         {
@@ -2098,13 +2094,6 @@ namespace SoundCalcs.UI.ViewModels
         }
 
         public void CloseProblem() => Problem = "";
-
-        private string _lastRunSummary = "";
-        public string LastRunSummary
-        {
-            get => _lastRunSummary;
-            set { _lastRunSummary = value; OnPropertyChanged(nameof(LastRunSummary)); }
-        }
 
         // ========================= RESULTS TAB =========================
 
@@ -2471,7 +2460,6 @@ namespace SoundCalcs.UI.ViewModels
             if (output.WasCanceled)
             {
                 StatusMessage = LastOutput != null ? "Job canceled. The previous results are still shown." : "Job canceled.";
-                LastRunSummary = $"Canceled after {output.ComputeTimeSeconds:F1}s";
                 FinishRunAll(true);
                 KeepStopped();
                 return;
@@ -2479,7 +2467,6 @@ namespace SoundCalcs.UI.ViewModels
             if (output.Error != null)
             {
                 SayProblemOfRun($"The calculation failed: {output.Error} (details in the log).");
-                LastRunSummary = $"Failed after {output.ComputeTimeSeconds:F1}s";
                 if (_runQueue != null)
                 {
                     _runAllSkipped.Add($"{output.AreaName} (failed: {output.Error})");
@@ -2501,10 +2488,7 @@ namespace SoundCalcs.UI.ViewModels
                 if (_runIsAutomatic) ForgetReplacedJobs(area.Id, output.JobId);
             }
             if (area == null || area.Id == _project.ActiveArea.Id)
-            {
                 ShowResults(input, output);
-                LastRunSummary = RunSummary(output);
-            }
             RefreshAreaItems();
             SayOfRun($"Results ready{(area != null && _project.Areas.Count > 1 ? $" for '{area.Name}'" : "")}: {DateTime.Now:HH:mm:ss}");
 
@@ -2603,10 +2587,6 @@ namespace SoundCalcs.UI.ViewModels
                 }
 
                 ShowResults(JobSerializer.TryLoad(output.JobId).Input, output);
-                LastRunSummary = $"{output.ReceiverCount} points | " +
-                    $"SPL: {output.MinSplDb:F1} - {output.MaxSplDb:F1} dB | " +
-                    $"STI: {output.MinSti:F2} - {output.MaxSti:F2} | " +
-                    $"Imported from {output.JobId}";
                 StatusMessage = "Results imported.";
             }
             catch (Exception ex)
@@ -2659,97 +2639,5 @@ namespace SoundCalcs.UI.ViewModels
         {
             return false;
         }
-    }
-
-    public class WallLineGroupViewModel : INotifyPropertyChanged
-    {
-        private readonly WallLineGroup _group;
-
-        public WallLineGroupViewModel(WallLineGroup group)
-        {
-            _group = group;
-            Insulation = new BandFields(() => _group.EffectiveInsulation, SetInsulation,
-                WallInsulation.MinDb, WallInsulation.MaxDb, "dB", () => _group.EffectiveInsulation);
-        }
-
-        public string LineStyleName => _group.LineStyleName;
-
-        /// <summary>The full name, and the models the walls were found in.</summary>
-        public string SourceTip => _group.Models == null || _group.Models.Count == 0 ? LineStyleName
-            : $"{LineStyleName}\nFrom {string.Join(", ", _group.Models)}";
-
-        public int SegmentCount => _group.SegmentCount;
-        public string TotalLength => $"{_group.TotalLengthM:F1}m";
-
-        /// <summary>Available wall types for the ComboBox.</summary>
-        public List<WallTypeInfo> AvailableWallTypes => WallTypeCatalog.All;
-
-        public WallTypeInfo WallType
-        {
-            get => _group.WallType;
-            set
-            {
-                if (_group.WallType != value)
-                {
-                    _group.WallType = value;
-                    _group.InsulationByBand = null;   // choosing a type means its values, not the ones entered before
-                    _group.UserEdited = true;
-                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(WallType)));
-                    RaiseInsulation();
-                }
-            }
-        }
-
-        /// <summary>Laboratory R per band: the wall type's until one is typed, then the walls' own.</summary>
-        public BandFields Insulation { get; }
-
-        /// <summary>"STC 55" of the wall type, or "Rw 48" of the values entered.</summary>
-        public string RatingText => _group.RatingText;
-
-        public bool HasOwnInsulation => _group.HasOwnInsulation;
-
-        /// <summary>An opening insulates nothing, so it has no values to edit.</summary>
-        public bool CanEditInsulation => !JobInputBuilder.IsOpening(_group.WallType);
-
-        public string InsulationNote =>
-            !CanEditInsulation ? "An opening lets all sound through."
-            : HasOwnInsulation ? $"Your values, {RatingText}. The wall type only sets the surface."
-            : $"Typical values for the wall type, {RatingText}. Type a value, or paste them from a datasheet, to give these walls their own.";
-
-        /// <summary>Gives the walls their own values; null (or the type's own values) goes back to the wall type's.</summary>
-        public void SetInsulation(double[] bands)
-        {
-            bool typeValues = bands != null && _group.WallType != null && bands.SequenceEqual(_group.WallType.InsulationByBand);
-            _group.InsulationByBand = typeValues ? null : (double[])bands?.Clone();
-            _group.UserEdited = true;
-            RaiseInsulation();
-        }
-
-        private void RaiseInsulation()
-        {
-            Insulation.Refresh();
-            foreach (string name in new[] { nameof(RatingText), nameof(HasOwnInsulation), nameof(CanEditInsulation), nameof(InsulationNote) })
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-        }
-
-        /// <summary>Wall height in metres, 0 = full height (floor to ceiling).</summary>
-        public double HeightM
-        {
-            get => _group.HeightM;
-            set
-            {
-                double v = Math.Max(0, value);
-                if (Math.Abs(_group.HeightM - v) > 1e-9)
-                {
-                    _group.HeightM = v;
-                    _group.UserEdited = true;
-                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HeightM)));
-                }
-            }
-        }
-
-        public WallLineGroup GetGroup() => _group;
-
-        public event PropertyChangedEventHandler PropertyChanged;
     }
 }

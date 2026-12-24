@@ -55,7 +55,6 @@ namespace SoundCalcs.CompileCheck
             MaterialDesignThemes.Wpf.PackIconKind.TuneVariant,
             MaterialDesignThemes.Wpf.PackIconKind.Undo,
             MaterialDesignThemes.Wpf.PackIconKind.UnfoldMoreHorizontal,
-            MaterialDesignThemes.Wpf.PackIconKind.VectorPolyline,
             MaterialDesignThemes.Wpf.PackIconKind.ViewGridOutline,
             MaterialDesignThemes.Wpf.PackIconKind.Waveform,
             MaterialDesignThemes.Wpf.PackIconKind.Waves,

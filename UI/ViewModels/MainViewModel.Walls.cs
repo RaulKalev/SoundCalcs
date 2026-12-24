@@ -43,11 +43,13 @@ namespace SoundCalcs.UI.ViewModels
                 WallModels.Add(row);
             }
             OnPropertyChanged(nameof(LinksNote));
+            OnPropertyChanged(nameof(ModelsText));
         }
 
         private void OnModelUsedChanged(WallModelRowViewModel row)
         {
             _detection.SetUsed(row.Id, row.IsUsed);
+            OnPropertyChanged(nameof(ModelsText));
             ScheduleSave();
             PreloadIfcFiles();
             if (_wallsDetected)
@@ -177,10 +179,129 @@ namespace SoundCalcs.UI.ViewModels
                         // Unless another file was chosen meanwhile
                         if (WallModels.Contains(row) && _detection.IfcFileOf(row.Link) == path)
                             row.ShowIfcFile(path, _detection.ChosenIfcFile(row.Id).Length > 0, exists);
+                        OnPropertyChanged(nameof(ModelsText));
                     }));
                     if (used && exists) LoadIfcFile(path, out _);
                 });
             }
+        }
+
+        /// <summary>"2 of 3 ticked", for the folded list of models.</summary>
+        public string ModelsText => PageSummaries.Models(WallModels.Count(m => m.IsUsed), WallModels.Count, WallModels.Count(m => m.IsFileMissing));
+
+        private bool _isModelsOpen, _isWallOpen;
+
+        /// <summary>The list of models: opens when none is ticked.</summary>
+        public bool IsModelsOpen { get => _isModelsOpen; set { _isModelsOpen = value; OnPropertyChanged(nameof(IsModelsOpen)); } }
+
+        /// <summary>The selected walls' height and sound insulation.</summary>
+        public bool IsWallOpen { get => _isWallOpen; set { _isWallOpen = value; OnPropertyChanged(nameof(IsWallOpen)); } }
+
+        // ========================= WALL TYPES =========================
+
+        /// <summary>Where the walls came from and how much there is, for the first row of the page.</summary>
+        public PageSummaries.Row WallsSummary => PageSummaries.Walls(WallLineGroups.Select(w => w.GetGroup()),
+            DetectedRooms.Sum(r => r.Area), RoomRows.Count, _wallsDetected, _detection.LevelName);
+
+        /// <summary>The walls were read from the models, so they can be read again; else that is still to do.</summary>
+        public bool WallsDetected => _wallsDetected;
+        public bool WallsToDetect => !_wallsDetected;
+
+        public bool HasWalls => WallLineGroups.Count > 0;
+
+        public bool HasWallsOrBoundary => WallLineGroups.Count > 0 || DetectedRooms.Count > 0;
+
+        private List<WallLineGroupViewModel> _wallRows = new List<WallLineGroupViewModel>();
+
+        /// <summary>
+        /// The table: the wall types to check, or all of them, the longest first. A row that was checked stays until the page is
+        /// opened again, so the table does not move under the hand.
+        /// </summary>
+        public List<WallLineGroupViewModel> WallRows
+        {
+            get => _wallRows;
+            private set { _wallRows = value; OnPropertyChanged(nameof(WallRows)); }
+        }
+
+        // What the user wants to see, and what is shown (all of them once nothing is left to check)
+        private bool _wantsAllWalls, _showsAllWalls = true;
+
+        public bool ShowsWallsToCheck { get => !_showsAllWalls; set { if (value) ShowWalls(all: false); } }
+
+        public bool ShowsAllWalls { get => _showsAllWalls; set { if (value) ShowWalls(all: true); } }
+
+        private int WallsToCheck => WallLineGroups.Count(w => w.NeedsCheck);
+
+        public string WallsToCheckText => $"To check  {WallsToCheck}";
+        public string AllWallsText => $"All  {WallLineGroups.Count}";
+
+        /// <summary>Whether there is anything to choose between: some wall types are a guess, or were until now.</summary>
+        public bool HasWallsToCheck => !_showsAllWalls || WallsToCheck > 0;
+
+        public string WallsNote => PageSummaries.WallTypesToCheck(WallLineGroups.Select(w => w.GetGroup()), _wallsDetected);
+
+        private bool _fillingWalls;
+
+        /// <summary>
+        /// Replaces the area's walls. The same walls stay selected in the table, else its first row is: the longest one to check.
+        /// </summary>
+        private void SetWalls(IEnumerable<WallLineGroupViewModel> walls)
+        {
+            List<WallLineGroupViewModel> list = walls.ToList();
+            string selected = SelectedWallGroup?.LineStyleName;
+            _fillingWalls = true;
+            try
+            {
+                WallLineGroups.Clear();
+                foreach (WallLineGroupViewModel w in list) WallLineGroups.Add(w);
+            }
+            finally { _fillingWalls = false; }
+            _selectedWallGroup = list.FirstOrDefault(w => w.LineStyleName == selected);
+            RefreshWallRows();
+            OnPropertyChanged(nameof(SelectedWallGroup));
+        }
+
+        /// <summary>Fills the table again.</summary>
+        public void RefreshWallRows() => ShowWalls(_wantsAllWalls);
+
+        private void ShowWalls(bool all)
+        {
+            _wantsAllWalls = all;
+            _showsAllWalls = all || WallsToCheck == 0;
+            WallLineGroupViewModel selected = SelectedWallGroup;
+            WallRows = WallLineGroups.Where(w => _showsAllWalls || w.NeedsCheck).OrderByDescending(w => w.GetGroup().TotalLengthM).ToList();
+            SelectedWallGroup = WallRows.Contains(selected) ? selected : WallRows.FirstOrDefault();
+            RaiseWallTexts();
+        }
+
+        private void RaiseWallTexts()
+        {
+            foreach (string name in new[] { nameof(ShowsWallsToCheck), nameof(ShowsAllWalls), nameof(HasWallsToCheck), nameof(WallsToCheckText), nameof(AllWallsText),
+                nameof(WallsNote), nameof(HasWalls), nameof(HasWallsOrBoundary), nameof(WallsSummary), nameof(WallsDetected), nameof(WallsToDetect) })
+                OnPropertyChanged(name);
+        }
+
+        /// <summary>Selects walls clicked on the plan in the table.</summary>
+        public void ShowWall(WallLineGroupViewModel wall)
+        {
+            if (!WallLineGroups.Contains(wall)) return;
+            if (!WallRows.Contains(wall)) ShowWalls(all: true);
+            SelectedWallGroup = wall;
+        }
+
+        /// <summary>The user looked at the guesses and they are right.</summary>
+        public void ConfirmWallTypes()
+        {
+            var open = WallLineGroups.Where(w => w.NeedsCheck).ToList();
+            if (open.Count == 0) return;
+            foreach (WallLineGroupViewModel w in open) w.Confirm(true);
+            RefreshWallRows();
+            OfferUndo(open.Count == 1 ? "1 wall type is kept as it is." : $"{open.Count} wall types are kept as they are.", "Undo", () =>
+            {
+                foreach (WallLineGroupViewModel w in open) w.Confirm(false);
+                RefreshWallRows();
+                StatusMessage = "The wall types are to be checked again.";
+            });
         }
 
         // ========================= WALL DETECTION =========================
@@ -197,6 +318,7 @@ namespace SoundCalcs.UI.ViewModels
             if (_links == null) UpdateLinksFrom(doc);
             if (!WallModels.Any(m => m.IsUsed))
             {
+                IsModelsOpen = true;
                 SayProblem("Tick at least one model to read the walls from.");
                 return;
             }
@@ -209,14 +331,13 @@ namespace SoundCalcs.UI.ViewModels
             List<WallLineGroup> groups = DetectWallGroups(doc, sameFloor: false);
             if (groups.Count == 0)
             {
-                SayProblem($"No walls found{WallFloorNote()} in the ticked models. Check the plan view's floor, or draw the walls as detail lines.");
+                SayProblem($"No walls found{WallFloorNote()} in the ticked models. Check the plan view's floor, or draw them as lines (under Details).");
                 return;
             }
 
             // Wall types detected before keep the rating and height set for them
             ModelSync.KeepWallSettings(WallLineGroups.Select(w => w.GetGroup()), groups);
-            WallLineGroups.Clear();
-            foreach (WallLineGroup grp in groups) WallLineGroups.Add(new WallLineGroupViewModel(grp));
+            SetWalls(groups.Select(g => new WallLineGroupViewModel(g)));
             _wallsDetected = true;
             bool boundaryFromWalls = ApplyWallBoundary(groups);
             MarkLayoutFromCurrentProject();
@@ -229,7 +350,7 @@ namespace SoundCalcs.UI.ViewModels
             StatusMessage = $"Detected {DetectionSummary(groups)}" +
                 (boundaryFromWalls ? $"; boundary {DetectedRooms[0].Area:F0} m² from the walls" : "") +
                 (roomNote != null ? "; " + roomNote : "") +
-                ". Check the wall types in the table.";
+                (WallsToCheck > 0 ? ". Check the wall types in the table." : ".");
         }
 
         // What the last detection found per model

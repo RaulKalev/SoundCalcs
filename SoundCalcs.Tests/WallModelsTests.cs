@@ -312,6 +312,22 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
+        public void OnlyWallsNothingIsKnownAbout_AreToCheck()
+        {
+            ModelWall layered = Ifc("VS-02 200", new Vec2(4, 0), new Vec2(4, 6), 0.2), rated = Ifc("SS-02 100", new Vec2(8, 0), new Vec2(8, 6), 0.1);
+            layered.Materials.Add("Betoon C30/37");
+            rated.AcousticRating = "Rw 48 dB";
+            ModelWall unknownLayer = Ifc("SS-03 150", new Vec2(10, 0), new Vec2(10, 6), 0.15);
+            unknownLayer.Materials.Add("Soojustus - klaasvill");   // insulation is not what the wall is made of
+            ModelWallBuildResult r = ModelWallBuilder.Build(With(Model("AR", true, Shell()
+                .Concat(new[] { Ifc("SS-01 150", new Vec2(6, 0), new Vec2(6, 6), 0.15, (2, 3)), Opening(ModelWallKind.Door, "SU-01", new Vec2(6, 2.01), new Vec2(6, 2.99)),
+                    layered, rated, unknownLayer, Ifc("Kipssein 100", new Vec2(2, 0), new Vec2(2, 6), 0.1), Column("M1", 3, 3, 0.2) }).ToArray())), Ground);
+            Assert.Equal(new[] { "Exterior 300 (IFC)", "SS-01 150 (IFC)", "SS-03 150 (IFC)" },
+                r.Groups.Where(g => g.NeedsCheck).Select(g => g.LineStyleName).OrderBy(n => n));
+            Assert.All(r.Groups, g => Assert.NotNull(g.TypeGuessed));
+        }
+
+        [Fact]
         public void AnOpeningWithoutADoor_IsOpen_AndShownAsItsOwnRow()
         {
             ModelWallBuildResult r = ModelWallBuilder.Build(With(Model("AR", true, Shell()

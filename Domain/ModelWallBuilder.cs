@@ -310,6 +310,7 @@ namespace SoundCalcs.Domain
         /// <summary>First guess of a row's wall type and height, from everything in it.</summary>
         private static void GuessType(GroupAcc g)
         {
+            g.Group.TypeGuessed = false;   // what a door, a window or a column is comes from the model
             double thickness = WallSection.Median(g.Thickness);
             // A wall measured implausibly thin (a layer of it, an unreadable shape): the type name's thickness
             if (g.Kind == ModelWallKind.Wall && thickness < 0.08 &&
@@ -329,6 +330,7 @@ namespace SoundCalcs.Domain
                 g.Group.WallType = g.IsGlazed ? WallTypeEstimator.EstimateOpening(names + " curtain wall", false, g.Rating)
                     : WallTypeEstimator.Estimate(names, thickness, g.Rating);
                 // Low walls (screens, parapets) as tall as modelled, above the floor; others full height
+                g.Group.TypeGuessed = !g.IsGlazed && !WallTypeEstimator.NamesWhatItIs(names) && !WallTypeEstimator.TryParseRating(g.Rating, out _);
                 double h = WallSection.Median(g.Height);
                 g.Group.HeightM = h > 0 ? Math.Max(0.1, Math.Round(h, 2)) : 0;
             }

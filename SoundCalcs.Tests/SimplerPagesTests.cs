@@ -37,6 +37,75 @@ namespace SoundCalcs.Tests
             Assert.False(PageSummaries.CeilingHeights(null, 3).IsGuess);
         }
 
+        static WallLineGroup Wall(string name, double length = 10, bool? guessed = null, bool? edited = false) => new WallLineGroup
+        {
+            LineStyleName = name, SegmentCount = 2, TotalLengthM = length, TypeGuessed = guessed, UserEdited = edited
+        };
+
+        [Fact]
+        public void WallsToCheck_InOlderAreas_ComeFromTheirNames()
+        {
+            foreach (string name in new[] { "SS-01 150 (IFC)", "GENEERILINE - KONSTRUKTSIOON 350 (IFC)", "VS-03 530" }) Assert.True(Wall(name).NeedsCheck, name);
+            foreach (string name in new[] { "Betoon ol.ol 250 (IFC)", "Kergplokk 200", "Door SU (IFC)", "Window KFA (IFC)", "Column M1", "SS-15_kahekordne kipssein 25" })
+                Assert.False(Wall(name).NeedsCheck, name);
+            Assert.False(Wall("SS-01 150", edited: true).NeedsCheck);
+            Assert.False(Wall("SS-01 150", edited: null).NeedsCheck);   // stored before guesses were told apart: the user's
+        }
+
+        [Fact]
+        public void WallType_IsCheckedByChoosingOrConfirmingIt_NotByItsHeight()
+        {
+            var row = new WallLineGroupViewModel(Wall("SS-01 150"));
+            row.HeightM = 1.2;
+            Assert.True(row.NeedsCheck);
+            Assert.Equal("1.2 m high, STC 55", row.Summary);
+            row.WallType = WallTypeCatalog.FindByKey("metal_stud");
+            Assert.False(row.NeedsCheck);
+
+            row = new WallLineGroupViewModel(Wall("Lines", guessed: true));
+            row.Confirm(true);
+            Assert.False(row.NeedsCheck);
+            Assert.True(row.GetGroup().UserEdited);   // detecting the walls again keeps the type
+            row.Confirm(false);
+            Assert.True(row.NeedsCheck);
+        }
+
+        [Fact]
+        public void DetectingAgain_KeepsWhatWasChecked_AndWhatWasNot()
+        {
+            WallLineGroup chosen = Wall("A", guessed: false, edited: true), onlyHeight = Wall("B", guessed: true, edited: true);
+            var fresh = new[] { Wall("A", guessed: true), Wall("B", guessed: true), Wall("C", guessed: true) };
+            ModelSync.KeepWallSettings(new[] { chosen, onlyHeight }, fresh);
+            Assert.Equal(new[] { false, true, true }, fresh.Select(g => g.NeedsCheck));
+        }
+
+        [Fact]
+        public void Walls_SayWhereTheyCameFromAndWhichToCheck()
+        {
+            var walls = new[] { Wall("SS-01 150"), Wall("Betoon 200"), Wall("Kergplokk 200") };
+            PageSummaries.Row row = PageSummaries.Walls(walls, 1253.4, 14, true, "2.korrus");
+            Assert.Equal("Walls read from 2.korrus", row.Title);
+            Assert.Equal("6 pieces of wall, 14 rooms, 1253 m²", row.Detail);
+            Assert.Equal("Walls read from the model", PageSummaries.Walls(walls, 1253, 14, true, "").Title);
+            Assert.Equal("Walls from the lines you drew", PageSummaries.Walls(walls, 1253, 14, false, "2.korrus").Title);
+            Assert.Equal("Only the outline of the floor", PageSummaries.Walls(new WallLineGroup[0], 80, 1, false, "").Title);
+            Assert.Equal("No walls yet", PageSummaries.Walls(null, 0, 0, false, "").Title);
+
+            Assert.StartsWith("Its name does not say", PageSummaries.WallTypesToCheck(walls, true));
+            Assert.EndsWith("The other 2 are known.", PageSummaries.WallTypesToCheck(walls, true));
+            Assert.StartsWith("A line does not say", PageSummaries.WallTypesToCheck(walls, false));
+            Assert.Equal("", PageSummaries.WallTypesToCheck(walls.Skip(1), true));
+        }
+
+        [Fact]
+        public void Models_AreCounted_AndAMissingFileIsSaid()
+        {
+            Assert.Equal("This model", PageSummaries.Models(1, 1, 0));
+            Assert.Equal("2 of 3 ticked", PageSummaries.Models(2, 3, 0));
+            Assert.Equal("3 of 3 ticked, an .ifc file is missing", PageSummaries.Models(3, 3, 1));
+            Assert.Equal("None is ticked", PageSummaries.Models(0, 3, 0));
+        }
+
         [Fact]
         public void FoldedRows_ShowTheirPresentValues()
         {

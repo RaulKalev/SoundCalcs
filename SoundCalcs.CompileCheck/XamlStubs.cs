@@ -29,6 +29,7 @@ namespace SoundCalcs.UI
         internal ScrollViewer ModelPage = null, SpeakersPage = null, RoomPage = null, RunPage = null, ResultsPage = null;
         internal Border ViewerFrame = null, SidebarBorder = null, AreaBar = null, ProblemBar = null, NextBar = null;
         internal DockPanel TitleArea = null, StatusLine = null;
+        internal DataGrid WallTable = null;
         public void InitializeComponent() { }
     }
     public partial class SettingsWindow

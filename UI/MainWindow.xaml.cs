@@ -67,6 +67,7 @@ namespace SoundCalcs.UI
             };
 
             // Wire speaker rotation: viewer drag → ViewModel → Revit ExtensibleStorage
+            AcousticViewer.OnWallClicked = _vm.ShowWall;
             AcousticViewer.OnSpeakerRotated = (elementId, angleDeg) =>
                 _vm.SetSpeakerAimAngle(elementId, angleDeg);
 
@@ -106,6 +107,7 @@ namespace SoundCalcs.UI
             if (page != _page)
                 Motion.SetFromY(PageElement(page), page > _page ? 8.0 : -8.0);
             if (page == SoundCalcsPage.Run) _vm?.RefreshPreflight();
+            if (page == SoundCalcsPage.Model) _vm?.RefreshWallRows();
 
             _page = page;
             ModelPage.Visibility = page == SoundCalcsPage.Model ? Visibility.Visible : Visibility.Collapsed;
@@ -117,6 +119,7 @@ namespace SoundCalcs.UI
             NavButton(page).IsChecked = true;
             PageTitleText.Text = page.ToString();
             PageSubtitleText.Text = PageSubtitle(page);
+            AcousticViewer.ShowsListedWall = page == SoundCalcsPage.Model;
             ShowNextStep();
         }
 
@@ -133,7 +136,7 @@ namespace SoundCalcs.UI
         {
             switch (page)
             {
-                case SoundCalcsPage.Model: return "Linked model, room boundary and walls";
+                case SoundCalcsPage.Model: return "The floor and what its walls are";
                 case SoundCalcsPage.Speakers: return "Where they are and which ones they are";
                 case SoundCalcsPage.Room: return "How the rooms sound";
                 case SoundCalcsPage.Run: return "Calculate the sound field";
@@ -180,11 +183,12 @@ namespace SoundCalcs.UI
 
         private void Next_Click(object sender, RoutedEventArgs e) => ShowPage(_page + 1);
 
-        // A checklist item's button: goes to the page that fixes it, and for a speaker type without data on to the library.
+        // A checklist item's button: reads the ceiling heights, or goes to the page that fixes it and for a speaker type without data on to the library.
         private void PreflightFix_Click(object sender, RoutedEventArgs e)
         {
             SoundCalcsPage page;
             if (!((sender as FrameworkElement)?.DataContext is SoundCalcs.Domain.PreflightItem item) || !Enum.TryParse(item.FixPage, out page)) return;
+            if (item.ReadsCeilings) { _vm.ReadRoomsFromModel(); return; }   // no need to leave the page for it
             ShowPage(page);
             if (item.SpeakerTypeKey != null && _vm.SelectSpeakerType(item.SpeakerTypeKey) is SpeakerGroupViewModel type) OpenLibrary(type);
         }
@@ -237,7 +241,7 @@ namespace SoundCalcs.UI
 
         /// <summary>
         /// Writes the field being edited. Most fields write when they lose the focus, which neither Enter nor going over to Revit
-        /// causes, and "Calculate automatically" would wait for a value that is already typed. A table writes its own cells.
+        /// causes, and "Calculate again after every change" would wait for a value that is already typed. A table writes its own cells.
         /// </summary>
         private void CommitField()
         {
@@ -446,6 +450,14 @@ namespace SoundCalcs.UI
         private void EstimateRT60_Click(object sender, RoutedEventArgs e)
         {
             _vm.EstimateRT60();
+        }
+
+        private void ConfirmWallTypes_Click(object sender, RoutedEventArgs e) => _vm.ConfirmWallTypes();
+
+        // A row chosen from the plan may be out of sight
+        private void WallTable_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (WallTable.SelectedItem != null) WallTable.ScrollIntoView(WallTable.SelectedItem);
         }
 
         private void PasteWallInsulation_Click(object sender, RoutedEventArgs e)

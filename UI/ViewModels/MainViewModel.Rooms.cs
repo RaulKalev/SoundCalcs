@@ -183,6 +183,7 @@ namespace SoundCalcs.UI.ViewModels
             SelectedRoomRow = RoomRows.FirstOrDefault(r => ReferenceEquals(r.Settings, selected)) ?? RoomRows.FirstOrDefault();
             OnPropertyChanged(nameof(CeilingHeights));
             OnPropertyChanged(nameof(RoomCountText));
+            OnPropertyChanged(nameof(WallsSummary));
         }
 
         private void OnRoomRowEdited()
@@ -246,6 +247,9 @@ namespace SoundCalcs.UI.ViewModels
             });
         }
 
+        // The model's ceiling heights were read for the rooms of the active area: what is still missing is not in the model
+        private bool _ceilingsWereRead;
+
         private void ApplyModelRooms(List<RoomRowViewModel> rows, List<ModelRoomInfo> found, string areaId, bool quiet)
         {
             // Another area was opened, or the user started a calculation with the old values, in the meantime
@@ -261,6 +265,7 @@ namespace SoundCalcs.UI.ViewModels
                     $"({rows[i].Settings.ModelHeightSource}), {found[i].Hits.Count}/{found[i].RayCount} rays, Revit room '{found[i].RevitRoomName}'");
             }
             UpdateRoomRows();
+            _ceilingsWereRead = true;
             RefreshPreflightItems();
             SaveSettingsCore();
             if (quiet) return;
