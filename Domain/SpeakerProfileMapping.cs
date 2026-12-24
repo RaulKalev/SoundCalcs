@@ -1,4 +1,5 @@
 using System;
+using Newtonsoft.Json;
 
 namespace SoundCalcs.Domain
 {
@@ -29,6 +30,7 @@ namespace SoundCalcs.Domain
             var c = (SpeakerProfileMapping)MemberwiseClone();
             c.SpectrumShapeByBand = (double[])SpectrumShapeByBand?.Clone();
             c.CoverageAngleByBandDeg = (double[])CoverageAngleByBandDeg?.Clone();
+            c.VerticalAngleByBandDeg = (double[])VerticalAngleByBandDeg?.Clone();
             return c;
         }
 
@@ -85,7 +87,7 @@ namespace SoundCalcs.Domain
         /// Attenuation in dB applied outside the cone boundary.
         /// Negative value (e.g., -12 dB). Only used when ProfileSource == SimpleConical.
         /// </summary>
-        public double OffAxisAttenuationDb { get; set; } = -12.0;
+        public double OffAxisAttenuationDb { get; set; } = DefaultOffAxisDb;
 
         /// <summary>
         /// Whether nothing acoustic was ever set for the type (the tap power and tilt say nothing about the product).
@@ -98,7 +100,7 @@ namespace SoundCalcs.Domain
                 return ProfileSource == d.ProfileSource && OnAxisSplDb == d.OnAxisSplDb && SensitivityDb == null
                     && ConeHalfAngleDeg == d.ConeHalfAngleDeg && OffAxisAttenuationDb == d.OffAxisAttenuationDb
                     && (SpectrumShapeByBand == null || Array.TrueForAll(SpectrumShapeByBand, v => v == 0))
-                    && CoverageAngleByBandDeg == null && string.IsNullOrEmpty(DirectivityFilePath) && string.IsNullOrEmpty(GllFilePath);
+                    && CoverageAngleByBandDeg == null && VerticalAngleByBandDeg == null && string.IsNullOrEmpty(DirectivityFilePath) && string.IsNullOrEmpty(GllFilePath);
             }
         }
 
@@ -118,6 +120,77 @@ namespace SoundCalcs.Domain
         /// <see cref="ConeHalfAngleDeg"/> narrowing with frequency.
         /// </summary>
         public double[] CoverageAngleByBandDeg { get; set; }
+
+        /// <summary>
+        /// The same in the vertical plane, for a speaker narrower one way than the other (column, line array, rectangular
+        /// horn); <see cref="CoverageAngleByBandDeg"/> is then the horizontal one. Null = one angle for both planes. Wall-mounted
+        /// speakers are calculated with both, ceiling speakers with their mean (<see cref="MeanCoverageDeg"/>).
+        /// </summary>
+        public double[] VerticalAngleByBandDeg { get; set; }
+
+        /// <summary>Whether the two planes have angles of their own and they differ.</summary>
+        [JsonIgnore]
+        public bool HasTwoPlanes
+        {
+            get
+            {
+                double[] h = CoverageAngleByBandDeg, v = VerticalAngleByBandDeg;
+                if (h == null || v == null || h.Length != OctaveBands.Count || v.Length != OctaveBands.Count) return false;
+                for (int k = 0; k < h.Length; k++)
+                    if (h[k] != v[k]) return true;
+                return false;
+            }
+        }
+
+        /// <summary>One full angle per band for a pattern equal around the axis: the planes' geometric mean. Null without angles.</summary>
+        public double[] MeanCoverageDeg()
+        {
+            if (!HasTwoPlanes) return CoverageAngleByBandDeg;
+            var mean = new double[OctaveBands.Count];
+            for (int k = 0; k < mean.Length; k++)
+                mean[k] = Math.Round(Math.Sqrt(CoverageAngleByBandDeg[k] * VerticalAngleByBandDeg[k]));
+            return mean;
+        }
+
+        /// <summary>
+        /// Whether one plane is more than twice as wide as the other in some band: a column, whose beam holds almost all of
+        /// its sound.
+        /// </summary>
+        [JsonIgnore]
+        public bool IsColumn
+        {
+            get
+            {
+                if (!HasTwoPlanes) return false;
+                for (int k = 0; k < OctaveBands.Count; k++)
+                {
+                    double h = Math.Min(180, CoverageAngleByBandDeg[k]), v = Math.Min(180, VerticalAngleByBandDeg[k]);
+                    if (Math.Max(h, v) > 2 * Math.Min(h, v)) return true;
+                }
+                return false;
+            }
+        }
+
+        /// <summary>Starting value of <see cref="OffAxisAttenuationDb"/>.</summary>
+        public const double DefaultOffAxisDb = -12.0;
+
+        /// <summary>
+        /// The same for a column. Data sheets do not say how much a speaker radiates outside its beam, but Bosch prints the Q
+        /// factor per octave for three of its line arrays: −20 dB meets them best (1.5 dB rms; −12 dB feeds the
+        /// reverberant field up to 6 dB too much at 8 kHz).
+        /// </summary>
+        public const double ColumnOffAxisDb = -20.0;
+
+        /// <summary>
+        /// After new angles: the off-axis level's starting value follows them when they made the speaker a column, or no longer
+        /// one (<paramref name="wasColumn"/>). A value the user chose stays.
+        /// </summary>
+        public void FitOffAxisToAngles(bool wasColumn)
+        {
+            if (IsColumn == wasColumn) return;
+            if (OffAxisAttenuationDb == (wasColumn ? ColumnOffAxisDb : DefaultOffAxisDb))
+                OffAxisAttenuationDb = wasColumn ? DefaultOffAxisDb : ColumnOffAxisDb;
+        }
 
         /// <summary>
         /// Optional polar table CSV (see <c>PolarTable</c>). When set and readable it replaces the

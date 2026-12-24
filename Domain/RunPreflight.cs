@@ -212,6 +212,11 @@ namespace SoundCalcs.Domain
                 items.Add(Warning("GLL files are not read",
                     $"{gll} speaker type{Plural(gll)} would use a generic 140° cone. Choose another profile, or a directivity CSV file.", "Speakers"));
 
+            foreach (SpeakerProfileMapping m in all.Where(m => m.ProfileSource == ProfileSourceType.SimpleConical && m.IsColumn && string.IsNullOrWhiteSpace(m.DirectivityFilePath)))
+                items.Add(Warning("Column speaker aimed at the floor",
+                    $"{m.TypeKey} has the ceiling profile: it points straight down, with the mean of its horizontal and vertical angles. " +
+                    "Choose the wall-mounted profile for a standing column.", "Speakers"));
+
             foreach (SpeakerProfileMapping m in all)
             {
                 if (string.IsNullOrWhiteSpace(m.DirectivityFilePath) || m.ProfileSource == ProfileSourceType.GllFile) continue;

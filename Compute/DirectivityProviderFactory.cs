@@ -37,13 +37,22 @@ namespace SoundCalcs.Compute
                 case ProfileSourceType.SimpleOmni:
                     return new SimpleOmniProvider(mapping.OnAxisSplDb);
 
-                case ProfileSourceType.SimpleConical:
                 case ProfileSourceType.WallMounted:
+                    if (mapping.HasTwoPlanes)
+                        return FromMeasuredData(mapping) ?? new TwoPlaneProvider(
+                            mapping.OnAxisSplDb,
+                            mapping.OffAxisAttenuationDb,
+                            mapping.CoverageAngleByBandDeg,
+                            mapping.VerticalAngleByBandDeg);
+                    goto case ProfileSourceType.SimpleConical;
+
+                // On a ceiling the speaker's turn around its axis is not known, so both planes become one cone
+                case ProfileSourceType.SimpleConical:
                     return FromMeasuredData(mapping) ?? new SimpleConeProvider(
                         mapping.OnAxisSplDb,
                         mapping.ConeHalfAngleDeg,
                         mapping.OffAxisAttenuationDb,
-                        mapping.CoverageAngleByBandDeg);
+                        mapping.MeanCoverageDeg());
 
                 case ProfileSourceType.GllFile:
                     return new GllStubProvider(mapping.OnAxisSplDb, mapping.GllFilePath);

@@ -43,15 +43,16 @@ namespace SoundCalcs.Report
         public double? LevelAt1k => _sheet.Sensitivity1kDb ?? (_sheet.HasOctaveLevels ? _sheet.OctaveSplDb[3] : null);
         public double? PowerW => _sheet.RatedPowerW;
 
-        /// <summary>Opening angles at 1 and 4 kHz: "160° / 50°".</summary>
+        /// <summary>Opening angles at 1 and 4 kHz: "160° / 50°", with two planes "210×80° / 94×22°" (horizontal × vertical).</summary>
         public string AnglesText
         {
             get
             {
                 if (HasDirectivityFile) return "CSV file";
                 if (!_sheet.HasCoverage) return Entry.Data.ProfileSource == ProfileSourceType.SimpleOmni ? "" : N(2 * Entry.Data.ConeHalfAngleDeg) + "° cone";
-                double[] a = Entry.Data.CoverageAngleByBandDeg;
-                return a == null ? "" : $"{N(a[3])}° / {N(a[5])}°";
+                double[] h = Entry.Data.CoverageAngleByBandDeg, v = Entry.Data.HasTwoPlanes ? Entry.Data.VerticalAngleByBandDeg : null;
+                string At(int k) => N(h[k]) + (v == null ? "" : "×" + N(v[k])) + "°";
+                return h == null ? "" : $"{At(3)} / {At(5)}";
             }
         }
 
@@ -120,7 +121,7 @@ namespace SoundCalcs.Report
                     : $"{N(d.SensitivityDb.Value)} dB (1 W, 1 m)" + (_sheet.HasOctaveLevels ? ", the mean energy of the octave levels" : ""));
                 if (d.LevelIsCalculated) Add($"At {N(d.TapPowerW.Value)} W", $"{N(d.OnAxisSplDb)} dB at 1 m");
                 if (HasDirectivityFile) Add("Directivity file", Path.GetFileName(d.DirectivityFilePath));
-                else if (d.ProfileSource != ProfileSourceType.SimpleOmni) Add("Behind the speaker", $"{N(-d.OffAxisAttenuationDb)} dB quieter (assumed)");
+                else if (d.ProfileSource != ProfileSourceType.SimpleOmni) Add(d.IsColumn ? "Outside the beam" : "Behind the speaker", $"{N(-d.OffAxisAttenuationDb)} dB quieter (assumed)");
                 return rows;
             }
         }

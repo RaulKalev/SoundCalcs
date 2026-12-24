@@ -19,7 +19,10 @@ namespace SoundCalcs.Report.Pdf
         public SKColor[] High { get; set; }
     }
 
-    /// <summary>Draws a speaker's polar diagram (<see cref="SpeakerPolar"/>): the axis points up, one ring every 6 dB.</summary>
+    /// <summary>
+    /// Draws a speaker's polar diagram (<see cref="SpeakerPolar"/>): the axis points up, one ring every 6 dB. A speaker with two
+    /// planes shows the horizontal one on the left half and the vertical one on the right.
+    /// </summary>
     public static class SpeakerPolarPainter
     {
         /// <summary>Space for the angles around the circle.</summary>
@@ -52,21 +55,24 @@ namespace SoundCalcs.Report.Pdf
             const double same = 0.25;
             const int turn = 3;
             int n = polar.Curves[0].AttenuationDb.Length;
+            double[] Db(int curve, int side) => side > 0 && polar.Curves[curve].VerticalDb != null ? polar.Curves[curve].VerticalDb : polar.Curves[curve].AttenuationDb;
             for (int own = 0; own < polar.Curves.Count; own++)
                 using (SKPaint line = Line(polar.Curves[own], colours, 1.5f))
                 using (var path = new SKPath())
                 {
-                    double[] db = polar.Curves[own].AttenuationDb;
                     foreach (int side in new[] { -1, 1 })
+                    {
+                        double[] db = Db(own, side);
                         for (int i = 0; i < n - 1; i++)
                         {
                             var together = Enumerable.Range(0, polar.Curves.Count)
-                                .Where(k => Math.Abs(polar.Curves[k].AttenuationDb[i] - db[i]) < same && Math.Abs(polar.Curves[k].AttenuationDb[i + 1] - db[i + 1]) < same).ToList();
+                                .Where(k => Math.Abs(Db(k, side)[i] - db[i]) < same && Math.Abs(Db(k, side)[i + 1] - db[i + 1]) < same).ToList();
                             if (together[i / turn % together.Count] != own) continue;
                             SKPoint from = At(side * i * SpeakerPolar.StepDeg, db[i]);
                             if (path.IsEmpty || path.LastPoint != from) path.MoveTo(from);
                             path.LineTo(At(side * (i + 1) * SpeakerPolar.StepDeg, db[i + 1]));
                         }
+                    }
                     c.DrawPath(path, line);
                 }
 
@@ -89,6 +95,15 @@ namespace SoundCalcs.Report.Pdf
                     Label((db < 0 ? "−" + (-db).ToString("0", CultureInfo.InvariantCulture) : "0 dB"), at.X, at.Y + 2.4f);
                 }
             }
+
+            if (polar.HasTwoPlanes)
+                using (SKPaint p = Text(font, 7f, colours.Legend))
+                {
+                    // In the corners the circle leaves free
+                    const string left = "Horizontal", right = "Vertical";
+                    c.DrawText(left, o.X - r - Rim, box.Top + 7, p);
+                    c.DrawText(right, o.X + r + Rim - p.MeasureText(right), box.Top + 7, p);
+                }
 
             using (SKPaint p = Text(font, 7f, colours.Legend))
             {

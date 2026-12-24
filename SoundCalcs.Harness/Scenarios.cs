@@ -149,6 +149,7 @@ namespace SoundCalcs.Harness
                 CompareLayouts(),
                 DirectivityData(),
                 LibrarySpeaker(),
+                ColumnSpeaker(),
                 ReverberantRoom(),
                 RoomShape(),
                 StiReference(),
@@ -1536,6 +1537,118 @@ namespace SoundCalcs.Harness
                     ctx.Assert("… and 125 Hz is silent", c.SplDbByBand[0] < c.SplDbByBand[3] - 38, $"125 Hz {CheckContext.F(c.SplDbByBand[0])} dB, 1 kHz {CheckContext.F(c.SplDbByBand[3])} dB");
                     ctx.Assert("a cabinet for ceiling and wall is aimed straight down unless the type hangs on a wall",
                         cabinet.Input.Sources[0].FacingDirection.Z < -0.999, $"facing {cabinet.Input.Sources[0].FacingDirection}");
+                }
+            };
+        }
+
+        // -----------------------------------------------------------------
+        // 5h. Column speakers: wide across, narrow up and down
+        // -----------------------------------------------------------------
+        static Scenario ColumnSpeaker()
+        {
+            const double ear = 1.2, watts = 15;
+            SpeakerSheet sheet = SpeakerCatalogue.All.Single(e => e.Model == "LBC3210/00").Sheet;
+            SpeakerProfileMapping Column(double tilt)
+            {
+                SpeakerProfileMapping m = SpeakerLibrary.Apply(SpeakerCatalogue.All.Single(e => e.Model == "LBC3210/00"),
+                    new SpeakerProfileMapping { TypeKey = "Column speaker : 60 W", TapPowerW = watts });
+                m.TiltDownDeg = tilt;
+                return m;
+            }
+            // One column at ear height in the open: every listener is level with it, so tilting it by an angle puts those in
+            // front that far above its axis
+            ScenarioSpec Open(double tilt) => new ScenarioSpec
+            {
+                Name = "column_speaker_open",
+                Boundary = ScenarioSpec.Rectangle(-10, -10, 10, 10),
+                ReceiverHeightM = ear,
+                Quality = CalculationQuality.Draft,
+                Speakers = { new SpeakerSpec { X = 0, Y = 0, HeightM = ear, FacingX = 1, FacingY = 0, Profile = Column(tilt) } }
+            };
+            var spec = new ScenarioSpec
+            {
+                Name = "column_speaker",
+                Description = "Two library columns Bosch LBC3210/00 tapped at 15 W on the front wall of a reverberant 26×16×6 m hall (RT60 2.5 s), " +
+                              "2.4 m high and tilted 3° down, Full. At 4 kHz they are 90° wide and 18° high.",
+                Walls = ScenarioSpec.RectangleWalls(0, 0, 26, 16, 50),
+                ReceiverHeightM = ear,
+                Quality = CalculationQuality.Full,
+                Environment = new EnvironmentSettings { RT60ByBand = new[] { 3.0, 2.8, 2.6, 2.5, 2.3, 2.0, 1.4 } },
+                RoomSettings = { new RoomSettings { AnchorX = 13, AnchorY = 8, CeilingHeightM = 6.0, Name = "Hall" } },
+                Speakers =
+                {
+                    new SpeakerSpec { X = 0.2, Y = 4.25, HeightM = 2.4, FacingX = 1, FacingY = 0, Profile = Column(3) },
+                    new SpeakerSpec { X = 0.2, Y = 11.75, HeightM = 2.4, FacingX = 1, FacingY = 0, Profile = Column(3) }
+                }
+            };
+
+            return new Scenario
+            {
+                Spec = spec,
+                ViewerModes = new[] { VisualizationMode.STI, VisualizationMode.SPL, VisualizationMode.SPL_4k },
+                Checks = (run, ctx) =>
+                {
+                    ScenarioRun level = ScenarioRun.Execute(Open(0));
+                    var air = Air(level.Spec);
+                    Vec3 at = level.Input.Sources[0].Position;
+                    double Excess(ScenarioRun rr, ReceiverResult r, int k)
+                    {
+                        double d = Dist(r.Position, at);
+                        return r.SplDbByBand[k] - (sheet.OctaveSplDb[k].Value + 10 * Math.Log10(watts / 7) - 20 * Math.Log10(d) - air[k] * d);
+                    }
+                    double Aside(ReceiverResult r) => Math.Abs(Math.Atan2(r.Position.Y - at.Y, r.Position.X - at.X)) * 180 / Math.PI;
+                    var away = level.Output.Results.Where(r => Dist(r.Position, at) > 2).ToList();
+
+                    double worst = away.Where(r => Aside(r) < 1.5).Max(r => Enumerable.Range(0, 7).Max(k => Math.Abs(Excess(level, r, k))));
+                    ctx.Assert("in front of the column every octave has the data sheet's level (±0.1 dB)", worst <= 0.1, $"worst {CheckContext.F(worst)} dB");
+
+                    var fails = new List<string>();
+                    for (int k = 3; k < 7; k++)
+                    {
+                        double half = sheet.HorizontalDeg[k].Value / 2;
+                        double e = away.Where(r => Math.Abs(Aside(r) - half) < 1.5).Average(r => Excess(level, r, k));
+                        if (Math.Abs(e + 6.02) > 0.3) fails.Add($"{OctaveBands.Labels[k]} Hz: {CheckContext.F(e)} dB at {half}°");
+                    }
+                    ctx.Assert("1–8 kHz are −6 dB at half the sheet's horizontal angle to the side", fails.Count == 0, string.Join("; ", fails));
+                    double around = away.Max(r => Math.Abs(Excess(level, r, 1)));
+                    ctx.Assert("250 Hz, 360° on the sheet, is as loud behind the column as before it (±0.1 dB)", around <= 0.1, $"worst {CheckContext.F(around)} dB");
+
+                    fails.Clear();
+                    for (int k = 1; k < 7; k++)
+                    {
+                        double half = sheet.VerticalDeg[k].Value / 2;
+                        ScenarioRun tilted = ScenarioRun.Execute(Open(half));
+                        double e = tilted.Output.Results.Where(r => Dist(r.Position, at) > 2 && Aside(r) < 1.5).Average(r => Excess(tilted, r, k));
+                        if (Math.Abs(e + 6.02) > 0.2) fails.Add($"{OctaveBands.Labels[k]} Hz: {CheckContext.F(e)} dB at {half}°");
+                    }
+                    ctx.Assert("250 Hz–8 kHz are −6 dB at half the sheet's vertical angle above the axis", fails.Count == 0, string.Join("; ", fails));
+
+                    // The same hall with what a column was calculated as before: a cone of the mean of its two angles
+                    var coneSpec = run.Spec.Clone("_cone");
+                    foreach (SpeakerSpec s in coneSpec.Speakers)
+                    {
+                        s.Profile.CoverageAngleByBandDeg = s.Profile.MeanCoverageDeg();
+                        s.Profile.VerticalAngleByBandDeg = null;
+                        s.Profile.OffAxisAttenuationDb = SpeakerProfileMapping.DefaultOffAxisDb;
+                    }
+                    ScenarioRun cone = ScenarioRun.Execute(coneSpec);
+
+                    // By the front wall between the columns, far out of both beams, only the reverberation is heard. Its level follows from
+                    // the power a column radiates, and that from the Q factors in Bosch's sheet V10 (1–8 kHz), which the plugin does not know
+                    double[] q = { 6.3, 10.8, 22.6, 32.3 };
+                    const double volume = 26 * 16 * 6;
+                    double Late(ScenarioRun rr, int k)
+                    {
+                        double absorption = 0.161 * volume / rr.Spec.Environment.RT60ByBand[k];
+                        double expected = sheet.OctaveSplDb[k].Value + 10 * Math.Log10(watts / 7) + 10 * Math.Log10(2 * 16 * Math.PI / (q[k - 3] * absorption));
+                        return rr.Output.Results.Where(r => r.Position.X < 1.5 && Math.Abs(r.Position.Y - 8) < 1).Average(r => r.SplDbByBand[k]) - expected;
+                    }
+                    ctx.Assert("the reverberation has the level that the maker's Q factors give, 1–8 kHz (±2 dB)", Enumerable.Range(3, 4).All(k => Math.Abs(Late(run, k)) <= 2),
+                        string.Join(", ", Enumerable.Range(3, 4).Select(k => $"{OctaveBands.Labels[k]} Hz {CheckContext.F(Late(run, k))} dB")));
+                    ctx.Assert("a cone of the mean angle would put over 3 dB too much of 4 and 8 kHz into the hall", Late(cone, 5) > 3 && Late(cone, 6) > 3,
+                        $"{CheckContext.F(Late(cone, 5))} dB, {CheckContext.F(Late(cone, 6))} dB");
+                    double Back(ScenarioRun rr) => rr.Output.Results.Where(r => r.Position.X > 20).Average(r => r.Sti);
+                    ctx.Assert("so speech is clearer at the back, where the columns aim", Back(run) > Back(cone) + 0.01, $"STI {Back(run):0.000}, with the cone {Back(cone):0.000}");
                 }
             };
         }

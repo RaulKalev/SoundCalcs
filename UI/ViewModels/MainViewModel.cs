@@ -381,7 +381,7 @@ namespace SoundCalcs.UI.ViewModels
             if (_project == null || !CanEditAreas) return;
             SaveSettingsCore();
             AnalysisArea source = _project.ActiveArea;
-            AnalysisArea copy = source.CloneAsNew(source.Name + " (copy)");
+            AnalysisArea copy = source.CloneAsNew(_project.CopyAreaName(source.Name));
             _project.Areas.Insert(_project.Areas.IndexOf(source) + 1, copy);
             SwitchArea(copy.Id);
             StatusMessage = $"Area '{source.Name}' duplicated.";

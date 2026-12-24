@@ -54,6 +54,9 @@ namespace SoundCalcs.Domain
         public string Source { get; set; } = "";
         public string SourceUrl { get; set; } = "";
 
+        /// <summary>Where the values are not simply the source's: converted ones, or some from another version. Shown with the assumptions.</summary>
+        public string Note { get; set; } = "";
+
         public SpeakerSheet Clone()
         {
             var c = (SpeakerSheet)MemberwiseClone();
@@ -97,8 +100,12 @@ namespace SoundCalcs.Domain
 
             if (HasCoverage)
             {
-                m.CoverageAngleByBandDeg = Coverage();
-                m.ConeHalfAngleDeg = Math.Min(m.CoverageAngleByBandDeg[3] / 2, 89);
+                bool wasColumn = m.IsColumn;
+                m.CoverageAngleByBandDeg = EveryBand(Any(HorizontalDeg) ? HorizontalDeg : VerticalDeg);
+                m.VerticalAngleByBandDeg = Any(HorizontalDeg) && Any(VerticalDeg) ? EveryBand(VerticalDeg) : null;
+                if (!m.HasTwoPlanes) m.VerticalAngleByBandDeg = null;
+                m.ConeHalfAngleDeg = Math.Min(m.MeanCoverageDeg()[3] / 2, 89);
+                m.FitOffAxisToAngles(wasColumn);
             }
             if (RatedPowerW > 0) m.TapPowerW = RatedPowerW;
             // Without a power the level of 1 W is all that is known
@@ -113,19 +120,12 @@ namespace SoundCalcs.Domain
         }
 
         /// <summary>
-        /// One full angle per band. The calculation spreads sound equally around the axis, so different horizontal and vertical
-        /// angles become their geometric mean. Between two bands with an angle the ones without are interpolated; beyond
+        /// One plane's full angle in every band. Between two bands with an angle the ones without are interpolated; beyond
         /// them the nearest is used.
         /// </summary>
-        double[] Coverage()
+        static double[] EveryBand(double?[] given)
         {
             int n = OctaveBands.Count;
-            var given = new double?[n];
-            for (int k = 0; k < n; k++)
-            {
-                double? h = Any(HorizontalDeg) ? HorizontalDeg[k] : null, v = Any(VerticalDeg) ? VerticalDeg[k] : null;
-                given[k] = h != null && v != null ? Math.Sqrt(h.Value * v.Value) : h ?? v;
-            }
             var angles = new double[n];
             for (int k = 0; k < n; k++)
             {
@@ -148,6 +148,7 @@ namespace SoundCalcs.Domain
         public List<string> Assumptions(SpeakerProfileMapping data)
         {
             var said = new List<string>();
+            if (!string.IsNullOrEmpty(Note)) said.Add(Note);
             if (HasOctaveLevels)
             {
                 var silent = Bands(OctaveSplDb, l => l == null);
@@ -160,12 +161,18 @@ namespace SoundCalcs.Domain
                 said.Add($"No opening angles: calculated as a cone of {(2 * data.ConeHalfAngleDeg).ToString("0", CultureInfo.InvariantCulture)}° at 1 kHz that is narrower at higher frequencies.");
             else
             {
-                double? H(int k) => Any(HorizontalDeg) ? HorizontalDeg[k] : null;
-                double? V(int k) => Any(VerticalDeg) ? VerticalDeg[k] : null;
-                var missing = Enumerable.Range(0, OctaveBands.Count).Where(k => H(k) == null && V(k) == null).ToList();
-                if (missing.Count > 0) said.Add($"No opening angle for {Names(missing)}: taken from the bands beside.");
-                if (Enumerable.Range(0, OctaveBands.Count).Any(k => H(k) != null && V(k) != null && H(k) != V(k)))
-                    said.Add("The calculation spreads sound equally around the axis: where the horizontal and vertical angles differ, it uses their mean.");
+                List<int> h = Any(HorizontalDeg) ? Bands(HorizontalDeg, a => a == null) : null, v = Any(VerticalDeg) ? Bands(VerticalDeg, a => a == null) : null;
+                if (h == null || v == null || h.SequenceEqual(v))
+                {
+                    if ((h ?? v).Count > 0) said.Add($"No opening angle for {Names(h ?? v)}: taken from the bands beside.");
+                }
+                else
+                {
+                    if (h.Count > 0) said.Add($"No horizontal angle for {Names(h)}: taken from the bands beside.");
+                    if (v.Count > 0) said.Add($"No vertical angle for {Names(v)}: taken from the bands beside.");
+                }
+                if (data.HasTwoPlanes && Mounting != SpeakerMounting.Wall)
+                    said.Add("The horizontal and vertical angles differ. Wall-mounted, the speaker is calculated with both, standing upright; on a ceiling with their mean, because its turn is not known.");
             }
             return said;
         }
@@ -202,6 +209,7 @@ namespace SoundCalcs.Domain
             }
             if (m.CoverageAngleByBandDeg != null && m.CoverageAngleByBandDeg.Length == OctaveBands.Count)
                 s.HorizontalDeg = m.CoverageAngleByBandDeg.Select(v => (double?)v).ToArray();
+            if (m.HasTwoPlanes) s.VerticalDeg = m.VerticalAngleByBandDeg.Select(v => (double?)v).ToArray();
             return s;
         }
     }

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using SkiaSharp;
 using SkiaSharp.Views.Desktop;
 using SkiaSharp.Views.WPF;
@@ -52,6 +53,7 @@ namespace SoundCalcs.UI
         float _panX, _panY;
         float _zoom = 50f;          // pixels per world-metre
         bool  _fitPending = true;   // set whenever geometry/results change
+        bool  _fitted;              // the view is the fitted one (the user has not moved or zoomed it): it follows the window's size
 
         // ── Pan input ──────────────────────────────────────────────────────
         bool              _isPanning;
@@ -87,6 +89,9 @@ namespace SoundCalcs.UI
 
         bool  _gliding;
         float _velX, _velY;                   // px/s
+
+        // Runs while the window is being resized: labels find new places when it settles
+        readonly DispatcherTimer _resizing = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
 
         SpeakerInstance _hoverSpk;            // aimable speaker under the cursor
 
@@ -318,6 +323,11 @@ namespace SoundCalcs.UI
             WallCard.SizeChanged += (s, e) => PositionWallCard();
             Loaded += (s, e) => ApplyAppearance();
             Unloaded += (s, e) => StopMotion();
+            _resizing.Tick += (s, e) =>
+            {
+                _resizing.Stop();
+                Refresh();
+            };
         }
 
         /// <summary>
@@ -408,6 +418,7 @@ namespace SoundCalcs.UI
         // ── Fit-to-content ─────────────────────────────────────────────────
         void FitView(float canvasW, float canvasH)
         {
+            _fitted = true;
             if (!ComputeFit(canvasW, canvasH, out float cx, out float cy, out float zoom))
             {
                 _zoom = 50f;
@@ -424,6 +435,7 @@ namespace SoundCalcs.UI
         void StartFitAnimation(float canvasW, float canvasH)
         {
             _fitPending = false;
+            _fitted = true;
             if (!ComputeFit(canvasW, canvasH, out _toCx, out _toCy, out _toZoom)) return;
             _gliding = false;
             _zoomAnimating = false;
@@ -584,14 +596,14 @@ namespace SoundCalcs.UI
         // Device pixels per DIP, as the Skia surface was last sized (1 at 100 % display scaling).
         float PixelScale => SkCanvas.ActualWidth > 0 && _surfaceW > 0 ? (float)(_surfaceW / SkCanvas.ActualWidth) : 1f;
 
-        // Divides the surface for the view on screen. When that changes, the same place stays in the middle.
+        // Divides the surface for the view on screen. When its size changes, a fitted plan is fitted again; in a view the
+        // user has moved or zoomed, the same place stays in the middle.
         void LayoutPanes(float w, float h)
         {
             _surfaceW = w;
             bool split = ActiveView == PlanView.SideBySide;
-            bool changed = split != _split;
             float cx = 0f, cy = 0f;
-            if (changed && _canvasW > 0) CurrentCenter(out cx, out cy);
+            if (_canvasW > 0) CurrentCenter(out cx, out cy);
 
             _split = split;
             _thisPane = _otherPane = SKPoint.Empty;
@@ -609,10 +621,17 @@ namespace SoundCalcs.UI
                     _thisPane = new SKPoint(0f, paneH + PaneGap);
                 }
             }
-            bool keep = changed && _canvasW > 0;
+            bool resized = _canvasW > 0 && (paneW != _canvasW || paneH != _canvasH);
             _canvasW = paneW;
             _canvasH = paneH;
-            if (keep) SetView(cx, cy, _zoom);
+            if (!resized) return;
+
+            _resizing.Stop();
+            _resizing.Start();
+            SetView(cx, cy, _zoom);
+            if (!_fitted || _fitPending) return;
+            if (_fitAnimating) ComputeFit(paneW, paneH, out _toCx, out _toCy, out _toZoom);   // on its way: to the new place
+            else FitView(paneW, paneH);
         }
 
         // ── SKElement PaintSurface ─────────────────────────────────────────
@@ -681,7 +700,7 @@ namespace SoundCalcs.UI
             float clear = SpeakerRadius + PixelScale;
             painter?.DrawTexts(canvas, view, display, PixelScale, SpeakersOf(other).Select(sp => sp.Position)
                 .Concat(ActiveView == PlanView.Difference ? Comparison.Changes.Moved.Select(m => m.From).Concat(Comparison.Changes.Removed) : Enumerable.Empty<Vec3>())
-                .Select(p => new KeepClear { At = new Vec2(p.X, p.Y), HalfWidth = clear, HalfHeight = clear }), _zoomAnimating || _fitAnimating);
+                .Select(p => new KeepClear { At = new Vec2(p.X, p.Y), HalfWidth = clear, HalfHeight = clear }), _zoomAnimating || _fitAnimating || _resizing.IsEnabled);
             InWorld(canvas, () => DrawPinMarkers(canvas));
             DrawPinLabels(canvas, _canvasW, _canvasH, other);
             if (!other) DrawAimHint(canvas);
@@ -991,6 +1010,7 @@ namespace SoundCalcs.UI
                 // 1:1 with the pointer: the point grabbed stays under it
                 _panX += cur.X - _lastMouse.X;
                 _panY += cur.Y - _lastMouse.Y;
+                if (!IsClick(cur)) _fitted = false;
                 _lastMouse = cur;
                 double now = Now;
                 _panHistory.Add((now, cur.X, cur.Y));
@@ -1034,6 +1054,14 @@ namespace SoundCalcs.UI
             _isPanning = false;
         }
 
+        // Whether the pointer is still (about) where it was pressed
+        bool IsClick(SKPoint now)
+        {
+            float slop = ClickSlopDip * PixelScale;
+            float dx = now.X - _pressPos.X, dy = now.Y - _pressPos.Y;
+            return dx * dx + dy * dy <= slop * slop;
+        }
+
         void Canvas_MouseUp(object sender, MouseButtonEventArgs e)
         {
             if (_rotatingSpk != null)
@@ -1058,9 +1086,7 @@ namespace SoundCalcs.UI
 
             // Press and release in (about) the same place: a click, which picks a wall or closes the card
             var up = ToCanvas(e.GetPosition(SkCanvas));
-            float slop = ClickSlopDip * PixelScale;
-            float mdx = up.X - _pressPos.X, mdy = up.Y - _pressPos.Y;
-            if (mdx * mdx + mdy * mdy <= slop * slop)
+            if (IsClick(up))
             {
                 SelectWallAt(up.X, up.Y);
                 return;
@@ -1096,6 +1122,7 @@ namespace SoundCalcs.UI
             var pos = ToCanvas(e.GetPosition(SkCanvas));
             _fitAnimating = false;
             _gliding = false;
+            _fitted = false;
 
             // World point under the cursor now; it stays under the cursor while the zoom settles.
             _zoomAnchor = pos;

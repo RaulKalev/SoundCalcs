@@ -164,12 +164,18 @@ namespace SoundCalcs.Domain
         }
 
         /// <summary>"Area 1 (suggested)", then "Area 1 (suggested 2)": also when the area is a suggested one itself.</summary>
-        public string SuggestedAreaName(string areaName)
+        public string SuggestedAreaName(string areaName) => FreeName(areaName, "suggested");
+
+        /// <summary>"Area 1 (copy)", then "Area 1 (copy 2)": also when the area is a copy itself.</summary>
+        public string CopyAreaName(string areaName) => FreeName(areaName, "copy");
+
+        /// <summary>The area's name with what it is behind it, and the lowest number that no other area has.</summary>
+        private string FreeName(string areaName, string what)
         {
-            string stem = System.Text.RegularExpressions.Regex.Replace(areaName ?? "", @" \(suggested( \d+)?\)$", "");
+            string stem = System.Text.RegularExpressions.Regex.Replace(areaName ?? "", @" \(" + what + @"( \d+)?\)$", "");
             for (int n = 1; ; n++)
             {
-                string name = stem + (n == 1 ? " (suggested)" : " (suggested " + n.ToString(CultureInfo.InvariantCulture) + ")");
+                string name = stem + " (" + what + (n == 1 ? "" : " " + n.ToString(CultureInfo.InvariantCulture)) + ")";
                 if (Areas.All(a => !string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase))) return name;
             }
         }
@@ -273,7 +279,8 @@ namespace SoundCalcs.Domain
                 S(m.ProfileSource.ToString()); S(m.GllFilePath); S(m.DirectivityFilePath);
                 N(m.OnAxisSplDb); N(m.ConeHalfAngleDeg); N(m.OffAxisAttenuationDb);
                 B(m.SpectrumShapeByBand); B(m.CoverageAngleByBandDeg);
-                // Only when used, so results from before the tilt existed stay current
+                // Only when used, so results from before the vertical angles and the tilt existed stay current
+                if (m.HasTwoPlanes) { sb.Append("A:"); B(m.VerticalAngleByBandDeg); }
                 if (m.TiltDownDeg != 0 && m.ProfileSource == ProfileSourceType.WallMounted) { sb.Append("T:"); N(m.TiltDownDeg); }
                 foreach (SpeakerInstance i in g.Instances)
                 {

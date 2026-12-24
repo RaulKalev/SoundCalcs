@@ -1297,6 +1297,7 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <Grid.Resources>
                                     <Style BasedOn="{StaticResource Type.Caption}" TargetType="{x:Type TextBlock}">
@@ -1330,17 +1331,32 @@
 
                                 <TextBlock
                                     Grid.Row="2"
+                                    Margin="0,0,0,6"
                                     VerticalAlignment="Center"
                                     Style="{StaticResource Type.Label}"
-                                    Text="Coverage (°)"
-                                    ToolTip="Datasheet -6 dB coverage angle (full) per band; 180 = omnidirectional. Empty = cone model from the Cone angle column." />
-                                <TextBox Grid.Row="2" Grid.Column="1" AutomationProperties.Name="Coverage at 125 Hz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.ConeFullAngleText}" Text="{Binding SelectedSpeakerGroup.Coverage[0], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
-                                <TextBox Grid.Row="2" Grid.Column="2" AutomationProperties.Name="Coverage at 250 Hz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.ConeFullAngleText}" Text="{Binding SelectedSpeakerGroup.Coverage[1], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
-                                <TextBox Grid.Row="2" Grid.Column="3" AutomationProperties.Name="Coverage at 500 Hz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.ConeFullAngleText}" Text="{Binding SelectedSpeakerGroup.Coverage[2], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
-                                <TextBox Grid.Row="2" Grid.Column="4" AutomationProperties.Name="Coverage at 1 kHz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.ConeFullAngleText}" Text="{Binding SelectedSpeakerGroup.Coverage[3], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
-                                <TextBox Grid.Row="2" Grid.Column="5" AutomationProperties.Name="Coverage at 2 kHz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.ConeFullAngleText}" Text="{Binding SelectedSpeakerGroup.Coverage[4], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
-                                <TextBox Grid.Row="2" Grid.Column="6" AutomationProperties.Name="Coverage at 4 kHz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.ConeFullAngleText}" Text="{Binding SelectedSpeakerGroup.Coverage[5], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
-                                <TextBox Grid.Row="2" Grid.Column="7" Margin="0" AutomationProperties.Name="Coverage at 8 kHz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.ConeFullAngleText}" Text="{Binding SelectedSpeakerGroup.Coverage[6], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                    Text="Horizontal (°)"
+                                    ToolTip="Datasheet -6 dB coverage angle (full) per band, horizontal, or the only one the datasheet gives; 180 = omnidirectional. Empty = cone model from the Cone angle column." />
+                                <TextBox Grid.Row="2" Grid.Column="1" Margin="0,0,4,6" AutomationProperties.Name="Horizontal angle at 125 Hz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.ConeFullAngleText}" Text="{Binding SelectedSpeakerGroup.Coverage[0], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                <TextBox Grid.Row="2" Grid.Column="2" Margin="0,0,4,6" AutomationProperties.Name="Horizontal angle at 250 Hz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.ConeFullAngleText}" Text="{Binding SelectedSpeakerGroup.Coverage[1], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                <TextBox Grid.Row="2" Grid.Column="3" Margin="0,0,4,6" AutomationProperties.Name="Horizontal angle at 500 Hz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.ConeFullAngleText}" Text="{Binding SelectedSpeakerGroup.Coverage[2], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                <TextBox Grid.Row="2" Grid.Column="4" Margin="0,0,4,6" AutomationProperties.Name="Horizontal angle at 1 kHz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.ConeFullAngleText}" Text="{Binding SelectedSpeakerGroup.Coverage[3], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                <TextBox Grid.Row="2" Grid.Column="5" Margin="0,0,4,6" AutomationProperties.Name="Horizontal angle at 2 kHz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.ConeFullAngleText}" Text="{Binding SelectedSpeakerGroup.Coverage[4], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                <TextBox Grid.Row="2" Grid.Column="6" Margin="0,0,4,6" AutomationProperties.Name="Horizontal angle at 4 kHz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.ConeFullAngleText}" Text="{Binding SelectedSpeakerGroup.Coverage[5], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                <TextBox Grid.Row="2" Grid.Column="7" Margin="0,0,0,6" AutomationProperties.Name="Horizontal angle at 8 kHz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.ConeFullAngleText}" Text="{Binding SelectedSpeakerGroup.Coverage[6], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+
+                                <TextBlock
+                                    Grid.Row="3"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource Type.Label}"
+                                    Text="Vertical (°)"
+                                    ToolTip="Vertical coverage angle, when the datasheet gives one of its own: columns, line arrays, rectangular horns. Used for wall-mounted speakers, standing upright; ceiling speakers use the mean of both. Empty = as horizontal." />
+                                <TextBox Grid.Row="3" Grid.Column="1" AutomationProperties.Name="Vertical angle at 125 Hz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.Coverage[0]}" Text="{Binding SelectedSpeakerGroup.Vertical[0], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                <TextBox Grid.Row="3" Grid.Column="2" AutomationProperties.Name="Vertical angle at 250 Hz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.Coverage[1]}" Text="{Binding SelectedSpeakerGroup.Vertical[1], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                <TextBox Grid.Row="3" Grid.Column="3" AutomationProperties.Name="Vertical angle at 500 Hz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.Coverage[2]}" Text="{Binding SelectedSpeakerGroup.Vertical[2], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                <TextBox Grid.Row="3" Grid.Column="4" AutomationProperties.Name="Vertical angle at 1 kHz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.Coverage[3]}" Text="{Binding SelectedSpeakerGroup.Vertical[3], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                <TextBox Grid.Row="3" Grid.Column="5" AutomationProperties.Name="Vertical angle at 2 kHz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.Coverage[4]}" Text="{Binding SelectedSpeakerGroup.Vertical[4], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                <TextBox Grid.Row="3" Grid.Column="6" AutomationProperties.Name="Vertical angle at 4 kHz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.Coverage[5]}" Text="{Binding SelectedSpeakerGroup.Vertical[5], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                <TextBox Grid.Row="3" Grid.Column="7" Margin="0" AutomationProperties.Name="Vertical angle at 8 kHz" Style="{StaticResource Input.Band}" Tag="{Binding SelectedSpeakerGroup.Coverage[6]}" Text="{Binding SelectedSpeakerGroup.Vertical[6], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
                             </Grid>
 
                             <DockPanel Margin="0,8,0,0">
@@ -1352,6 +1368,16 @@
                                     Style="{StaticResource Button.Plain}"
                                     ToolTip="Clear the datasheet angles and use the cone angle from the table">
                                     Use cone angle
+                                </Button>
+                                <Button
+                                    Height="28"
+                                    Margin="0,0,8,0"
+                                    Click="SameVertical_Click"
+                                    DockPanel.Dock="Right"
+                                    IsEnabled="{Binding SelectedSpeakerGroup.Vertical.HasValues}"
+                                    Style="{StaticResource Button.Plain}"
+                                    ToolTip="Clear the vertical angles: the horizontal ones count for both planes">
+                                    Vertical as horizontal
                                 </Button>
                                 <!--  Shows the first invalid band; collapsed while every band is valid  -->
                                 <TextBlock

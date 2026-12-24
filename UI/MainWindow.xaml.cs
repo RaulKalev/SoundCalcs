@@ -414,6 +414,11 @@ namespace SoundCalcs.UI
             _vm.SelectedSpeakerGroup?.ClearCoverage();
         }
 
+        private void SameVertical_Click(object sender, RoutedEventArgs e)
+        {
+            _vm.SelectedSpeakerGroup?.ClearVertical();
+        }
+
         // ============ Status line ============
 
         private void Undo_Click(object sender, RoutedEventArgs e)
