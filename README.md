@@ -51,7 +51,8 @@ The output DLL is signed with a code-signing certificate.
 5. **Switch visualization modes** — choose broadband SPL, any octave band, or STI. The heatmap updates in-place without re-running the analysis.
 6. **Read the legend** — each colour band shows the exact dB (or STI) range it covers.
 7. **Add areas** — the Area bar above the pages adds, duplicates, renames and deletes areas; every page edits the area chosen there. *Run all areas* calculates them in turn.
-8. **Create the report** — Results → *Create report…*: tick areas and rooms, choose contents, criteria and project details, check the pages in the preview and save the PDF.
+8. **Check the rooms** — Results lists every room with pass or fail against the project's criteria and, for a failed one, what is missing. *Criteria…* changes the limits.
+9. **Create the report** — Results → *Create report…*: tick areas and rooms, choose contents, criteria and project details, check the pages in the preview and save the PDF.
 
 ## Project Structure
 

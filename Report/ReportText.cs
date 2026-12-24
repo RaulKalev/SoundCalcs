@@ -181,6 +181,11 @@ namespace SoundCalcs.Report
             CritSplSpread = et ? "SPL hajuvus ruumis (max − min)" : "SPL variation in the room (max − min)";
             CritSplMinA = et ? "Helitugevus igas punktis" : "Sound level at every point";
             CritSnr = et ? "Signaali ja müra suhe igas punktis" : "Signal-to-noise ratio at every point";
+            ShortStiMin = "STI";
+            ShortStiMean = et ? "Keskmine STI" : "Average STI";
+            ShortSplSpread = et ? "Hajuvus" : "Variation";
+            ShortSplMinA = et ? "Tase" : "Level";
+            ShortSnr = et ? "Üle müra" : "Above noise";
             CritCoverage = et ? "Punktinõuded peavad kehtima {0:0} % punktides (halvimad {1:0} % jäetakse välja)." : "Point criteria must hold at {0:0} % of the points (the worst {1:0} % are left out).";
             CritSkipNoSpeakers = et ? "Kõlariteta ruume ei hinnata." : "Rooms without speakers are not assessed.";
             CritStandard = et
@@ -232,7 +237,7 @@ namespace SoundCalcs.Report
             CriteriaHeading, Criterion, Target, Value, ValueChart, ValueChartCaption, ValueChartCaptionAll, Contributions,
             ContributionsIntro, ContributionsSkipped, Share, Speaker, Distance;
         public readonly string Criteria, CriteriaIntro, CritStiMin, CritStiMean, CritSplSpread, CritSplMinA, CritSnr,
-            CritCoverage, CritSkipNoSpeakers, CritStandard, StiScale;
+            ShortStiMin, ShortStiMean, ShortSplSpread, ShortSplMinA, ShortSnr, CritCoverage, CritSkipNoSpeakers, CritStandard, StiScale;
         public readonly string Method;
         public readonly string[] MethodParagraphs;
         public readonly string StiBad, StiPoor, StiFair, StiGood, StiExcellent, OutsideRooms;

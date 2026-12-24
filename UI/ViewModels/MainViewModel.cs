@@ -460,8 +460,8 @@ namespace SoundCalcs.UI.ViewModels
                 UpdateRoomRows();
 
                 // The area's last results, if their files are still there
-                var (_, output) = JobSerializer.TryLoad(area.LastJobId);
-                LastOutput = output;
+                var (input, output) = JobSerializer.TryLoad(area.LastJobId);
+                ShowResults(input, output);
                 LastRunSummary = output == null ? "" : RunSummary(output);
             }
             finally
@@ -2773,6 +2773,7 @@ namespace SoundCalcs.UI.ViewModels
                     }
                 });
 
+                _runningInput = input;
                 _jobRunner.Start(input, progress);
             }
             catch (Exception ex)
@@ -2805,6 +2806,8 @@ namespace SoundCalcs.UI.ViewModels
             }
 
             IsRunning = false;
+            AcousticJobInput input = _runningInput;
+            _runningInput = null;
 
             // A canceled or failed run keeps the results already shown (e.g. the Draft before a canceled Full run)
             if (output.WasCanceled)
@@ -2839,7 +2842,7 @@ namespace SoundCalcs.UI.ViewModels
             }
             if (area == null || area.Id == _project.ActiveArea.Id)
             {
-                LastOutput = output;
+                ShowResults(input, output);
                 LastRunSummary = RunSummary(output);
             }
             RefreshAreaItems();
@@ -2995,7 +2998,7 @@ namespace SoundCalcs.UI.ViewModels
                     RefreshAreaItems();
                 }
 
-                LastOutput = output;
+                ShowResults(JobSerializer.TryLoad(output.JobId).Input, output);
                 LastRunSummary = $"{output.ReceiverCount} points | " +
                     $"SPL: {output.MinSplDb:F1} - {output.MaxSplDb:F1} dB | " +
                     $"STI: {output.MinSti:F2} - {output.MaxSti:F2} | " +

@@ -2058,6 +2058,108 @@
                                 Style="{StaticResource Type.Secondary}"
                                 Text="{Binding LastRunSummary}" />
 
+                            <!--  Every room against the project's criteria: the same result as in the PDF report  -->
+                            <StackPanel Visibility="{Binding HasRoomResults, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Rooms" />
+                                <Border Padding="0,2" Style="{StaticResource Card}">
+                                    <StackPanel>
+                                        <DockPanel Style="{StaticResource SettingRow}">
+                                            <Button
+                                                VerticalAlignment="Center"
+                                                Click="EditCriteria_Click"
+                                                DockPanel.Dock="Right"
+                                                IsEnabled="{Binding CanEditAreas}"
+                                                Style="{StaticResource Button.Secondary}"
+                                                ToolTip="Change the criteria in the report dialog. They apply here and in the PDF report.">
+                                                Criteria…
+                                            </Button>
+                                            <StackPanel Style="{StaticResource SettingText}">
+                                                <TextBlock
+                                                    Style="{StaticResource Type.RowLabel}"
+                                                    Text="{Binding RoomResults.Headline}"
+                                                    TextWrapping="Wrap" />
+                                                <TextBlock
+                                                    Style="{StaticResource Type.RowHint}"
+                                                    Text="{Binding RoomResults.CriteriaLine}"
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <ItemsControl AutomationProperties.Name="Rooms" ItemsSource="{Binding RoomResults.Rows}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel>
+                                                        <Rectangle Style="{StaticResource Hairline}" />
+                                                        <DockPanel Margin="14,8,14,8">
+                                                            <materialDesign:PackIcon
+                                                                x:Name="Glyph"
+                                                                Width="16"
+                                                                Height="16"
+                                                                Margin="0,1,10,0"
+                                                                VerticalAlignment="Top"
+                                                                DockPanel.Dock="Left"
+                                                                Foreground="{DynamicResource Text.Tertiary}"
+                                                                Kind="MinusCircleOutline" />
+                                                            <StackPanel>
+                                                                <DockPanel>
+                                                                    <TextBlock
+                                                                        x:Name="Outcome"
+                                                                        Margin="12,1,0,0"
+                                                                        VerticalAlignment="Top"
+                                                                        DockPanel.Dock="Right"
+                                                                        Style="{StaticResource Type.Secondary}"
+                                                                        Text="{Binding OutcomeText}" />
+                                                                    <TextBlock
+                                                                        Margin="8,2,0,0"
+                                                                        VerticalAlignment="Top"
+                                                                        DockPanel.Dock="Right"
+                                                                        Style="{StaticResource Type.RowHint}"
+                                                                        Text="{Binding Facts}" />
+                                                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding Name}" />
+                                                                </DockPanel>
+                                                                <ItemsControl ItemsSource="{Binding Values}">
+                                                                    <ItemsControl.ItemsPanel>
+                                                                        <ItemsPanelTemplate>
+                                                                            <WrapPanel />
+                                                                        </ItemsPanelTemplate>
+                                                                    </ItemsControl.ItemsPanel>
+                                                                    <ItemsControl.ItemTemplate>
+                                                                        <DataTemplate>
+                                                                            <TextBlock
+                                                                                x:Name="Value"
+                                                                                Margin="0,2,14,0"
+                                                                                Style="{StaticResource Type.RowHint}"
+                                                                                Text="{Binding Text}"
+                                                                                ToolTip="{Binding Tip}" />
+                                                                            <DataTemplate.Triggers>
+                                                                                <DataTrigger Binding="{Binding Failed}" Value="True">
+                                                                                    <Setter TargetName="Value" Property="Foreground" Value="{DynamicResource Status.Error}" />
+                                                                                </DataTrigger>
+                                                                            </DataTemplate.Triggers>
+                                                                        </DataTemplate>
+                                                                    </ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                            </StackPanel>
+                                                        </DockPanel>
+                                                    </StackPanel>
+                                                    <DataTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding Passed}" Value="True">
+                                                            <Setter TargetName="Glyph" Property="Kind" Value="CheckCircle" />
+                                                            <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Status.Ok}" />
+                                                            <Setter TargetName="Outcome" Property="Foreground" Value="{DynamicResource Status.Ok}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Failed}" Value="True">
+                                                            <Setter TargetName="Glyph" Property="Kind" Value="CloseCircle" />
+                                                            <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Status.Error}" />
+                                                            <Setter TargetName="Outcome" Property="Foreground" Value="{DynamicResource Status.Error}" />
+                                                        </DataTrigger>
+                                                    </DataTemplate.Triggers>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
                             <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Heatmap" />
                             <Border Padding="0,2" Style="{StaticResource Card}">
                                 <StackPanel>

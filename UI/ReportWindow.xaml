@@ -554,7 +554,10 @@
                     </StackPanel>
                 </Border>
 
-                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Criteria" />
+                <TextBlock
+                    x:Name="CriteriaTitle"
+                    Style="{StaticResource Type.GroupTitle}"
+                    Text="Criteria" />
                 <Border Padding="0,2" Style="{StaticResource Card}">
                     <StackPanel>
                                 <DockPanel Style="{StaticResource SettingRow}">
