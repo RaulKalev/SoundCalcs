@@ -55,6 +55,7 @@ Built-in physics scenarios (`--list`):
 | `selected_room` | The `two_rooms` plan with one room picked ("Pick room"): only that room's points are calculated (renumbered, named after the room), every room still in the calculation, and each point equals the whole-boundary run exactly; picking the other room or a Revit room outline (finish faces) limits the points the same way |
 | `room_height_and_noise` | A bare 7 m concrete hall with wall speakers next to a noisy room: the typed (or model) ceiling height sets the hall's volume and RT60 (Eyring computed independently) and lowers STI against the assumed 3 m; a room's own noise changes STI in that room only |
 | `open_outline` | An L-shaped building whose outer wall lines don't close (wall layers ending side by side, an undetected 3 m glass front, a short wing wall): the boundary still follows the building, no points in the notch outside it, no walls added |
+| `wide_opening` | A U-shaped building with a 10 m and an 8 m glass front missing from its detected outer walls: the courtyard stays outside, the lobby behind the missing front stays inside, no walls added |
 | `directivity_data` | Datasheet coverage angles (−6 dB at each half-angle, omni at 180°), polar-table CSV followed at every receiver, fallback when the file is unreadable |
 | `measurement_comparison` | The `--measured` tool: zero error for exact data, correct bias and tolerance handling for offset data, CSV parsing, off-grid (wrong unit) detection |
 | `ifc_walls` | The `two_rooms` plan as linked-IFC wall shapes (walls run to the outer face, an L-shaped element, a partition cut at the faces): rebuilt wall lines lie on the true centerlines with the right thickness, corners and junctions close, the same two rooms result; the walls written as an IFC file in a rotated, moved frame are read and fitted back exactly, AcousticRating sets the rating, a wall whose file axis misses its shape keeps the shape's line |
@@ -79,7 +80,7 @@ dotnet run --project SoundCalcs.Harness -- --spec my_room.json --modes SPL,STI,S
 dotnet run --project SoundCalcs.Harness -- --job "%AppData%\RK Tools\SoundCalcs\jobs\job_20260101_120000_input.json"
 ```
 
-A spec describes what you set up in the plugin UI. Walls are detail lines with an STC value, and if you leave out `Boundary` it is the walls' outline (gaps up to 4 m bridged), or the convex hull of the wall endpoints when they stay open, as in the plugin. Speakers have a position, a height above the level, an aim and a profile. You also set grid spacing, receiver height, boundary offset, quality and the environment. `Probes` assert SPL/STI ranges at points.
+A spec describes what you set up in the plugin UI. Walls are detail lines with an STC value, and if you leave out `Boundary` it is the walls' outline (openings bridged), or the convex hull of the wall endpoints when they stay open, as in the plugin. Speakers have a position, a height above the level, an aim and a profile. You also set grid spacing, receiver height, boundary offset, quality and the environment. `Probes` assert SPL/STI ranges at points.
 
 ### Comparing with measurements
 

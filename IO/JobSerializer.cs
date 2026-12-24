@@ -13,7 +13,8 @@ namespace SoundCalcs.IO
     /// </summary>
     public static class JobSerializer
     {
-        private static readonly string JobsDir = Path.Combine(
+        /// <summary>Folder of the job files; tests point it elsewhere. <see cref="JobCleanup"/> deletes old ones.</summary>
+        public static string Folder { get; set; } = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "RK Tools", "SoundCalcs", "jobs");
 
@@ -25,15 +26,15 @@ namespace SoundCalcs.IO
 
         private static void EnsureDirectory()
         {
-            if (!Directory.Exists(JobsDir))
-                Directory.CreateDirectory(JobsDir);
+            if (!Directory.Exists(Folder))
+                Directory.CreateDirectory(Folder);
         }
 
         public static string GetInputPath(string jobId) =>
-            Path.Combine(JobsDir, $"{jobId}_input.json");
+            Path.Combine(Folder, $"{jobId}_input.json");
 
         public static string GetOutputPath(string jobId) =>
-            Path.Combine(JobsDir, $"{jobId}_output.json");
+            Path.Combine(Folder, $"{jobId}_output.json");
 
         public static void SaveInput(AcousticJobInput input)
         {
@@ -79,7 +80,7 @@ namespace SoundCalcs.IO
         public static AcousticJobOutput LoadLatestOutput()
         {
             EnsureDirectory();
-            string[] files = Directory.GetFiles(JobsDir, "*_output.json");
+            string[] files = Directory.GetFiles(Folder, "*_output.json");
             if (files.Length == 0) return null;
 
             string latest = files[0];
@@ -125,8 +126,8 @@ namespace SoundCalcs.IO
         /// </summary>
         public static AcousticJobOutput LoadLatestOutputForArea(string areaId)
         {
-            if (string.IsNullOrEmpty(areaId) || !Directory.Exists(JobsDir)) return null;
-            var files = new DirectoryInfo(JobsDir).GetFiles("*_output.json").OrderByDescending(f => f.LastWriteTimeUtc);
+            if (string.IsNullOrEmpty(areaId) || !Directory.Exists(Folder)) return null;
+            var files = new DirectoryInfo(Folder).GetFiles("*_output.json").OrderByDescending(f => f.LastWriteTimeUtc);
             string needle = "\"AreaId\": \"" + areaId + "\"";
             foreach (FileInfo f in files)
             {

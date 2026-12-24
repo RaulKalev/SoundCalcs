@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Linq;
+
 namespace SoundCalcs.Domain
 {
     /// <summary>
@@ -58,5 +61,25 @@ namespace SoundCalcs.Domain
         }
 
         public bool IsValid => LinkInstanceId > 0 && !string.IsNullOrEmpty(LinkName);
+
+        /// <summary>Whether both describe the same link in the same state (name, files, chosen IFC file).</summary>
+        public bool SameAs(LinkSelection o) =>
+            o != null && LinkInstanceId == o.LinkInstanceId && LinkName == o.LinkName && FilePath == o.FilePath &&
+            IsIfc == o.IsIfc && IfcFilePath == o.IfcFilePath && IfcFileOverride == o.IfcFileOverride;
+
+        /// <summary>
+        /// Gives the links just read from the model the IFC file chosen for them before: the selected link's own, else
+        /// the one kept in the list shown until now.
+        /// </summary>
+        public static void KeepIfcFiles(IEnumerable<LinkSelection> fresh, IEnumerable<LinkSelection> shown, LinkSelection selected)
+        {
+            var before = shown.ToList();
+            foreach (LinkSelection link in fresh)
+            {
+                LinkSelection known = selected != null && selected.LinkInstanceId == link.LinkInstanceId
+                    ? selected : before.FirstOrDefault(l => l.LinkInstanceId == link.LinkInstanceId);
+                if (known != null) link.IfcFileOverride = known.IfcFileOverride ?? "";
+            }
+        }
     }
 }

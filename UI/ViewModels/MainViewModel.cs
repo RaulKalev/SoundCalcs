@@ -56,7 +56,7 @@ namespace SoundCalcs.UI.ViewModels
             _wallLineGroups.CollectionChanged += OnInputCollectionChanged;
             _detectedRooms.CollectionChanged += OnInputCollectionChanged;
 
-            LoadProjectForCurrentDocument();
+            LoadProjectForCurrentDocument(inRevitContext: true);
 
             _loading = false;
             PreloadIfcFile();
@@ -205,7 +205,8 @@ namespace SoundCalcs.UI.ViewModels
         // The Revit document the open project belongs to (to recognise it after Save As)
         private Document _projectDocument;
 
-        private void LoadProjectForCurrentDocument()
+        /// <param name="inRevitContext">True inside a Revit command: the model can be read right away.</param>
+        private void LoadProjectForCurrentDocument(bool inRevitContext)
         {
             _projectDocument = _uiApp?.ActiveUIDocument?.Document;
             CurrentProject(out string key, out string name);
@@ -219,9 +220,44 @@ namespace SoundCalcs.UI.ViewModels
                 ProjectStore.Save(_project);
                 FileLogger.Log($"Layout from settings.json moved into project '{name}' as '{_project.ActiveArea.Name}'.");
             }
+            ShowLinks(null);   // the previous document's
             ApplyArea(_project.ActiveArea);
             RefreshAreaItems();
             OnPropertyChanged(nameof(ProjectName));
+            if (inRevitContext) ReadOpenedModel(_projectDocument);
+            else _dispatcher.Enqueue(uiApp => ReadOpenedModel(uiApp.ActiveUIDocument?.Document));
+        }
+
+        /// <summary>
+        /// Reads what a project just opened needs from its model: the links to list, and which results the areas
+        /// stored in it use. Then old runs that nothing uses are deleted in the background. Must run in Revit's context.
+        /// </summary>
+        private void ReadOpenedModel(Document doc)
+        {
+            if (doc == null || _projectDocument == null || !doc.Equals(_projectDocument)) return;   // switched again
+            UpdateLinksFrom(doc);
+            if (RememberStoredAreas(doc) && (_project.ModelJobIds.Count > 0 || ProjectStore.Exists(_project.ProjectKey)))
+                ProjectStore.Save(_project);
+
+            var inUse = _project.Areas.Select(a => a.LastJobId).Concat(_project.ModelJobIds ?? new List<string>()).ToList();
+            System.Threading.Tasks.Task.Run(() => JobCleanup.Run(DateTime.UtcNow, inUse));
+        }
+
+        /// <summary>
+        /// Records the runs used by the areas stored in the model, so their results are never cleaned up. Returns
+        /// whether there was anything new; false also when the model cannot be read (its runs then all stay).
+        /// </summary>
+        private bool RememberStoredAreas(Document doc)
+        {
+            try
+            {
+                return _project.RememberModelJobs(JobCleanup.JobIdsIn(ProjectModelStorage.Read(doc)?.Json));
+            }
+            catch (Exception ex)
+            {
+                FileLogger.Log($"The areas stored in the model could not be read: {ex.Message}");
+                return false;
+            }
         }
 
         /// <summary>
@@ -253,7 +289,7 @@ namespace SoundCalcs.UI.ViewModels
                 return;
             }
             ClearUndo();
-            LoadProjectForCurrentDocument();
+            LoadProjectForCurrentDocument(inRevitContext: false);
             StatusMessage = $"Project '{name}': area '{_project.ActiveArea.Name}'.";
         }
 
@@ -597,6 +633,13 @@ namespace SoundCalcs.UI.ViewModels
                 if (doc == null) { SetStatusFromRevitThread("No active document."); return; }
                 try
                 {
+                    // The results of the copy being replaced (an older version of the file still has it) and of the new one stay
+                    _uiDispatcher?.Invoke(() =>
+                    {
+                        RememberStoredAreas(doc);
+                        _project.RememberModelJobs(JobCleanup.JobIdsIn(json));
+                        ProjectStore.Save(_project);
+                    });
                     bool ok = ProjectModelStorage.Write(doc, json, out string error);
                     SetStatusFromRevitThread(ok
                         ? $"{count} area(s) stored in '{doc.Title}'. Save the model (and synchronise) so others get them; results stay on this computer."
@@ -642,8 +685,10 @@ namespace SoundCalcs.UI.ViewModels
             if (stored == null) { StatusMessage = "The stored areas could not be read."; return; }
             stored.Normalise();
 
+            _project.RememberModelJobs(JobCleanup.JobIdsIn(json));
             SaveSettingsCore();
             string before = ProjectStore.Serialize(_project);
+            stored.RememberModelJobs(_project.ModelJobIds);
             // The copy belongs to this document now (whatever path it was stored from)
             stored.ProjectKey = _project.ProjectKey;
             stored.ProjectName = _project.ProjectName;
@@ -890,6 +935,28 @@ namespace SoundCalcs.UI.ViewModels
             set { _availableLinks = value; OnPropertyChanged(nameof(AvailableLinks)); }
         }
 
+        // Whether the open document's links have been read, and whether the list is being filled right now
+        private bool _linksRead, _fillingLinks;
+
+        /// <summary>Shown in place of an empty list, once the model has been read.</summary>
+        public string LinksNote => _linksRead && AvailableLinks.Count == 0
+            ? "No linked models found. Link the architectural model in Revit; it is listed here when you come back to this window."
+            : "";
+
+        /// <summary>
+        /// The selected link's entry in the list, or null when none is selected or it is not in the model any more.
+        /// The list selects by reference, while <see cref="SelectedLink"/> belongs to the area.
+        /// </summary>
+        public LinkSelection ListedLink
+        {
+            get => AvailableLinks.FirstOrDefault(l => l.LinkInstanceId == _selectedLink.LinkInstanceId);
+            set
+            {
+                if (_fillingLinks) return;   // the list drops its selection while it is emptied
+                SelectedLink = (LinkSelection)value?.Clone();
+            }
+        }
+
         private LinkSelection _selectedLink = new LinkSelection();
         public LinkSelection SelectedLink
         {
@@ -898,6 +965,7 @@ namespace SoundCalcs.UI.ViewModels
             {
                 _selectedLink = value ?? new LinkSelection();
                 OnPropertyChanged(nameof(SelectedLink));
+                OnPropertyChanged(nameof(ListedLink));
                 OnPropertyChanged(nameof(SelectedLinkIsIfc));
                 OnPropertyChanged(nameof(IfcFileOverride));
                 OnPropertyChanged(nameof(IfcFileStatus));
@@ -921,6 +989,7 @@ namespace SoundCalcs.UI.ViewModels
             {
                 if (_selectedLink == null) return;
                 _selectedLink.IfcFileOverride = value?.Trim().Trim('"') ?? "";
+                if (ListedLink != null) ListedLink.IfcFileOverride = _selectedLink.IfcFileOverride;   // stays when another link is looked at
                 OnPropertyChanged(nameof(IfcFileOverride));
                 OnPropertyChanged(nameof(IfcFileStatus));
                 PreloadIfcFile();
@@ -2444,22 +2513,70 @@ namespace SoundCalcs.UI.ViewModels
             StatusMessage = "Collecting linked models...";
             Document doc = _uiApp.ActiveUIDocument?.Document;
             if (doc == null) { StatusMessage = "No active document."; return; }
+            if (!UpdateLinksFrom(doc)) { StatusMessage = "The linked models could not be read (details in the log)."; return; }
 
-            var collector = new RevitDataCollector(doc);
-            List<LinkSelection> links = collector.GetAvailableLinks();
-
-            int selectedId = SelectedLink?.LinkInstanceId ?? -1;
-            AvailableLinks.Clear();
-            foreach (LinkSelection link in links)
-                AvailableLinks.Add(link);
-            LinkSelection same = links.FirstOrDefault(l => l.LinkInstanceId == selectedId);
-            if (same != null)
+            string gone = "";
+            if (SelectedLink.IsValid && ListedLink == null)
             {
-                same.IfcFileOverride = SelectedLink.IfcFileOverride;   // the file chosen for this link stays
-                SelectedLink = same;
+                gone = $" '{SelectedLink.LinkName}' is not in the model any more.";
+                SelectedLink = null;
             }
+            StatusMessage = $"Found {AvailableLinks.Count} linked model(s).{gone}";
+        }
 
-            StatusMessage = $"Found {links.Count} linked model(s).";
+        /// <summary>
+        /// Brings the links list up to date without a message, when Revit gets to it (the window came to the front).
+        /// </summary>
+        public void UpdateLinks()
+        {
+            if (_isRunning || _runQueue != null) return;
+            _dispatcher.Enqueue(uiApp =>
+            {
+                Document doc = uiApp.ActiveUIDocument?.Document;
+                if (doc == null || _projectDocument == null || !doc.Equals(_projectDocument)) return;
+                if (!_isRunning && _runQueue == null) UpdateLinksFrom(doc);
+            });
+        }
+
+        /// <summary>Lists the links of <paramref name="doc"/>; the selected one keeps its chosen IFC file.</summary>
+        private bool UpdateLinksFrom(Document doc)
+        {
+            try
+            {
+                List<LinkSelection> links = new RevitDataCollector(doc).GetAvailableLinks();
+                LinkSelection.KeepIfcFiles(links, AvailableLinks, SelectedLink);
+                _uiDispatcher.Invoke(() => ShowLinks(links));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                FileLogger.Log($"The linked models could not be read: {ex}");
+                return false;
+            }
+        }
+
+        /// <summary>Fills the links list when it changed; null = not read yet (another document was opened).</summary>
+        private void ShowLinks(List<LinkSelection> links)
+        {
+            _linksRead = links != null;
+            links = links ?? new List<LinkSelection>();
+            bool same = links.Count == AvailableLinks.Count && links.Zip(AvailableLinks, (a, b) => a.SameAs(b)).All(x => x);
+            if (!same)
+            {
+                _fillingLinks = true;
+                try
+                {
+                    AvailableLinks.Clear();
+                    foreach (LinkSelection link in links) AvailableLinks.Add(link);
+                }
+                finally { _fillingLinks = false; }
+            }
+            OnPropertyChanged(nameof(LinksNote));
+
+            // The area's link as the model has it now (a reloaded link can have another path)
+            LinkSelection current = ListedLink;
+            if (current != null && !current.SameAs(SelectedLink)) SelectedLink = (LinkSelection)current.Clone();
+            else OnPropertyChanged(nameof(ListedLink));
         }
 
         /// <summary>Save settings to disk and update the status bar.</summary>

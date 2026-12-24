@@ -51,8 +51,13 @@ namespace SoundCalcs.UI
             {
                 if (e.PropertyName == nameof(MainViewModel.ProjectName)) UpdateDocumentTitle();
             };
-            // Revit may have another document active when the window comes back: open that project's areas
-            Activated += (s, e) => _vm.CheckActiveDocument();
+            // Revit may have another document active when the window comes back: open that project's areas. Links may
+            // have been added or removed meanwhile.
+            Activated += (s, e) =>
+            {
+                _vm.CheckActiveDocument();
+                _vm.UpdateLinks();
+            };
 
             // Wire speaker rotation: viewer drag → ViewModel → Revit ExtensibleStorage
             AcousticViewer.OnSpeakerRotated = (elementId, angleDeg) =>

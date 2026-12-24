@@ -552,7 +552,7 @@
                                     Margin="2,0"
                                     AutomationProperties.Name="Linked models"
                                     ItemsSource="{Binding AvailableLinks}"
-                                    SelectedItem="{Binding SelectedLink}"
+                                    SelectedItem="{Binding ListedLink}"
                                     Style="{StaticResource MasterList}">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
@@ -586,8 +586,9 @@
                                 <TextBlock
                                     Margin="14,6,14,8"
                                     Style="{StaticResource Type.Caption}"
-                                    Text="No linked models found. Link the architectural model in Revit, then press Refresh."
-                                    Visibility="{Binding AvailableLinks.Count, Converter={StaticResource CountToVis}, ConverterParameter=Invert}" />
+                                    Text="{Binding LinksNote}"
+                                    TextWrapping="Wrap"
+                                    Visibility="{Binding LinksNote, Converter={StaticResource NotEmptyToVis}}" />
                                 <!--  IFC link (experimental): where the exact wall lines come from  -->
                                 <StackPanel Margin="14,6,8,8" Visibility="{Binding SelectedLinkIsIfc, Converter={StaticResource BoolToVis}}">
                                     <TextBlock

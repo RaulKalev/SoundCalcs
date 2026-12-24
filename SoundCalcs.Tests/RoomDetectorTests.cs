@@ -208,11 +208,85 @@ namespace SoundCalcs.Tests
             Assert.False(b.ContainsPoint(new Vec2(12, 12)));
         }
 
-        [Fact]
-        public void Boundary_WithAWideOpening_IsTheHull()
+        [Theory]
+        [InlineData(4.5)]
+        [InlineData(6.0)]
+        [InlineData(11.5)]   // the whole front from x = 4 to just before the corner
+        public void Boundary_WithAWideOpening_IsStillTheBuilding(double gapM)
         {
-            var w = OpenLShape(6);
-            Assert.Equal(224, new RoomPolygon { Vertices = JobInputBuilder.BoundaryFromWalls(w) }.Area, 6);
+            foreach (double angle in new[] { 0, 0.6 })
+            {
+                var b = new RoomPolygon { Vertices = JobInputBuilder.BoundaryFromWalls(Transform(OpenLShape(gapM), angle, 500, -300)) };
+                Assert.InRange(b.Area, 189, 193);   // the hull is 224
+                Assert.False(b.ContainsPoint(Rot(new Vec2(12, 12), angle, 500, -300)));    // the notch is outside
+                Assert.True(b.ContainsPoint(Rot(new Vec2(7, 0.5), angle, 500, -300)));     // behind the opening
+            }
+        }
+
+        /// <summary>A U-shaped building (912 m²) around a 16 × 18 m courtyard whose right wall is given.</summary>
+        static List<WallSegment2D> UShape(WallSegment2D courtyardWall) => new List<WallSegment2D>
+        {
+            W(0, 0, 40, 0), W(40, 0, 40, 30), W(40, 30, 28, 30), W(28, 12, 12, 12), W(12, 12, 12, 30),
+            W(12, 30, 0, 30), W(0, 30, 0, 0), W(12, 0, 12, 12), W(28, 0, 28, 12), courtyardWall
+        };
+
+        [Theory]
+        [InlineData(20)]
+        [InlineData(24)]
+        public void Boundary_WithAWideOpeningOnTheCourtyard_LeavesTheCourtyardOutside(double wallEndsAtY)
+        {
+            // The courtyard's right wall is missing from there up to its corner
+            var b = new RoomPolygon { Vertices = JobInputBuilder.BoundaryFromWalls(UShape(W(28, 12, 28, wallEndsAtY))) };
+            Assert.InRange(b.Area, 910, 914);
+            Assert.False(b.ContainsPoint(new Vec2(20, 20)));
+            Assert.True(b.ContainsPoint(new Vec2(29, 28)));   // behind the opening
+        }
+
+        [Fact]
+        public void Boundary_KeepsTheRoomBehindAWideOpening_WhenWallsInsideCloseBehindIt()
+        {
+            // A 3.5 m deep lobby whose 10 m glass front is missing: the way round behind it is shorter than the front
+            var w = new List<WallSegment2D>
+            {
+                W(0, 0, 3, 0), W(13, 0, 20, 0), W(20, 0, 20, 12), W(20, 12, 0, 12), W(0, 12, 0, 0), W(0, 3.5, 20, 3.5)
+            };
+            var b = new RoomPolygon { Vertices = JobInputBuilder.BoundaryFromWalls(w) };
+            Assert.Equal(240, b.Area, 6);
+        }
+
+        [Fact]
+        public void Boundary_KeepsTheRoomsBehindAnOuterWallThatStandsAlone()
+        {
+            // The left end wall is missing: without it, only the bottom wall itself would be left of the bottom room
+            var w = new List<WallSegment2D>
+            {
+                W(0, 0, 30, 0), W(20, 0, 20, 10), W(30, 0, 30, 20), W(30, 20, 0, 20), W(0, 20, 0, 10), W(0, 10, 30, 10)
+            };
+            var b = new RoomPolygon { Vertices = JobInputBuilder.BoundaryFromWalls(w) };
+            Assert.Equal(600, b.Area, 6);
+        }
+
+        [Fact]
+        public void Boundary_OfClosedWalls_KeepsALongDoubleLineWallOutside()
+        {
+            // The closed L with a 3 m screen wall drawn as a thin box standing out of its short side
+            var w = new List<WallSegment2D>
+            {
+                W(0, 0, 16, 0), W(16, 0, 16, 8), W(16, 8, 8, 8), W(8, 8, 8, 16), W(8, 16, 0, 16), W(0, 16, 0, 0),
+                W(16, 4, 19, 4), W(19, 4, 19, 4.4), W(19, 4.4, 16, 4.4)
+            };
+            Assert.Equal(192 + 3 * 0.4, new RoomPolygon { Vertices = JobInputBuilder.BoundaryFromWalls(w) }.Area, 6);
+        }
+
+        [Fact]
+        public void Boundary_WithAWallStandingFreeOutside_IsNotTheHull()
+        {
+            // A fence 5 m off the short side of the L: the boundary reaches it, the notch stays outside
+            var w = OpenLShape(0);
+            w.Add(W(21, 1, 21, 7));
+            var b = new RoomPolygon { Vertices = JobInputBuilder.BoundaryFromWalls(w) };
+            Assert.False(b.ContainsPoint(new Vec2(12, 12)));
+            Assert.True(b.ContainsPoint(new Vec2(1, 1)) && b.ContainsPoint(new Vec2(15, 1)) && b.ContainsPoint(new Vec2(1, 15)));
         }
 
         [Fact]

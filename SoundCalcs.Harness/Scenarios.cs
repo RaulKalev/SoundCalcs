@@ -123,6 +123,7 @@ namespace SoundCalcs.Harness
                 SelectedRoom(),
                 RoomHeightAndNoise(),
                 OpenOutline(),
+                WideOpening(),
                 DirectivityData(),
                 ReverberantRoom(),
                 RoomShape(),
@@ -1130,6 +1131,50 @@ namespace SoundCalcs.Harness
                     ctx.Assert("points right behind the undetected glass front",
                         pts.Any(r => r.Position.X > 4 && r.Position.X < 7 && r.Position.Y < 1), "");
                     ctx.Assert("bridged gaps add no walls", run.Input.Walls.Count == run.Spec.Walls.Count,
+                        $"{run.Input.Walls.Count} walls, {run.Spec.Walls.Count} drawn");
+                }
+            };
+        }
+
+        // -----------------------------------------------------------------
+        // 5e4. A building with a wide opening in its detected outer walls
+        // -----------------------------------------------------------------
+        static Scenario WideOpening()
+        {
+            WallSpec Wall(double x1, double y1, double x2, double y2, string type = "concrete_200") =>
+                new WallSpec { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, WallType = type };
+            SpeakerSpec Speaker(double x, double y) =>
+                new SpeakerSpec { X = x, Y = y, HeightM = 3.0, Profile = ScenarioSpec.Cone(90, 60, -12) };
+            var spec = new ScenarioSpec
+            {
+                Name = "wide_opening",
+                Description = "U-shaped 600 m² building around a courtyard, with two glass fronts missing from the detected " +
+                              "walls: 10 m in the bottom wall, with a 4 m deep lobby behind it, and 8 m in the courtyard's " +
+                              "left wall. The boundary must keep the courtyard outside and the lobby inside.",
+                Walls =
+                {
+                    Wall(0, 0, 10, 0), Wall(20, 0, 30, 0), Wall(30, 0, 30, 24), Wall(30, 24, 20, 24), Wall(20, 24, 20, 12),
+                    Wall(20, 12, 10, 12), Wall(10, 12, 10, 15), Wall(10, 23, 10, 24), Wall(10, 24, 0, 24), Wall(0, 24, 0, 0),
+                    Wall(0, 4, 30, 4, "stud_single")
+                },
+                Speakers = { Speaker(15, 2), Speaker(5, 8), Speaker(15, 8), Speaker(25, 8), Speaker(5, 18), Speaker(25, 18) }
+            };
+
+            return new Scenario
+            {
+                Spec = spec,
+                Checks = (run, ctx) =>
+                {
+                    ctx.Near("the boundary is the building, not the convex hull (720 m²)",
+                        run.Input.Rooms.Sum(r => r.EffectiveAreaM2), 600, 3, " m²");
+                    var pts = run.Input.Receivers;
+                    int courtyard = pts.Count(r => r.Position.X > 10 && r.Position.X < 20 && r.Position.Y > 12);
+                    ctx.Assert("no listener points in the courtyard", courtyard == 0 && pts.Count > 0, $"{courtyard} of {pts.Count} points");
+                    ctx.Assert("points in the lobby behind the missing front",
+                        pts.Any(r => r.Position.X > 11 && r.Position.X < 19 && r.Position.Y < 1), "");
+                    ctx.Assert("points behind the missing courtyard front",
+                        pts.Any(r => r.Position.X > 9 && r.Position.X < 10 && r.Position.Y > 16 && r.Position.Y < 22), "");
+                    ctx.Assert("bridged openings add no walls", run.Input.Walls.Count == run.Spec.Walls.Count,
                         $"{run.Input.Walls.Count} walls, {run.Spec.Walls.Count} drawn");
                 }
             };

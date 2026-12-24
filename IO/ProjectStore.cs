@@ -49,6 +49,9 @@ namespace SoundCalcs.IO
             return Directory.GetFiles(Folder, "*_" + Hash(projectKey) + ".json").FirstOrDefault() ?? path;
         }
 
+        /// <summary>Whether a project is stored for this key.</summary>
+        public static bool Exists(string projectKey) => File.Exists(ExistingPath(projectKey));
+
         /// <summary>The stored project, or null when there is none (or it cannot be read; it is then kept as .bad.json).</summary>
         public static SoundCalcsProject Load(string projectKey)
         {
