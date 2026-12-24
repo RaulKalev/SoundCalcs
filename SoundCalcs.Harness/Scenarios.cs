@@ -1649,6 +1649,9 @@ namespace SoundCalcs.Harness
                         $"{CheckContext.F(Late(cone, 5))} dB, {CheckContext.F(Late(cone, 6))} dB");
                     double Back(ScenarioRun rr) => rr.Output.Results.Where(r => r.Position.X > 20).Average(r => r.Sti);
                     ctx.Assert("so speech is clearer at the back, where the columns aim", Back(run) > Back(cone) + 0.01, $"STI {Back(run):0.000}, with the cone {Back(cone):0.000}");
+
+                    // A column's coverage takes two lines in the report's table of speaker types
+                    ReportChecks.HeadingsKeepTheirContent(run, ctx);
                 }
             };
         }
