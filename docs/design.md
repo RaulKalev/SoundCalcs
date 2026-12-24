@@ -50,6 +50,10 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - **Validation is inline**: a value out of range or not a number turns the field red and replaces the hint under
   its label with what to enter (`FieldHint`); an octave-band table shows the first bad band on a line under it.
   The typed value stays as typed, and the Run checklist blocks until it is fixed.
+- The Walls table's *Insulation* column shows the wall type's STC, or the Rw of values the user entered. The card under
+  it holds the selected walls' R (dB) per octave band: the type's typical values until one is typed or *Paste* reads
+  them from the clipboard (octaves, or 1/3 octaves that are combined). *Use type values* and choosing a wall type go
+  back to the type's; *Paste* and *Use type values* offer Undo.
 - The Speakers table shows each type's response preset and coverage model; the card under it edits the selected
   type: speaker library, sensitivity and tap power (which calculate the SPL column), tilt of wall speakers, directivity
   CSV, then response (dB) and datasheet coverage (°) per band, one field per band. The card scrolls inside itself so
@@ -100,7 +104,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   motion the view jumps and does not glide. Hovering an aimable speaker shows a halo and *Drag to aim*; while
   dragging, the live angle.
 - **Wall info**: clicking a wall line (within 6 DIP, a click rather than a drag; speakers win) opens a floating card
-  beside the point with the group's name, wall type, STC, surface, height, the clicked segment's length and
+  beside the point with the group's name, wall type, sound insulation (STC, or Rw of entered values), surface, height, the clicked segment's length and
   thickness, and the group's segment count and total length. The group is drawn in the accent colour, the clicked
   segment stronger. The card follows the plan while it pans or zooms; Esc, its close button or a click on empty
   plan closes it.

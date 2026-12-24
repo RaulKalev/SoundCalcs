@@ -1332,7 +1332,7 @@ namespace SoundCalcs.UI
             WallCardTitle.ToolTip = WallCardTitle.Text;
             WallCardSubtitle.Text = g.UserEdited == false ? "Wall group · type estimated" : "Wall group";
             WallCardType.Text = type.DisplayName;
-            WallCardStc.Text = type.StcRating.ToString();
+            WallCardStc.Text = g.RatingText + (g.HasOwnInsulation ? " (your values)" : "");
             WallCardSurface.Text = HeatmapMath.WallSurfaceLabel(type.Surface);
             WallCardHeight.Text = g.HeightM > 0 ? $"{g.HeightM:F2} m (low wall)" : "Full height";
 

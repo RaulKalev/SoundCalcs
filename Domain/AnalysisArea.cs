@@ -205,6 +205,7 @@ namespace SoundCalcs.Domain
             foreach (WallLineGroup g in a.WallGroups ?? new List<WallLineGroup>())
             {
                 sb.Append("W:"); S(g.WallType?.Key); N(g.HeightM); S(g.IsObstacle.ToString());
+                B(g.EffectiveInsulation);   // the type's own too: results from before a type's values changed are out of date
                 foreach (WallSegment2D seg in g.Segments) { P(seg.Start); P(seg.End); N(seg.ThicknessM); N(seg.HeightM); N(seg.BaseElevationM); }
             }
             foreach (SpeakerTypeGroup g in a.SpeakerGroups ?? new List<SpeakerTypeGroup>())

@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using Newtonsoft.Json;
 
 namespace SoundCalcs.Domain
 {
     /// <summary>
-    /// Describes an acoustic wall type: its STC (Sound Transmission Class) rating for
-    /// sound passing through, and its surface material for sound reflecting off it.
+    /// Describes an acoustic wall type: its sound insulation per octave band (and the STC rating it is named after)
+    /// for sound passing through, and its surface material for sound reflecting off it.
     /// </summary>
     public class WallTypeInfo
     {
@@ -14,19 +16,23 @@ namespace SoundCalcs.Domain
         public string DisplayName { get; }
         public int StcRating { get; }
 
+        /// <summary>Laboratory sound reduction index R per octave band, dB (125 Hz … 8 kHz).</summary>
+        public double[] InsulationByBand { get; }
+
         /// <summary>Surface material used for reflections and the RT60 estimate.</summary>
         public WallAbsorptionPreset Surface { get; }
 
         /// <summary>Per-octave-band absorption coefficients of <see cref="Surface"/>.</summary>
         public double[] AbsorptionByBand => OctaveBands.AbsorptionPresets[Surface];
 
-        public WallTypeInfo(string key, string displayName, int stcRating,
-            WallAbsorptionPreset surface = WallAbsorptionPreset.Drywall)
+        /// <param name="insulation">R per octave band; null = the contour of the rating.</param>
+        public WallTypeInfo(string key, string displayName, int stcRating, WallAbsorptionPreset surface, double[] insulation = null)
         {
             Key = key;
             DisplayName = displayName;
             StcRating = stcRating;
             Surface = surface;
+            InsulationByBand = insulation ?? WallInsulation.FromRating(stcRating);
         }
 
         public override string ToString() => DisplayName;
@@ -35,37 +41,50 @@ namespace SoundCalcs.Domain
     }
 
     /// <summary>
-    /// Catalogue of common wall types with STC ratings.
+    /// Catalogue of common wall types: STC rating and laboratory R per octave band (125 Hz … 8 kHz).
+    ///
+    /// Each curve has the shape of its kind of wall, moved up or down by the same dB in every band until its rating
+    /// (<see cref="WallInsulation.Rating"/>) is the type's. The shapes:
+    /// - Glass: the generic values of EN 12758 (6 mm float, 10 mm laminated, 4-(6…16)-4) and, for the curtain wall and
+    ///   acoustic glass, a measured 6-16-8.8 acoustic laminated unit, all from the Pilkington Optiphon leaflet.
+    /// - Stud walls: UFC 3-450-01 (TM 5-805-4) table 4-6: one or two boards a side, staggered studs, and its additions for
+    ///   mineral wool and for decoupled boards.
+    /// - Doors and the movable partition: NBS Monograph 77 (1964), panels 633, 632, 639 and 650.
+    /// - Concrete, block and brick: calculated, not measured. Mass law below the critical frequency, Cremer's equation
+    ///   above it with the damping of a laboratory wall. The brick with a cavity takes the solid brick's shape.
+    /// - Fabric curtain: the rating's contour. 8 kHz repeats 4 kHz where a source stops there.
     /// </summary>
     public static class WallTypeCatalog
     {
+        private static double[] R(params double[] byBand) => byBand;
+
         public static readonly List<WallTypeInfo> All = new List<WallTypeInfo>
         {
-            new WallTypeInfo("concrete_200",     "200mm Concrete — STC 55",               55, WallAbsorptionPreset.Concrete),
-            new WallTypeInfo("concrete_150",     "150mm Concrete — STC 50",               50, WallAbsorptionPreset.Concrete),
-            new WallTypeInfo("cmu_200",          "200mm CMU Block — STC 50",              50, WallAbsorptionPreset.Brick),
-            new WallTypeInfo("cmu_200_plaster",  "200mm CMU + Plaster — STC 55",          55, WallAbsorptionPreset.Concrete),
-            new WallTypeInfo("brick_230",        "230mm Brick — STC 52",                  52, WallAbsorptionPreset.Brick),
-            new WallTypeInfo("brick_double",     "Double Brick + Cavity — STC 58",        58, WallAbsorptionPreset.Brick),
-            new WallTypeInfo("stud_single",      "Single Stud 1×GWB — STC 35",           35, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("stud_single_2gwb", "Single Stud 2×GWB — STC 40",           40, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("stud_insulated",   "Single Stud Insulated 1×GWB — STC 42", 42, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("stud_insul_2gwb",  "Single Stud Insulated 2×GWB — STC 50", 50, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("stud_double",      "Double Stud 2×GWB — STC 55",           55, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("stud_staggered",   "Staggered Stud Insulated — STC 52",    52, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("metal_stud",       "Metal Stud 1×GWB — STC 38",            38, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("metal_stud_2gwb",  "Metal Stud 2×GWB — STC 45",            45, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("metal_insul_2gwb", "Metal Stud Insulated 2×GWB — STC 52",  52, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("glass_single",     "Single Glazing 6mm — STC 28",          28, WallAbsorptionPreset.Glass),
-            new WallTypeInfo("glass_double",     "Double Glazing — STC 33",               33, WallAbsorptionPreset.Glass),
-            new WallTypeInfo("glass_laminated",  "Laminated Glass 10mm — STC 36",         36, WallAbsorptionPreset.Glass),
-            new WallTypeInfo("glass_curtain",    "Curtain Wall / IGU — STC 38",          38, WallAbsorptionPreset.Glass),
-            new WallTypeInfo("glass_acoustic",   "Acoustic Glass — STC 42",              42, WallAbsorptionPreset.Glass),
-            new WallTypeInfo("door_hollow",      "Hollow Core Door — STC 20",             20, WallAbsorptionPreset.Wood),
-            new WallTypeInfo("door_solid",       "Solid Core Door — STC 30",              30, WallAbsorptionPreset.Wood),
-            new WallTypeInfo("door_acoustic",    "Acoustic Door — STC 40",                40, WallAbsorptionPreset.Wood),
-            new WallTypeInfo("partition_movable","Movable Partition — STC 42",            42, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("curtain_fabric",   "Fabric Curtain / Drape — STC 10",      10, WallAbsorptionPreset.Curtain),
+            new WallTypeInfo("concrete_200",     "200mm Concrete — STC 55",               55, WallAbsorptionPreset.Concrete, R(37, 45, 52, 59, 66, 71, 71)),
+            new WallTypeInfo("concrete_150",     "150mm Concrete — STC 50",               50, WallAbsorptionPreset.Concrete, R(33, 39, 46, 54, 61, 67, 67)),
+            new WallTypeInfo("cmu_200",          "200mm CMU Block — STC 50",              50, WallAbsorptionPreset.Brick, R(34, 38, 46, 53, 60, 61, 61)),
+            new WallTypeInfo("cmu_200_plaster",  "200mm CMU + Plaster — STC 55",          55, WallAbsorptionPreset.Concrete, R(39, 44, 51, 59, 65, 65, 65)),
+            new WallTypeInfo("brick_230",        "230mm Brick — STC 52",                  52, WallAbsorptionPreset.Brick, R(35, 41, 49, 56, 62, 62, 62)),
+            new WallTypeInfo("brick_double",     "Double Brick + Cavity — STC 58",        58, WallAbsorptionPreset.Brick, R(41, 47, 55, 62, 68, 68, 68)),
+            new WallTypeInfo("stud_single",      "Single Stud 1×GWB — STC 35",           35, WallAbsorptionPreset.Drywall, R(16, 25, 33, 39, 45, 43, 47)),
+            new WallTypeInfo("stud_single_2gwb", "Single Stud 2×GWB — STC 40",           40, WallAbsorptionPreset.Drywall, R(21, 31, 39, 45, 43, 45, 49)),
+            new WallTypeInfo("stud_insulated",   "Single Stud Insulated 1×GWB — STC 42", 42, WallAbsorptionPreset.Drywall, R(22, 32, 41, 47, 54, 53, 56)),
+            new WallTypeInfo("stud_insul_2gwb",  "Single Stud Insulated 2×GWB — STC 50", 50, WallAbsorptionPreset.Drywall, R(29, 40, 49, 55, 54, 57, 60)),
+            new WallTypeInfo("stud_double",      "Double Stud 2×GWB — STC 55",           55, WallAbsorptionPreset.Drywall, R(34, 45, 55, 61, 59, 62, 65)),
+            new WallTypeInfo("stud_staggered",   "Staggered Stud Insulated — STC 52",    52, WallAbsorptionPreset.Drywall, R(31, 42, 52, 59, 66, 65, 68)),
+            new WallTypeInfo("metal_stud",       "Metal Stud 1×GWB — STC 38",            38, WallAbsorptionPreset.Drywall, R(19, 28, 36, 42, 48, 46, 50)),
+            new WallTypeInfo("metal_stud_2gwb",  "Metal Stud 2×GWB — STC 45",            45, WallAbsorptionPreset.Drywall, R(26, 36, 44, 50, 48, 50, 54)),
+            new WallTypeInfo("metal_insul_2gwb", "Metal Stud Insulated 2×GWB — STC 52",  52, WallAbsorptionPreset.Drywall, R(31, 42, 51, 57, 56, 59, 62)),
+            new WallTypeInfo("glass_single",     "Single Glazing 6mm — STC 28",          28, WallAbsorptionPreset.Glass, R(15, 20, 27, 32, 24, 29, 29)),
+            new WallTypeInfo("glass_double",     "Double Glazing — STC 33",               33, WallAbsorptionPreset.Glass, R(25, 21, 29, 39, 41, 35, 35)),
+            new WallTypeInfo("glass_laminated",  "Laminated Glass 10mm — STC 36",         36, WallAbsorptionPreset.Glass, R(26, 28, 35, 35, 37, 46, 46)),
+            new WallTypeInfo("glass_curtain",    "Curtain Wall / IGU — STC 38",          38, WallAbsorptionPreset.Glass, R(20, 27, 36, 47, 47, 53, 53)),
+            new WallTypeInfo("glass_acoustic",   "Acoustic Glass — STC 42",              42, WallAbsorptionPreset.Glass, R(24, 31, 40, 51, 51, 57, 57)),
+            new WallTypeInfo("door_hollow",      "Hollow Core Door — STC 20",             20, WallAbsorptionPreset.Wood, R(15, 20, 24, 19, 18, 22, 22)),
+            new WallTypeInfo("door_solid",       "Solid Core Door — STC 30",              30, WallAbsorptionPreset.Wood, R(27, 27, 27, 26, 35, 41, 41)),
+            new WallTypeInfo("door_acoustic",    "Acoustic Door — STC 40",                40, WallAbsorptionPreset.Wood, R(32, 36, 37, 37, 45, 49, 49)),
+            new WallTypeInfo("partition_movable","Movable Partition — STC 42",            42, WallAbsorptionPreset.Drywall, R(21, 31, 43, 50, 51, 58, 58)),
+            new WallTypeInfo("curtain_fabric",   "Fabric Curtain / Drape — STC 10",      10, WallAbsorptionPreset.Curtain, R(0, 1, 8, 11, 12, 12, 12)),
             new WallTypeInfo("open",             "Open (No Wall) — STC 0",                 0, WallAbsorptionPreset.Open),
         };
 
@@ -100,11 +119,12 @@ namespace SoundCalcs.Domain
     /// </summary>
     public class WallLineGroup
     {
-        /// <summary>A copy with its own segments (the wall type is a shared catalog entry).</summary>
+        /// <summary>A copy with its own segments and values (the wall type is a shared catalog entry).</summary>
         public WallLineGroup Clone()
         {
             var c = (WallLineGroup)MemberwiseClone();
             c.Segments = (Segments ?? new List<WallSegment2D>()).Select(s => s.Clone()).ToList();
+            c.InsulationByBand = (double[])InsulationByBand?.Clone();
             return c;
         }
 
@@ -128,13 +148,36 @@ namespace SoundCalcs.Domain
         public WallTypeInfo WallType { get; set; } = WallTypeCatalog.Default;
 
         /// <summary>
+        /// The laboratory sound reduction index R per octave band the user entered for these walls (from a datasheet or
+        /// test report), dB; null = the wall type's values. The surface material always comes from the type.
+        /// </summary>
+        public double[] InsulationByBand { get; set; }
+
+        /// <summary>Whether the entered values count (an opening insulates nothing, whatever was entered before).</summary>
+        [JsonIgnore]
+        public bool HasOwnInsulation => WallInsulation.IsValid(InsulationByBand) && !JobInputBuilder.IsOpening(WallType);
+
+        /// <summary>R per octave band the calculation uses, before its allowance for flanking.</summary>
+        [JsonIgnore]
+        public double[] EffectiveInsulation =>
+            HasOwnInsulation ? InsulationByBand : WallType?.InsulationByBand ?? WallInsulation.FromRating(0);
+
+        /// <summary>The single number of <see cref="EffectiveInsulation"/>: the type's STC, or Rw of the entered values.</summary>
+        [JsonIgnore]
+        public int Rating => HasOwnInsulation ? WallInsulation.Rating(InsulationByBand) : WallType?.StcRating ?? 0;
+
+        /// <summary>The rating with the name of its scale: "STC 55", or "Rw 48" for entered values.</summary>
+        [JsonIgnore]
+        public string RatingText => (HasOwnInsulation ? "Rw " : "STC ") + Rating.ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>
         /// Columns and other small free-standing solids: their outlines block sound and close the gaps partitions
         /// leave at them, but they are no mirrors (no image sources) and don't shape the analysis boundary.
         /// </summary>
         public bool IsObstacle { get; set; }
 
         /// <summary>
-        /// True once the user set the wall type or height; false while they are the detection's guess (detecting
+        /// True once the user set the wall type, insulation or height; false while they are the detection's guess (detecting
         /// again may replace them, e.g. with an IFC file's rating). Null in settings saved by older versions:
         /// treated as the user's.
         /// </summary>

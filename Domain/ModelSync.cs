@@ -193,7 +193,7 @@ namespace SoundCalcs.Domain
         }
 
         /// <summary>
-        /// Gives each re-read wall group the wall type and height the user set for the group of the same
+        /// Gives each re-read wall group the wall type, insulation and height the user set for the group of the same
         /// line style (or wall type) name; guesses the user never changed are replaced by the new detection's.
         /// Returns how many groups kept their settings.
         /// </summary>
@@ -210,6 +210,7 @@ namespace SoundCalcs.Domain
                 if (g?.LineStyleName == null || !byName.TryGetValue(g.LineStyleName, out WallLineGroup old)) continue;
                 if (old.UserEdited == false) continue;   // the old values were only a guess: take the new one
                 g.WallType = old.WallType ?? g.WallType;
+                g.InsulationByBand = (double[])old.InsulationByBand?.Clone();
                 g.HeightM = old.HeightM;
                 g.UserEdited = true;
                 kept++;

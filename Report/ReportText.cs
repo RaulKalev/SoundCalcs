@@ -105,7 +105,9 @@ namespace SoundCalcs.Report
             Walls = et ? "Seinad" : "Walls";
             LineStyle = et ? "Joonestiil" : "Line style";
             WallType = et ? "Seinatüüp" : "Wall type";
-            Stc = "STC";
+            Stc = "STC / Rw";
+            OwnInsulation = et ? "sisestatud väärtused" : "entered values";
+            InsulationCaption = et ? "Seinte heliisolatsioon R laboris, dB" : "Laboratory sound insulation R of the walls, dB";
             Surface = et ? "Pind" : "Surface";
             Height = et ? "Kõrgus" : "Height";
             Segments = et ? "Lõike" : "Segments";
@@ -196,7 +198,7 @@ namespace SoundCalcs.Report
             MethodParagraphs = et ? new[]
             {
                 "Helirõhutase arvutatakse igas võrgupunktis oktaavribades 125 Hz – 8 kHz iga kõlari otsesest helist, peegeldustest ja hajusväljast. Kõlari suunavus tuleb koonusmudelist, andmelehe kattenurkadest või mõõdetud polaartabelist; sagedusvastus kõlaritüübi seadetest.",
-                "Peegeldused arvutatakse peegelallikate meetodiga: esimese järgu seinapeegeldused, täielikus režiimis ka teise järgu ning põranda- ja laepeegeldused. Iga tee läbib seinad oma heliisolatsiooniga (STC, ISO 717-1 kontuur ribade kaupa) ning ekraanide servadel arvestatakse difraktsiooni (Kurze–Anderson / Maekawa).",
+                "Peegeldused arvutatakse peegelallikate meetodiga: esimese järgu seinapeegeldused, täielikus režiimis ka teise järgu ning põranda- ja laepeegeldused. Iga tee läbib seinad nende heliisolatsiooniga oktaavribade kaupa (laboriväärtused, millest on kaudse heliülekande ja lekete tõttu lahutatud 5 dB) ning ekraanide servadel arvestatakse difraktsiooni (Kurze–Anderson / Maekawa).",
                 "Hajusväli arvutatakse Barroni muudetud teooriaga iga ruumi mahu ja järelkõlaaja järgi. Täisnurksetes ruumides (≥ 90 % ümbritsevast ristkülikust) kasutatakse täielikus režiimis kastruumi peegelallikate võret. Ruumidevaheline heli: L2 = L1 − R + 10·log S/A2 (EN ISO 12354-1).",
                 "Kõne edastusindeks STI arvutatakse IEC 60268-16:2020 kaudse meetodiga arvutatud impulsskaja modulatsiooni ülekandefunktsioonist, arvestades taustamüra, kuulmise maskeerimist ja kuulmisläve. C80 ja D50 arvutatakse 500 Hz ja 1 kHz ribadest.",
                 "Õhu neeldumine arvestatakse ISO 9613-1 järgi temperatuuri ja niiskuse alusel. Järelkõlaaeg on kas sisestatud või hinnatud Eyringi valemiga ruumi pindade, materjalide, inimeste ja õhu neeldumise järgi.",
@@ -204,7 +206,7 @@ namespace SoundCalcs.Report
             } : new[]
             {
                 "Sound pressure level is calculated at every grid point in the octave bands 125 Hz – 8 kHz from each speaker's direct sound, reflections and the diffuse field. Speaker directivity comes from a cone model, datasheet coverage angles or a measured polar table; the frequency response from the speaker type's settings.",
-                "Reflections use the image-source method: first-order wall reflections, in Full quality also second-order and floor/ceiling reflections. Every path passes the walls it crosses with their transmission loss (STC, ISO 717-1 reference contour per band), and diffraction around the ends and over the top of screens is included (Kurze–Anderson / Maekawa).",
+                "Reflections use the image-source method: first-order wall reflections, in Full quality also second-order and floor/ceiling reflections. Every path passes the walls it crosses with their sound insulation per octave band (laboratory values less 5 dB for flanking paths and leaks), and diffraction around the ends and over the top of screens is included (Kurze–Anderson / Maekawa).",
                 "The diffuse field follows Barron's revised theory per room, from its volume and reverberation time. In Full quality, rooms that are (near-)rectangular (≥ 90 % of their fitted box) use a shoebox image-source lattice instead. Sound between rooms: L2 = L1 − R + 10·log S/A2 (EN ISO 12354-1).",
                 "The Speech Transmission Index is calculated by the indirect method of IEC 60268-16:2020 from the modulation transfer function of the computed impulse response, with background noise, auditory masking and the reception threshold. C80 and D50 use the 500 Hz and 1 kHz bands.",
                 "Air absorption follows ISO 9613-1 for the temperature and humidity. The reverberation time is either entered or estimated with Eyring's formula from the room's surfaces, materials, occupants and air absorption.",
@@ -228,7 +230,7 @@ namespace SoundCalcs.Report
         public readonly string Inputs, GridSpacing, ReceiverHeight, BoundaryOffset, Temperature, Humidity, Occupants, FloorFinish,
             CeilingFinish, Rt60Mode, Rt60PerRoom, Rt60Global, SpeechSpectrum, SpeechMale, RoomShapeModel, On, Off,
             Band, BackgroundNoise, Rt60, BandsCaption;
-        public readonly string Walls, LineStyle, WallType, Stc, Surface, Height, Segments, Length, FullHeight, Obstacle, NoWalls;
+        public readonly string Walls, LineStyle, WallType, Stc, OwnInsulation, InsulationCaption, Surface, Height, Segments, Length, FullHeight, Obstacle, NoWalls;
         public readonly string SpeakerTypes, SpeakerPositions, FamilyType, Count, Profile, OnAxisLevel, Coverage, Response,
             ProfileOmni, ProfileCone, ProfileWall, ProfileGll, ProfilePolar, Datasheet, Id, Type, Aim, Down, Up, Line,
             SpeakerTableNote, NoSpeakers;

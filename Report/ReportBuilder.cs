@@ -347,7 +347,7 @@ namespace SoundCalcs.Report
                 TextScale = 0.9f,
                 Columns =
                 {
-                    new TableColumn(t.LineStyle, 2.2f), new TableColumn(t.WallType, 2.6f), new TableColumn(t.Stc, 0.6f, CellAlign.Right),
+                    new TableColumn(t.LineStyle, 2.2f), new TableColumn(t.WallType, 2.4f), new TableColumn(t.Stc, 1f, CellAlign.Right),
                     new TableColumn(t.Surface, 1.3f), new TableColumn(t.Height, 0.9f, CellAlign.Right),
                     new TableColumn(t.Segments, 0.8f, CellAlign.Right), new TableColumn(t.Length, 0.9f, CellAlign.Right)
                 }
@@ -355,11 +355,22 @@ namespace SoundCalcs.Report
             foreach (WallLineGroup g in area.WallGroups)
             {
                 WallTypeInfo wt = g.WallType ?? WallTypeCatalog.Default;
-                table.AddRow(g.LineStyleName + (g.IsObstacle ? " (" + t.Obstacle + ")" : ""), wt.DisplayName, wt.StcRating.ToString(Inv),
+                table.AddRow(g.LineStyleName + (g.IsObstacle ? " (" + t.Obstacle + ")" : ""),
+                    g.HasOwnInsulation ? t.OwnInsulation : wt.DisplayName, g.RatingText,
                     HeatmapMath.WallSurfaceLabel(wt.Surface), g.HeightM > 0 ? g.HeightM.ToString("0.0#", Inv) + " m" : t.FullHeight,
                     g.SegmentCount.ToString(Inv), g.TotalLengthM.ToString("0.0", Inv) + " m");
             }
             b.Add(table);
+
+            // R per band: a row for each wall type used, and for each line style with values of its own
+            var bands = new TableBlock { Caption = t.InsulationCaption, TextScale = 0.9f };
+            bands.Columns.Add(new TableColumn(t.Band, 3.4f));
+            foreach (string l in OctaveBands.Labels) bands.Columns.Add(new TableColumn(l + " Hz", 1f, CellAlign.Right));
+            foreach (var row in area.WallGroups.Where(g => g.Rating > 0)
+                .Select(g => (Name: g.HasOwnInsulation ? g.LineStyleName + " (" + t.OwnInsulation + ")" : g.WallType.DisplayName, R: g.EffectiveInsulation))
+                .GroupBy(x => x.Name).Select(x => x.First()))
+                bands.AddRow(new[] { row.Name }.Concat(row.R.Select(v => v.ToString("0.#", Inv))).ToArray());
+            if (bands.Rows.Count > 0) b.Add(bands);
         }
 
         static void AddSpeakers(Blocks b, ReportAreaData area, ReportOptions o, ReportText t)

@@ -122,6 +122,8 @@ namespace SoundCalcs.UI.ViewModels
                     item.PropertyChanged += OnRowChanged;
             if (sender == _speakerGroups && (SelectedSpeakerGroup == null || !_speakerGroups.Contains(SelectedSpeakerGroup)))
                 SelectedSpeakerGroup = _speakerGroups.FirstOrDefault();
+            if (sender == _wallLineGroups && (SelectedWallGroup == null || !_wallLineGroups.Contains(SelectedWallGroup)))
+                SelectedWallGroup = _wallLineGroups.FirstOrDefault();
             RefreshPreflight();
         }
 
@@ -1112,6 +1114,47 @@ namespace SoundCalcs.UI.ViewModels
             set { _wallLineGroups = value; OnPropertyChanged(nameof(WallLineGroups)); }
         }
 
+        private WallLineGroupViewModel _selectedWallGroup;
+        /// <summary>The walls whose sound insulation is shown per band under the table.</summary>
+        public WallLineGroupViewModel SelectedWallGroup
+        {
+            get => _selectedWallGroup;
+            set
+            {
+                if (ReferenceEquals(_selectedWallGroup, value)) return;
+                _selectedWallGroup = value;
+                OnPropertyChanged(nameof(SelectedWallGroup));
+            }
+        }
+
+        /// <summary>Gives the selected walls the R values in <paramref name="text"/> (copied from a datasheet or test report).</summary>
+        public void PasteWallInsulation(string text)
+        {
+            WallLineGroupViewModel row = SelectedWallGroup;
+            if (row == null) return;
+            double[] bands = WallInsulation.Parse(text, out string error);
+            if (bands == null) { StatusMessage = error; return; }
+            ChangeWallInsulation(row, bands, $"'{row.LineStyleName}' takes the pasted values: Rw {WallInsulation.Rating(bands)}.");
+        }
+
+        /// <summary>Gives the selected walls their wall type's values again.</summary>
+        public void ResetWallInsulation()
+        {
+            if (SelectedWallGroup != null)
+                ChangeWallInsulation(SelectedWallGroup, null, $"'{SelectedWallGroup.LineStyleName}' uses its wall type's values again.");
+        }
+
+        private void ChangeWallInsulation(WallLineGroupViewModel row, double[] bands, string message)
+        {
+            double[] before = row.GetGroup().InsulationByBand;
+            row.SetInsulation(bands);
+            OfferUndo(message, "Undo", () =>
+            {
+                row.SetInsulation(before);
+                StatusMessage = "Sound insulation restored.";
+            });
+        }
+
         /// <summary>
         /// Let the user pick detail lines in Revit that form a closed boundary.
         /// The lines are stitched into a polygon and used as the analysis area.
@@ -1222,7 +1265,7 @@ namespace SoundCalcs.UI.ViewModels
         /// <summary>
         /// Auto-collect Wall elements from the host document and the selected linked model,
         /// group them by wall type, estimate STC from thickness and type name, and populate
-        /// WallLineGroups. The user can then review and override the STC assignments.
+        /// WallLineGroups. The user can then review and override the wall types and their insulation.
         /// </summary>
         public void AutoDetectWalls()
         {
@@ -2681,23 +2724,12 @@ namespace SoundCalcs.UI.ViewModels
                 // Build job input
                 string jobId = JobSerializer.NewJobId();
 
-                // Collect wall segments with STC ratings from the assigned wall types
-                var computeWalls = new List<ComputeWall>();
-                foreach (var wvm in WallLineGroups)
-                {
-                    WallLineGroup grp = wvm.GetGroup();
-                    int stc = grp.WallType?.StcRating ?? 0;
+                // Wall segments with the sound insulation of their wall types, or the values entered for them
+                List<WallLineGroup> wallGroups = WallLineGroups.Select(w => w.GetGroup()).ToList();
+                foreach (WallLineGroup grp in wallGroups)
                     FileLogger.Log($"  WallGroup '{grp.LineStyleName}': {grp.SegmentCount} segs, " +
-                        $"type='{grp.WallType?.DisplayName}', STC={stc}, surface={grp.WallType?.Surface}");
-                    // Each segment is extended 0.10 m at both ends to bridge
-                    // small gaps at corners and T-junctions.
-                    foreach (WallSegment2D seg in grp.Segments)
-                    {
-                        ComputeWall cw = JobInputBuilder.ToComputeWall(seg, grp.WallType, grp.HeightM);
-                        cw.IsObstacle = grp.IsObstacle;
-                        computeWalls.Add(cw);
-                    }
-                }
+                        $"type='{grp.WallType?.DisplayName}', {grp.RatingText}, R={string.Join("/", grp.EffectiveInsulation)}, surface={grp.WallType?.Surface}");
+                List<ComputeWall> computeWalls = JobInputBuilder.BuildWalls(wallGroups);
                 FileLogger.Log($"Wall segments for calc: {computeWalls.Count} " +
                     $"(groups: {WallLineGroups.Count})");
 
@@ -3064,6 +3096,8 @@ namespace SoundCalcs.UI.ViewModels
         public WallLineGroupViewModel(WallLineGroup group)
         {
             _group = group;
+            Insulation = new BandFields(() => _group.EffectiveInsulation, SetInsulation,
+                WallInsulation.MinDb, WallInsulation.MaxDb, "dB", () => _group.EffectiveInsulation);
         }
 
         public string LineStyleName => _group.LineStyleName;
@@ -3081,10 +3115,44 @@ namespace SoundCalcs.UI.ViewModels
                 if (_group.WallType != value)
                 {
                     _group.WallType = value;
+                    _group.InsulationByBand = null;   // choosing a type means its values, not the ones entered before
                     _group.UserEdited = true;
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(WallType)));
+                    RaiseInsulation();
                 }
             }
+        }
+
+        /// <summary>Laboratory R per band: the wall type's until one is typed, then the walls' own.</summary>
+        public BandFields Insulation { get; }
+
+        /// <summary>"STC 55" of the wall type, or "Rw 48" of the values entered.</summary>
+        public string RatingText => _group.RatingText;
+
+        public bool HasOwnInsulation => _group.HasOwnInsulation;
+
+        /// <summary>An opening insulates nothing, so it has no values to edit.</summary>
+        public bool CanEditInsulation => !JobInputBuilder.IsOpening(_group.WallType);
+
+        public string InsulationNote =>
+            !CanEditInsulation ? "An opening lets all sound through."
+            : HasOwnInsulation ? $"Your values, {RatingText}. The wall type only sets the surface."
+            : $"Typical values for the wall type, {RatingText}. Type a value, or paste them from a datasheet, to give these walls their own.";
+
+        /// <summary>Gives the walls their own values; null (or the type's own values) goes back to the wall type's.</summary>
+        public void SetInsulation(double[] bands)
+        {
+            bool typeValues = bands != null && _group.WallType != null && bands.SequenceEqual(_group.WallType.InsulationByBand);
+            _group.InsulationByBand = typeValues ? null : (double[])bands?.Clone();
+            _group.UserEdited = true;
+            RaiseInsulation();
+        }
+
+        private void RaiseInsulation()
+        {
+            Insulation.Refresh();
+            foreach (string name in new[] { nameof(RatingText), nameof(HasOwnInsulation), nameof(CanEditInsulation), nameof(InsulationNote) })
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         }
 
         /// <summary>Wall height in metres, 0 = full height (floor to ceiling).</summary>
