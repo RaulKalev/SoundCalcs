@@ -178,6 +178,49 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
+        public void ColumnFacePartlyOnAWallLine_DoesNotReflect()
+        {
+            // A 1 m column face at the end of a wall, 0.4 m of it on the wall's line. The 0.6 m left of the face after the
+            // overlap is removed belongs to the column: it blocks sound but is no mirror.
+            ComputeWall Face(double y1, double y2)
+            {
+                ComputeWall f = Wall(5, y1, 5, y2, 50);
+                f.IsObstacle = true;
+                return f;
+            }
+            ComputeWall wall = Wall(5, -4, 5, 0, 50);
+            var at = new List<Vec3> { new Vec3(3, 0.9, 1.2) };   // the bounce off the open part of the face would land here
+            var (overlapping, _) = Run(new List<ComputeSource> { Omni(3, -0.3, 1.2) }, at, new List<ComputeWall> { wall, Face(-0.4, 0.6) });
+            var (separate, _) = Run(new List<ComputeSource> { Omni(3, -0.3, 1.2) }, at, new List<ComputeWall> { wall, Face(0, 0.6) });
+            for (int k = 0; k < 7; k++)
+                Assert.Equal(separate[0].SplDbByBand[k], overlapping[0].SplDbByBand[k], 6);
+        }
+
+        [Fact]
+        public void WallCutByAnOverlap_KeepsAllItsProperties()
+        {
+            var cut = new ComputeWall
+            {
+                Start = new Vec2(0, 3), End = new Vec2(0, 9), StcRating = 41, HalfThicknessM = 0.17, HeightM = 2.6,
+                BaseElevationM = 3.3, IsObstacle = true, AbsorptionByBand = Enumerable.Repeat(0.3, 7).ToArray(),
+                InsulationByBand = Enumerable.Repeat(38.0, 7).ToArray()
+            };
+            List<ComputeWall> result = JobInputBuilder.RemoveCollinearOverlaps(new List<ComputeWall> { Wall(0, 0, 0, 5, 50), cut });
+            Assert.Equal(2, result.Count);
+            Assert.Equal(5, result[1].Start.Y, 6);
+            Assert.Equal(9, result[1].End.Y, 6);
+
+            // Every property, so that one added to ComputeWall later can't be forgotten: it must be set above and copied
+            var plain = new ComputeWall();
+            foreach (System.Reflection.PropertyInfo p in typeof(ComputeWall).GetProperties())
+            {
+                if (p.Name == nameof(ComputeWall.Start) || p.Name == nameof(ComputeWall.End)) continue;
+                Assert.False(Equals(p.GetValue(plain), p.GetValue(cut)), $"set {p.Name} in this test");
+                Assert.Equal(p.GetValue(cut), p.GetValue(result[1]));
+            }
+        }
+
+        [Fact]
         public void BarronTail_StartsWhereTheExplicitReflectionsLeaveOff()
         {
             // 20 × 12 × 3 m, T = 1 s, omni at mid height, listener 8 m away (image sources + Barron remainder, no lattice).
