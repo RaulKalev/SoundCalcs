@@ -224,7 +224,7 @@ namespace SoundCalcs.Revit
                 catch { }
 
                 if (!groups.TryGetValue(styleName, out WallLineGroup grp))
-                    groups[styleName] = grp = new WallLineGroup { LineStyleName = styleName, UserEdited = false };
+                    groups[styleName] = grp = new WallLineGroup { LineStyleName = styleName, UserEdited = false, TypeGuessed = true };
 
                 IList<XYZ> pts = curve.Tessellate();
                 for (int i = 0; i < pts.Count - 1; i++)

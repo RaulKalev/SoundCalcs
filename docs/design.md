@@ -57,7 +57,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - Each page has one primary (filled) button: what to do next. On the set-up pages it moves with the work
   (`Button.Next`, primary while its `Tag` is true): *Detect walls* until there is a boundary, *Add all on this floor* until there
   are speakers, *Choose…* for a speaker type without data, then *Continue to …*. *Continue* always works, only its look
-  changes. Then *Run analysis* and *Draw in Revit*. Other actions are secondary; destructive ones (*Clear*,
+  changes. Then *Calculate* and *Draw in Revit*. Other actions are secondary; destructive ones (*Clear*,
   *Remove from view*) are red plain buttons set apart on the right.
 - Results open by themselves when a run started by the user ends, if they are still on the Run page.
 - The mouse wheel moves the page (`PageWheel`, in `PageScroll`): a table with more rows than it shows scrolls first, and a
@@ -68,12 +68,19 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - **Validation is inline**: a value out of range or not a number turns the field red and replaces the hint under
   its label with what to enter (`FieldHint`); an octave-band table shows the first bad band on a line under it.
   The typed value stays as typed, and the Run checklist blocks until it is fixed.
-- The Walls table's *Insulation* column shows the wall type's STC, or the Rw of values the user entered. The card under
-  it holds the selected walls' R (dB) per octave band: the type's typical values until one is typed or *Paste* reads
-  them from the clipboard (octaves, or 1/3 octaves that are combined). *Use type values* and choosing a wall type go
-  back to the type's; *Paste* and *Use type values* offer Undo.
-- **Follow changes in Revit** (Speakers page, above the table) and **Calculate automatically** (Run page, under the
-  progress bar) are the user's choices for every project on the computer and start off. The first follows the listed speakers of
+- The **Model** page says in its first row where the walls came from and how much there is (*Walls read from 2. korrus*, *406
+  pieces of wall, 14 rooms, 1253 m²*), or what to do when there are none. Under it is one table, **Wall types**: the wall in
+  the model, what it is *Counted as* and its length, the longest first. It opens on *To check*: only the types whose name,
+  rating and material said nothing, so that the thickness had to be guessed from (`WallLineGroup.NeedsCheck`, unit tested).
+  *All* shows the rest. A row that was checked gets a green tick and stays until the page is opened again, so the table does
+  not move under the hand; *These are right* keeps all guesses, with Undo. The selected walls are drawn in the accent colour on
+  the plan, and a click on a wall of the plan selects it in the table. A guess never stops a run.
+- Folded under Details: the selected walls' *Height and sound insulation* (its row shows both), calculating only one room,
+  walls drawn as lines and sharing with colleagues. The sound insulation is R (dB) per octave band: the type's typical values
+  until one is typed or *Paste* reads them from the clipboard (octaves, or 1/3 octaves that are combined). *Use type values*
+  and choosing a wall type go back to the type's; *Paste* and *Use type values* offer Undo.
+- **Follow changes in Revit** (Speakers page, above the table) and **Calculate again after every change** (Run page,
+  under the buttons) are the user's choices for every project on the computer and start off. The first follows the listed speakers of
   the model: moved, turned, given another type, deleted, and back again after Undo. New speakers are still added with *Pick* or
   *Add all on this floor*. The rows stay in place, so an edit going on and the plan's zoom are not disturbed. The second runs the
   shown area in Full quality after a quiet moment whenever its results no longer match its inputs. It never asks and never
@@ -105,16 +112,19 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   Built-in products can't be changed; *Make your own version…* copies one, and the copy takes its place in the list.
   The form for one's own replaces the data sheet and fills itself from pasted text. Saving, deleting and importing
   offer Undo in a row above the list. *Use this speaker* is the one primary button, and is only there for a type.
-- The Run page opens with **Before you run**: the boundary and speakers the run will use, and warnings when they
-  do not belong together (speakers outside the boundary, on another level, or picked in another project; boundary
-  from another project) with a button that goes where it is fixed. A speaker type nobody has given data is one of them
+- The Run page asks **Ready to calculate?**: the floor and speakers the run will use, and warnings when they
+  do not belong together (speakers outside the walls, on another level, or picked in another project; walls
+  from another project). Each line that needs something has the button that fixes it: *Choose speaker*, *Read from model* for
+  missing ceiling heights (without leaving the page; once read, what the model lacks is typed on the Room page), or *Go to …*.
+  Why it matters is in the line's tooltip. A speaker type nobody has given data is one of them
   (*1 speaker type has no data*): it is calculated as a general 90 dB speaker, so its button opens the library for it.
-  Blockers (no boundary, no speakers, invalid fields) disable Run, and the reason is shown under the buttons. The checks are
-  `Domain/RunPreflight.cs` (unit tested).
+  Blockers (no walls, no speakers, invalid fields) are red and disable *Calculate*. The progress bar and *Stop* are there only
+  while something runs. The checks are `Domain/RunPreflight.cs` (unit tested).
 - **Folds** (`Fold`) keep a page to about one screen: what everyone needs is open, what only some need is folded. At most one
   level. The row says what is inside, and at its right end the present value or what can be done there, so nobody has to
   open it to know. Nothing is taken away by folding, and what needs attention is never only inside a fold.
-- The speaker line filter (All / A line / B line) is a segmented control.
+- The speaker line filter (All / A line / B line) is a segmented control in a fold of the Run page, which opens when the chosen
+  line has no speakers.
 - Empty states say what to do: *No walls yet*, *No speakers yet*, *No results yet* (with *Go to Run* and
   *Import latest*).
 - The Results page answers one question first: **Does it work?** A large glyph and a headline (*1 of 3 rooms needs work*), the
@@ -140,24 +150,24 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   them larger. The difference map is teal for higher and orange for lower with a grey middle, never the heatmap's
   red to green: higher is not always better. It has steps and isolines like the other pictures (`PlanPicture.OfDifference`). Hollow rings with a dashed line show where moved or removed speakers stood. A
   caption at the bottom right names the layout.
-- The Model page ends with **Areas in the Revit model**: *Store in model* (secondary) writes a copy of every area and
+- **Share with colleagues** (Model page, folded): *Store in model* (secondary) writes a copy of every area and
   the report settings to a DataStorage element in one transaction; *Load from model* (plain) replaces the areas with
   that copy, with Undo. Results are not stored (they stay in each computer's job files).
-- The Model page starts with **Walls from the model**: *Detect walls* and a row per model (the open one and every link)
-  with a tick box, all ticked from the start. After a detection each row says what the model gave (*46 walls, 12 columns;
+- **Models to read** (Model page, folded under the floor) has a row per model (the open one and every link)
+  with a tick box, all ticked from the start. It opens when none is ticked, and its row says when an IFC file is missing. After a detection each row says what the model gave (*46 walls, 12 columns;
   31 also in another model, counted once*), or why nothing (*No walls on this floor*, *Not loaded in Revit*). Models with
-  walls come first and unloaded links last; only a loaded IFC row with walls can take the original `.ifc`. **Lines instead of the model** below it is the fallback, with *Select lines* as a secondary button.
-- The linked models are listed when a project opens and again whenever the window comes to the front; the refresh button
+  walls come first and unloaded links last; only a loaded IFC row with walls can take the original `.ifc`. **Draw the walls with lines instead** is the fallback, with *Select lines* as a secondary button.
+- The linked models are listed when a project opens and again whenever the window comes to the front; *Refresh the list*
   is only needed when a link changes while the window has the focus. *No linked models* appears after the model has been
   read, not before.
-- *Refresh* in the Walls title row reads the same floor again, whatever view is open, and keeps the wall types. If it
+- *Refresh* in the floor's row reads the same floor again, whatever view is open, and keeps the wall types. If it
   finds no walls, the old ones stay.
 - Old job files are deleted when a project opens (`IO/JobCleanup.cs`, unit tested): runs older than 30 days that no
   project file and no areas stored in a model use, and that are not their area's newest result.
-- The Run page offers *Run all areas* (secondary) when the project has more than one area; the line under the
+- The Run page offers *All areas* (secondary) when the project has more than one area; the line under the
   buttons shows *Area 2 of 5* while it runs.
-- **Suggest a speaker layout** (Run page) edits the project's criteria in place: a second set of targets would let the
-  suggestion and the Results page disagree. Its button is secondary, Run analysis stays the page's one primary action.
+- **Suggest a speaker layout** (Run page, folded) edits the project's criteria in place: a second set of targets would let the
+  suggestion and the Results page disagree. Its button is secondary, *Calculate* stays the page's one primary action.
   The result is always a new area, so nothing has to be confirmed or undone; Results says under each room what was
   suggested and what is in the way of the targets, and once above the rooms that these speakers are not in the model.
 - **Report dialog** (Results → *Create PDF report…*, a window of its own with the same palette and styles): areas and

@@ -167,7 +167,7 @@ namespace SoundCalcs.Tests
                 Boundary = { Room() }, WallLineStyleCount = 1, Rooms = { room },
                 Speakers = { Speaker(3) }, IncludedSpeakers = { Speaker(3) }
             });
-            Assert.Contains(Check(Resolve(null)), i => i.IsWarning && i.Title == "Ceiling height not known" && i.FixPage == "Room");
+            Assert.Contains(Check(Resolve(null)), i => i.IsWarning && i.Title == "Ceiling height missing" && i.FixPage == "Room");
             Assert.DoesNotContain(Check(Resolve(At(5, 4, 3))), i => i.IsWarning);
             Assert.Contains(Check(Resolve(At(5, 4, 2.4))), i => i.IsWarning && i.Title.Contains("above the ceiling"));
         }

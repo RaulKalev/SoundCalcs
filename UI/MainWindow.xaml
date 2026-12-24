@@ -171,7 +171,7 @@
                         IsChecked="True"
                         Style="{StaticResource SidebarItem}"
                         ui:ShortcutTip.Action="PageModel"
-                        ui:ShortcutTip.Text="Linked model, room boundary and walls">
+                        ui:ShortcutTip.Text="The floor and what its walls are">
                         <DockPanel>
                             <Grid DockPanel.Dock="Right" Style="{StaticResource SidebarBadgeHost}">
                                 <materialDesign:PackIcon DataContext="{Binding ModelStep}" Style="{StaticResource StepMark}" />
@@ -555,272 +555,239 @@
                     ui:Motion.Reveal="True"
                     Style="{StaticResource PageScroll}">
                     <StackPanel Margin="0,0,0,16">
+                        <!--  Where the walls come from: one button while there are none, then what was read  -->
                         <TextBlock
-                            Margin="4,0,0,0"
-                            Style="{StaticResource Type.Secondary}"
-                            Text="Read the walls from the models, then check their types below. The plan on the right follows every change."
-                            TextWrapping="Wrap" />
-
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Walls from the model" />
-                        <Border Padding="0,14,0,6" Style="{StaticResource Card}">
-                            <StackPanel>
-                                <DockPanel Margin="14,0,14,12">
-                                    <Button
-                                        Margin="16,0,0,0"
-                                        VerticalAlignment="Center"
-                                        Click="AutoDetectWalls_Click"
-                                        DockPanel.Dock="Right"
-                                        Style="{StaticResource Button.Next}"
-                                        Tag="{Binding ModelStep.IsToDo}"
-                                        ToolTip="Read the walls, doors, windows and columns of the ticked models where the open plan view is cut">
-                                        <StackPanel Orientation="Horizontal">
-                                            <materialDesign:PackIcon Kind="AutoFix" Style="{StaticResource ButtonIconLabel}" />
-                                            <TextBlock Text="Detect walls" />
-                                        </StackPanel>
-                                    </Button>
-                                    <TextBlock
-                                        VerticalAlignment="Center"
-                                        Style="{StaticResource Type.Secondary}"
-                                        Text="Open the floor's plan view in Revit first. The ticked models are read together, and a wall found in several of them counts once."
-                                        TextWrapping="Wrap" />
-                                </DockPanel>
-                                <Border
-                                    Height="1"
-                                    Margin="14,0"
-                                    Background="{DynamicResource Separator}" />
-                                <DockPanel Margin="14,6,8,0">
-                                    <Button
-                                        AutomationProperties.Name="Refresh linked models"
-                                        Click="RefreshLinks_Click"
-                                        DockPanel.Dock="Right"
-                                        Style="{StaticResource Button.Icon}"
-                                        ToolTip="Read the list of linked models again">
-                                        <materialDesign:PackIcon
-                                            Width="16"
-                                            Height="16"
-                                            Kind="Refresh" />
-                                    </Button>
-                                    <TextBlock
-                                        VerticalAlignment="Center"
-                                        Style="{StaticResource Type.Caption}"
-                                        Text="Models to read" />
-                                </DockPanel>
-                                <ItemsControl
-                                    Margin="14,0,8,0"
-                                    AutomationProperties.Name="Models to read walls from"
-                                    Focusable="False"
-                                    ItemsSource="{Binding WallModels}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <DockPanel Margin="0,6">
-                                                <Button
-                                                    VerticalAlignment="Top"
-                                                    AutomationProperties.Name="{Binding Name, StringFormat='Choose the original IFC file of {0}'}"
-                                                    Click="BrowseIfc_Click"
-                                                    DockPanel.Dock="Right"
-                                                    Style="{StaticResource Button.Icon}"
-                                                    ToolTip="{Binding IfcFileTip}"
-                                                    Visibility="{Binding IsIfc, Converter={StaticResource BoolToVis}}">
-                                                    <materialDesign:PackIcon
-                                                        Width="16"
-                                                        Height="16"
-                                                        Kind="FolderOpenOutline" />
-                                                </Button>
-                                                <StackPanel>
-                                                    <DockPanel>
-                                                        <Border
-                                                            Margin="6,0,0,0"
-                                                            Padding="5,0"
-                                                            VerticalAlignment="Center"
-                                                            BorderBrush="{DynamicResource Surface.Stroke}"
-                                                            BorderThickness="1"
-                                                            CornerRadius="{StaticResource Radius.Small}"
-                                                            DockPanel.Dock="Right"
-                                                            ToolTip="IFC link: its walls are rebuilt from their shapes and the original .ifc file"
-                                                            Visibility="{Binding KindLabel, Converter={StaticResource NotEmptyToVis}}">
-                                                            <TextBlock Style="{StaticResource Type.Caption}" Text="{Binding KindLabel}" />
-                                                        </Border>
-                                                        <CheckBox
-                                                            AutomationProperties.Name="{Binding Name}"
-                                                            IsChecked="{Binding IsUsed}"
-                                                            Style="{StaticResource Input.Check}"
-                                                            ToolTip="{Binding Path}">
-                                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                                        </CheckBox>
-                                                    </DockPanel>
-                                                    <TextBlock
-                                                        Margin="24,1,0,0"
-                                                        Style="{StaticResource Type.Caption}"
-                                                        Text="{Binding Caption}"
-                                                        TextTrimming="CharacterEllipsis"
-                                                        TextWrapping="NoWrap"
-                                                        ToolTip="{Binding Path}" />
-                                                    <DockPanel Margin="24,1,0,0" Visibility="{Binding IfcNote, Converter={StaticResource NotEmptyToVis}}">
-                                                        <Button
-                                                            Height="24"
-                                                            Margin="8,0,0,0"
-                                                            Padding="8,0"
-                                                            AutomationProperties.Name="Use the IFC file next to the link"
-                                                            Click="ClearIfcFile_Click"
-                                                            DockPanel.Dock="Right"
-                                                            Style="{StaticResource Button.Plain}"
-                                                            ToolTip="Go back to the .ifc file next to the linked model"
-                                                            Visibility="{Binding HasChosenIfcFile, Converter={StaticResource BoolToVis}}">
-                                                            Automatic
-                                                        </Button>
-                                                        <TextBlock
-                                                            VerticalAlignment="Center"
-                                                            Style="{StaticResource Type.Caption}"
-                                                            Text="{Binding IfcNote}"
-                                                            TextWrapping="Wrap" />
-                                                    </DockPanel>
-                                                </StackPanel>
-                                            </DockPanel>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <TextBlock
-                                    Margin="14,2,14,8"
-                                    Style="{StaticResource Type.Caption}"
-                                    Text="{Binding LinksNote}"
-                                    TextWrapping="Wrap"
-                                    Visibility="{Binding LinksNote, Converter={StaticResource NotEmptyToVis}}" />
-                            </StackPanel>
-                        </Border>
-
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Lines instead of the model" />
+                            Margin="4,0,0,8"
+                            Style="{StaticResource Type.GroupTitle}"
+                            Text="Floor" />
                         <Border Padding="0,2" Style="{StaticResource Card}">
-                            <DockPanel Style="{StaticResource SettingRow}">
-                                <Button
-                                    VerticalAlignment="Center"
-                                    Click="SelectBoundary_Click"
-                                    DockPanel.Dock="Right"
-                                    Style="{StaticResource Button.Secondary}"
-                                    ToolTip="Pick detail lines in the Revit view (this window hides while you pick)">
-                                    <StackPanel Orientation="Horizontal">
-                                        <materialDesign:PackIcon Kind="CursorDefaultClickOutline" Style="{StaticResource ButtonIconLabel}" />
-                                        <TextBlock Text="Select lines" />
-                                    </StackPanel>
-                                </Button>
-                                <StackPanel Style="{StaticResource SettingText}">
-                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Draw the walls or the boundary" />
-                                    <TextBlock
-                                        Style="{StaticResource Type.RowHint}"
-                                        Text="Only when the model has no walls to read: draw detail lines and select them, each line style is a wall type. For a part of a floor, select the lines around it and detect the walls after that."
-                                        TextWrapping="Wrap" />
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Calculate in" />
-                        <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource Type.Secondary}" Text="Calculate the whole boundary, or click inside one room in the plan to calculate only there. The room is the Revit room at that point, else the room its walls enclose. The rest of the layout still counts: walls, the other rooms and every speaker." TextWrapping="Wrap" />
-                                <DockPanel Margin="0,12,0,0">
-                                    <WrapPanel DockPanel.Dock="Right">
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
                                         <Button
-                                            Margin="8,0,0,0"
-                                            Click="PickCalculationRoom_Click"
+                                            Margin="0,0,8,0"
+                                            AutomationProperties.Name="Refresh boundary and walls from the model"
+                                            Click="RefreshLayout_Click"
                                             Style="{StaticResource Button.Secondary}"
-                                            ToolTip="Click inside a room in the plan view (this window hides while you pick)">
+                                            ToolTip="Read the same floor again after changes in Revit. What you set for the wall types is kept"
+                                            Visibility="{Binding CanRefreshLayout, Converter={StaticResource BoolToVis}}">
                                             <StackPanel Orientation="Horizontal">
-                                                <materialDesign:PackIcon Kind="FloorPlan" Style="{StaticResource ButtonIconLabel}" />
-                                                <TextBlock Text="Pick room" />
+                                                <materialDesign:PackIcon Kind="Refresh" Style="{StaticResource ButtonIconLabel}" />
+                                                <TextBlock Text="Refresh" />
                                             </StackPanel>
                                         </Button>
                                         <Button
-                                            Height="28"
-                                            Margin="8,0,0,0"
-                                            AutomationProperties.Name="Calculate the whole boundary"
-                                            Click="CalculateWholeBoundary_Click"
-                                            Style="{StaticResource Button.Plain}"
-                                            ToolTip="Calculate every room of the boundary again"
-                                            Visibility="{Binding HasSelectedRoom, Converter={StaticResource BoolToVis}}">
-                                            Whole boundary
+                                            Click="AutoDetectWalls_Click"
+                                            Style="{StaticResource Button.Next}"
+                                            Tag="{Binding ModelStep.IsToDo}"
+                                            ToolTip="Read the walls, doors, windows and columns where the open plan view is cut"
+                                            Visibility="{Binding WallsToDetect, Converter={StaticResource BoolToVis}}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="AutoFix" Style="{StaticResource ButtonIconLabel}" />
+                                                <TextBlock Text="Detect walls" />
+                                            </StackPanel>
                                         </Button>
-                                    </WrapPanel>
-                                    <TextBlock
+                                    </StackPanel>
+                                    <materialDesign:PackIcon
+                                        Width="18"
+                                        Height="18"
+                                        Margin="0,0,12,0"
                                         VerticalAlignment="Center"
-                                        Style="{StaticResource Type.Body}"
-                                        Text="{Binding SelectedRoomSummary}"
-                                        TextTrimming="CharacterEllipsis" />
+                                        Foreground="{DynamicResource Status.Ok}"
+                                        Kind="CheckCircle"
+                                        Visibility="{Binding HasWalls, Converter={StaticResource BoolToVis}}" />
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding WallsSummary.Title}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding WallsSummary.Detail}" TextWrapping="Wrap" />
+                                    </StackPanel>
                                 </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <Expander
+                                    Header="Models to read"
+                                    IsExpanded="{Binding IsModelsOpen, Mode=TwoWay}"
+                                    Style="{StaticResource Fold}"
+                                    Tag="{Binding ModelsText}"
+                                    ToolTip="The ticked models are read together, and a wall found in several of them counts once">
+                                    <StackPanel Margin="0,0,0,6">
+                                        <ItemsControl
+                                            Margin="14,0,8,0"
+                                            AutomationProperties.Name="Models to read walls from"
+                                            Focusable="False"
+                                            ItemsSource="{Binding WallModels}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,6">
+                                                        <Button
+                                                            VerticalAlignment="Top"
+                                                            AutomationProperties.Name="{Binding Name, StringFormat='Choose the original IFC file of {0}'}"
+                                                            Click="BrowseIfc_Click"
+                                                            DockPanel.Dock="Right"
+                                                            Style="{StaticResource Button.Icon}"
+                                                            ToolTip="{Binding IfcFileTip}"
+                                                            Visibility="{Binding IsIfc, Converter={StaticResource BoolToVis}}">
+                                                            <materialDesign:PackIcon
+                                                                Width="16"
+                                                                Height="16"
+                                                                Kind="FolderOpenOutline" />
+                                                        </Button>
+                                                        <StackPanel>
+                                                            <DockPanel>
+                                                                <Border
+                                                                    Margin="6,0,0,0"
+                                                                    Padding="5,0"
+                                                                    VerticalAlignment="Center"
+                                                                    BorderBrush="{DynamicResource Surface.Stroke}"
+                                                                    BorderThickness="1"
+                                                                    CornerRadius="{StaticResource Radius.Small}"
+                                                                    DockPanel.Dock="Right"
+                                                                    ToolTip="IFC link: its walls are rebuilt from their shapes and the original .ifc file"
+                                                                    Visibility="{Binding KindLabel, Converter={StaticResource NotEmptyToVis}}">
+                                                                    <TextBlock Style="{StaticResource Type.Caption}" Text="{Binding KindLabel}" />
+                                                                </Border>
+                                                                <CheckBox
+                                                                    AutomationProperties.Name="{Binding Name}"
+                                                                    IsChecked="{Binding IsUsed}"
+                                                                    Style="{StaticResource Input.Check}"
+                                                                    ToolTip="{Binding Path}">
+                                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                                </CheckBox>
+                                                            </DockPanel>
+                                                            <TextBlock
+                                                                Margin="24,1,0,0"
+                                                                Style="{StaticResource Type.Caption}"
+                                                                Text="{Binding Caption}"
+                                                                TextTrimming="CharacterEllipsis"
+                                                                TextWrapping="NoWrap"
+                                                                ToolTip="{Binding Path}" />
+                                                            <DockPanel Margin="24,1,0,0" Visibility="{Binding IfcNote, Converter={StaticResource NotEmptyToVis}}">
+                                                                <Button
+                                                                    Height="24"
+                                                                    Margin="8,0,0,0"
+                                                                    Padding="8,0"
+                                                                    AutomationProperties.Name="Use the IFC file next to the link"
+                                                                    Click="ClearIfcFile_Click"
+                                                                    DockPanel.Dock="Right"
+                                                                    Style="{StaticResource Button.Plain}"
+                                                                    ToolTip="Go back to the .ifc file next to the linked model"
+                                                                    Visibility="{Binding HasChosenIfcFile, Converter={StaticResource BoolToVis}}">
+                                                                    Automatic
+                                                                </Button>
+                                                                <TextBlock
+                                                                    VerticalAlignment="Center"
+                                                                    Style="{StaticResource Type.Caption}"
+                                                                    Text="{Binding IfcNote}"
+                                                                    TextWrapping="Wrap" />
+                                                            </DockPanel>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock
+                                            Margin="14,2,14,8"
+                                            Style="{StaticResource Type.Caption}"
+                                            Text="{Binding LinksNote}"
+                                            TextWrapping="Wrap"
+                                            Visibility="{Binding LinksNote, Converter={StaticResource NotEmptyToVis}}" />
+                                        <DockPanel Margin="14,2,8,4">
+                                            <Button
+                                                Height="28"
+                                                AutomationProperties.Name="Refresh linked models"
+                                                Click="RefreshLinks_Click"
+                                                DockPanel.Dock="Right"
+                                                Style="{StaticResource Button.Plain}"
+                                                ToolTip="Read the list of linked models again">
+                                                Refresh the list
+                                            </Button>
+                                            <Button
+                                                Height="28"
+                                                HorizontalAlignment="Left"
+                                                Click="AutoDetectWalls_Click"
+                                                Margin="-8,0,0,0"
+                                                Style="{StaticResource Button.Plain}"
+                                                ToolTip="Read the walls of the plan view that is open in Revit now, in place of these"
+                                                Visibility="{Binding WallsDetected, Converter={StaticResource BoolToVis}}">
+                                                Read the plan that is open now
+                                            </Button>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Expander>
                             </StackPanel>
                         </Border>
 
-                        <DockPanel>
-                            <WrapPanel
-                                Margin="0,0,0,2"
-                                VerticalAlignment="Bottom"
-                                DockPanel.Dock="Right">
-                                <Button
-                                    Height="28"
-                                    AutomationProperties.Name="Refresh boundary and walls from the model"
-                                    Click="RefreshLayout_Click"
-                                    IsEnabled="{Binding CanRefreshLayout}"
-                                    Style="{StaticResource Button.Plain}"
-                                    ToolTip="Read the same walls and boundary lines again after changes in Revit. Wall types and heights are kept">
+                        <!--  Wall types: those that are only a guess come first, the longest at the top  -->
+                        <StackPanel Visibility="{Binding HasWalls, Converter={StaticResource BoolToVis}}">
+                            <DockPanel>
+                                <Border
+                                    Margin="0,0,0,8"
+                                    VerticalAlignment="Bottom"
+                                    AutomationProperties.Name="Wall types shown"
+                                    DockPanel.Dock="Right"
+                                    Style="{StaticResource Segmented}"
+                                    Visibility="{Binding HasWallsToCheck, Converter={StaticResource BoolToVis}}">
                                     <StackPanel Orientation="Horizontal">
-                                        <materialDesign:PackIcon Kind="Refresh" Style="{StaticResource ButtonIconLabel}" />
-                                        <TextBlock Text="Refresh" />
+                                        <RadioButton
+                                            Content="{Binding WallsToCheckText}"
+                                            GroupName="WallsShown"
+                                            IsChecked="{Binding ShowsWallsToCheck, Mode=TwoWay}"
+                                            Style="{StaticResource Segment}"
+                                            ToolTip="Wall types that are only a guess" />
+                                        <RadioButton
+                                            Content="{Binding AllWallsText}"
+                                            GroupName="WallsShown"
+                                            IsChecked="{Binding ShowsAllWalls, Mode=TwoWay}"
+                                            Style="{StaticResource Segment}"
+                                            ToolTip="Every wall type, with doors, windows and columns" />
                                     </StackPanel>
-                                </Button>
-                                <Button
-                                    Height="28"
-                                    AutomationProperties.Name="Clear walls"
-                                    Click="ClearWalls_Click"
-                                    Style="{StaticResource Button.Plain.Destructive}"
-                                    ToolTip="Remove the walls and the boundary (you can undo this)">
-                                    Clear
-                                </Button>
-                            </WrapPanel>
-                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Walls" />
-                        </DockPanel>
-                        <Border
-                            Height="280"
-                            Padding="0,4"
-                            Style="{StaticResource Surface}">
-                            <Grid>
+                                </Border>
+                                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Wall types" />
+                            </DockPanel>
+                            <Border Padding="0,4" Style="{StaticResource Surface}">
                                 <DataGrid
+                                    x:Name="WallTable"
+                                    MaxHeight="250"
                                     AutomationProperties.Name="Walls"
-                                    ItemsSource="{Binding WallLineGroups}"
+                                    HorizontalScrollBarVisibility="Disabled"
+                                    ItemsSource="{Binding WallRows}"
                                     SelectedItem="{Binding SelectedWallGroup}"
-                                    Style="{StaticResource DataGrid.Edit}"
-                                    Visibility="{Binding WallLineGroups.Count, Converter={StaticResource CountToVis}}">
+                                    SelectionChanged="WallTable_SelectionChanged"
+                                    Style="{StaticResource DataGrid.Edit}">
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn
-                                            Width="150"
-                                            Binding="{Binding LineStyleName}"
-                                            Header="Wall or line"
-                                            IsReadOnly="True">
-                                            <DataGridTextColumn.ElementStyle>
-                                                <Style BasedOn="{StaticResource Grid.EditableText}" TargetType="{x:Type TextBlock}">
-                                                    <Setter Property="ToolTip" Value="{Binding SourceTip}" />
-                                                </Style>
-                                            </DataGridTextColumn.ElementStyle>
-                                        </DataGridTextColumn>
-                                        <DataGridTextColumn
-                                            Width="72"
-                                            Binding="{Binding SegmentCount}"
-                                            ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                            Header="Segments"
-                                            IsReadOnly="True" />
-                                        <DataGridTextColumn
-                                            Width="70"
-                                            Binding="{Binding TotalLength}"
-                                            ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                            Header="Length"
-                                            IsReadOnly="True" />
-                                        <DataGridTextColumn
-                                            Width="80"
-                                            Binding="{Binding HeightM, UpdateSourceTrigger=LostFocus}"
-                                            EditingElementStyle="{StaticResource Grid.EditBox.Number}"
-                                            ElementStyle="{StaticResource Grid.EditableText}">
-                                            <DataGridTextColumn.Header>
-                                                <TextBlock Text="Height (m)" ToolTip="Wall height. 0 = full height (floor to ceiling). Use for screens and low partitions." />
-                                            </DataGridTextColumn.Header>
-                                        </DataGridTextColumn>
-                                        <DataGridTemplateColumn Width="260" Header="Wall type">
+                                        <DataGridTemplateColumn
+                                            Width="*"
+                                            Header="Wall in the model"
+                                            IsReadOnly="True"
+                                            SortMemberPath="LineStyleName">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel>
+                                                        <materialDesign:PackIcon
+                                                            Width="14"
+                                                            Height="14"
+                                                            Margin="0,0,6,0"
+                                                            VerticalAlignment="Center">
+                                                            <materialDesign:PackIcon.Style>
+                                                                <Style TargetType="{x:Type materialDesign:PackIcon}">
+                                                                    <Setter Property="Kind" Value="CheckCircle" />
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Status.Ok}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding NeedsCheck}" Value="True">
+                                                                            <Setter Property="Kind" Value="AlertCircle" />
+                                                                            <Setter Property="Foreground" Value="{DynamicResource Status.Warning}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </materialDesign:PackIcon.Style>
+                                                        </materialDesign:PackIcon>
+                                                        <TextBlock Style="{StaticResource Grid.EditableText}" Text="{Binding LineStyleName}" ToolTip="{Binding SourceTip}" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTemplateColumn Width="250" Header="Counted as" SortMemberPath="WallType.DisplayName">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <ComboBox
@@ -833,160 +800,275 @@
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
                                         <DataGridTextColumn
-                                            Width="84"
-                                            Binding="{Binding RatingText, Mode=OneWay}"
+                                            Width="70"
+                                            Binding="{Binding LengthText, Mode=OneWay}"
                                             ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                            IsReadOnly="True">
-                                            <DataGridTextColumn.Header>
-                                                <TextBlock Text="Insulation" ToolTip="The wall type's STC, or the Rw of the values entered for these walls. The values per band are under the table." />
-                                            </DataGridTextColumn.Header>
-                                        </DataGridTextColumn>
+                                            Header="Length"
+                                            IsReadOnly="True"
+                                            SortMemberPath="LengthM" />
                                     </DataGrid.Columns>
                                 </DataGrid>
-                                <!--  Empty state  -->
-                                <StackPanel
-                                    MaxWidth="300"
-                                    HorizontalAlignment="Center"
+                            </Border>
+                            <DockPanel Margin="4,8,0,0" Visibility="{Binding WallsNote, Converter={StaticResource NotEmptyToVis}}">
+                                <Button
+                                    Height="28"
+                                    Margin="12,0,0,0"
+                                    VerticalAlignment="Top"
+                                    Click="ConfirmWallTypes_Click"
+                                    DockPanel.Dock="Right"
+                                    Style="{StaticResource Button.Plain}"
+                                    ToolTip="Keep every guess in the list as it is (you can undo this)">
+                                    These are right
+                                </Button>
+                                <TextBlock
                                     VerticalAlignment="Center"
-                                    Visibility="{Binding WallLineGroups.Count, Converter={StaticResource CountToVis}, ConverterParameter=Invert}">
-                                    <materialDesign:PackIcon Kind="VectorPolyline" Style="{StaticResource EmptyGlyph}" />
-                                    <TextBlock
-                                        HorizontalAlignment="Center"
-                                        Style="{StaticResource Type.Heading}"
-                                        Text="No walls yet" />
-                                    <TextBlock
-                                        Margin="0,4,0,0"
-                                        Style="{StaticResource Type.Secondary}"
-                                        Text="Open the floor plan in Revit and press Detect walls."
-                                        TextAlignment="Center" />
-                                </StackPanel>
-                            </Grid>
-                        </Border>
+                                    Style="{StaticResource Type.Caption}"
+                                    Text="{Binding WallsNote}"
+                                    TextWrapping="Wrap" />
+                            </DockPanel>
+                        </StackPanel>
 
-                        <!--  The selected walls' sound insulation per octave band  -->
-                        <Border
-                            Margin="0,12,0,0"
-                            Style="{StaticResource Card}"
-                            Visibility="{Binding SelectedWallGroup, Converter={StaticResource NotEmptyToVis}}">
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Details" />
+                        <Border Padding="0,2" Style="{StaticResource Card}">
                             <StackPanel>
-                                <DockPanel>
-                                    <StackPanel
-                                        VerticalAlignment="Top"
-                                        DockPanel.Dock="Right"
-                                        Orientation="Horizontal">
+                                <StackPanel Visibility="{Binding SelectedWallGroup, Converter={StaticResource NotEmptyToVis}}">
+                                    <Expander
+                                        Header="Height and sound insulation"
+                                        IsExpanded="{Binding IsWallOpen, Mode=TwoWay}"
+                                        Style="{StaticResource Fold}"
+                                        Tag="{Binding SelectedWallGroup.Summary}"
+                                        ToolTip="Of the walls selected in the table">
+                                        <StackPanel>
+                                            <DockPanel Style="{StaticResource SettingRow}">
+                                                <StackPanel
+                                                    VerticalAlignment="Center"
+                                                    DockPanel.Dock="Right"
+                                                    Orientation="Horizontal">
+                                                    <TextBox
+                                                        x:Name="WallHeightBox"
+                                                        AutomationProperties.Name="Wall height in metres"
+                                                        Style="{StaticResource Input.Number}"
+                                                        Text="{Binding SelectedWallGroup.HeightM, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                                    <TextBlock Style="{StaticResource Type.Unit}" Text="m" />
+                                                </StackPanel>
+                                                <StackPanel Style="{StaticResource SettingText}">
+                                                    <TextBlock
+                                                        Style="{StaticResource Type.RowLabel}"
+                                                        Text="{Binding SelectedWallGroup.LineStyleName, StringFormat='Height of {0}'}"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        TextWrapping="NoWrap"
+                                                        ToolTip="{Binding SelectedWallGroup.LineStyleName}" />
+                                                    <TextBlock
+                                                        ui:FieldHint.For="{Binding ElementName=WallHeightBox}"
+                                                        Style="{StaticResource Type.RowHint}"
+                                                        Text="0 is up to the ceiling. Enter a height for screens and low walls" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <Rectangle Style="{StaticResource Hairline}" />
+                                            <StackPanel Margin="14,10,14,12">
+                                                <DockPanel>
+                                                    <StackPanel
+                                                        VerticalAlignment="Top"
+                                                        DockPanel.Dock="Right"
+                                                        Orientation="Horizontal">
+                                                        <Button
+                                                            Height="28"
+                                                            Margin="8,0,0,0"
+                                                            AutomationProperties.Name="Use the wall type's sound insulation"
+                                                            Click="ResetWallInsulation_Click"
+                                                            Style="{StaticResource Button.Plain}"
+                                                            ToolTip="Go back to the wall type's values (you can undo this)"
+                                                            Visibility="{Binding SelectedWallGroup.HasOwnInsulation, Converter={StaticResource BoolToVis}}">
+                                                            Use type values
+                                                        </Button>
+                                                        <Button
+                                                            Margin="8,0,0,0"
+                                                            AutomationProperties.Name="Paste sound insulation values"
+                                                            Click="PasteWallInsulation_Click"
+                                                            IsEnabled="{Binding SelectedWallGroup.CanEditInsulation}"
+                                                            Style="{StaticResource Button.Secondary}"
+                                                            ToolTip="Paste R values copied from a datasheet or test report: octave bands from 125 Hz, or 1/3 octaves from 100 Hz (they are combined into octaves)">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <materialDesign:PackIcon Kind="ContentPaste" Style="{StaticResource ButtonIconLabel}" />
+                                                                <TextBlock Text="Paste" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </StackPanel>
+                                                    <StackPanel>
+                                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Sound insulation" />
+                                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding SelectedWallGroup.InsulationNote}" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                                <Grid x:Name="WallInsulationTable" Margin="0,12,0,0" IsEnabled="{Binding SelectedWallGroup.CanEditInsulation}">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="84" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="Auto" />
+                                                    </Grid.RowDefinitions>
+                                                    <Grid.Resources>
+                                                        <Style BasedOn="{StaticResource Type.Caption}" TargetType="{x:Type TextBlock}">
+                                                            <Setter Property="Margin" Value="0,0,4,4" />
+                                                            <Setter Property="TextAlignment" Value="Center" />
+                                                        </Style>
+                                                    </Grid.Resources>
+                                                    <TextBlock Grid.Column="0" TextAlignment="Left" Text="Hz" />
+                                                    <TextBlock Grid.Column="1" Text="125" />
+                                                    <TextBlock Grid.Column="2" Text="250" />
+                                                    <TextBlock Grid.Column="3" Text="500" />
+                                                    <TextBlock Grid.Column="4" Text="1k" />
+                                                    <TextBlock Grid.Column="5" Text="2k" />
+                                                    <TextBlock Grid.Column="6" Text="4k" />
+                                                    <TextBlock Grid.Column="7" Text="8k" />
+                                                    <TextBlock Grid.Row="1" VerticalAlignment="Center" Style="{StaticResource Type.Label}" Text="R (dB)" />
+                                                    <TextBox Grid.Row="1" Grid.Column="1" AutomationProperties.Name="Sound insulation at 125 Hz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[0], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                                    <TextBox Grid.Row="1" Grid.Column="2" AutomationProperties.Name="Sound insulation at 250 Hz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[1], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                                    <TextBox Grid.Row="1" Grid.Column="3" AutomationProperties.Name="Sound insulation at 500 Hz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[2], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                                    <TextBox Grid.Row="1" Grid.Column="4" AutomationProperties.Name="Sound insulation at 1 kHz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[3], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                                    <TextBox Grid.Row="1" Grid.Column="5" AutomationProperties.Name="Sound insulation at 2 kHz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[4], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                                    <TextBox Grid.Row="1" Grid.Column="6" AutomationProperties.Name="Sound insulation at 4 kHz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[5], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                                    <TextBox Grid.Row="1" Grid.Column="7" Margin="0" AutomationProperties.Name="Sound insulation at 8 kHz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[6], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                                </Grid>
+                                                <TextBlock
+                                                    Margin="0,8,0,0"
+                                                    ui:FieldHint.For="{Binding ElementName=WallInsulationTable}"
+                                                    Style="{StaticResource Type.RowHint}"
+                                                    Text="Laboratory values (R). 5 dB is taken off in every band for leaks on site."
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Expander>
+                                    <Rectangle Style="{StaticResource Hairline}" />
+                                </StackPanel>
+                                <Expander
+                                    Header="Calculate only one room"
+                                    Style="{StaticResource Fold}"
+                                    Tag="{Binding SelectedRoomSummary}">
+                                    <DockPanel Style="{StaticResource SettingRow}">
+                                        <StackPanel
+                                            VerticalAlignment="Center"
+                                            DockPanel.Dock="Right"
+                                            Orientation="Horizontal">
+                                            <Button
+                                                Height="28"
+                                                Margin="0,0,8,0"
+                                                AutomationProperties.Name="Calculate the whole boundary"
+                                                Click="CalculateWholeBoundary_Click"
+                                                Style="{StaticResource Button.Plain}"
+                                                ToolTip="Calculate every room of the floor again"
+                                                Visibility="{Binding HasSelectedRoom, Converter={StaticResource BoolToVis}}">
+                                                Whole floor
+                                            </Button>
+                                            <Button
+                                                Click="PickCalculationRoom_Click"
+                                                Style="{StaticResource Button.Secondary}"
+                                                ToolTip="Click inside a room in the plan view (this window hides while you pick). It is the Revit room there, else the room its walls enclose">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <materialDesign:PackIcon Kind="FloorPlan" Style="{StaticResource ButtonIconLabel}" />
+                                                    <TextBlock Text="Pick room" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource SettingText}">
+                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Results for one room" />
+                                            <TextBlock
+                                                Style="{StaticResource Type.RowHint}"
+                                                Text="The walls, the other rooms and every speaker still count"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Expander>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <Expander
+                                    Header="Draw the walls with lines instead"
+                                    Style="{StaticResource Fold}"
+                                    Tag="When the model has none">
+                                    <DockPanel Style="{StaticResource SettingRow}">
                                         <Button
-                                            Height="28"
-                                            Margin="8,0,0,0"
-                                            AutomationProperties.Name="Use the wall type's sound insulation"
-                                            Click="ResetWallInsulation_Click"
-                                            Style="{StaticResource Button.Plain}"
-                                            ToolTip="Go back to the wall type's values (you can undo this)"
-                                            Visibility="{Binding SelectedWallGroup.HasOwnInsulation, Converter={StaticResource BoolToVis}}">
-                                            Use type values
-                                        </Button>
-                                        <Button
-                                            Margin="8,0,0,0"
-                                            AutomationProperties.Name="Paste sound insulation values"
-                                            Click="PasteWallInsulation_Click"
-                                            IsEnabled="{Binding SelectedWallGroup.CanEditInsulation}"
+                                            VerticalAlignment="Center"
+                                            Click="SelectBoundary_Click"
+                                            DockPanel.Dock="Right"
                                             Style="{StaticResource Button.Secondary}"
-                                            ToolTip="Paste R values copied from a datasheet or test report: octave bands from 125 Hz, or 1/3 octaves from 100 Hz (they are combined into octaves)">
+                                            ToolTip="Pick detail lines in the Revit view (this window hides while you pick)">
                                             <StackPanel Orientation="Horizontal">
-                                                <materialDesign:PackIcon Kind="ContentPaste" Style="{StaticResource ButtonIconLabel}" />
-                                                <TextBlock Text="Paste" />
+                                                <materialDesign:PackIcon Kind="CursorDefaultClickOutline" Style="{StaticResource ButtonIconLabel}" />
+                                                <TextBlock Text="Select lines" />
                                             </StackPanel>
                                         </Button>
-                                    </StackPanel>
-                                    <StackPanel>
-                                        <TextBlock
-                                            Style="{StaticResource Type.RowLabel}"
-                                            Text="{Binding SelectedWallGroup.LineStyleName, StringFormat='Sound insulation of {0}'}"
-                                            TextTrimming="CharacterEllipsis"
-                                            TextWrapping="NoWrap"
-                                            ToolTip="{Binding SelectedWallGroup.LineStyleName}" />
-                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding SelectedWallGroup.InsulationNote}" TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </DockPanel>
-                                <Grid x:Name="WallInsulationTable" Margin="0,12,0,0" IsEnabled="{Binding SelectedWallGroup.CanEditInsulation}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="84" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-                                    <Grid.Resources>
-                                        <Style BasedOn="{StaticResource Type.Caption}" TargetType="{x:Type TextBlock}">
-                                            <Setter Property="Margin" Value="0,0,4,4" />
-                                            <Setter Property="TextAlignment" Value="Center" />
-                                        </Style>
-                                    </Grid.Resources>
-                                    <TextBlock Grid.Column="0" TextAlignment="Left" Text="Hz" />
-                                    <TextBlock Grid.Column="1" Text="125" />
-                                    <TextBlock Grid.Column="2" Text="250" />
-                                    <TextBlock Grid.Column="3" Text="500" />
-                                    <TextBlock Grid.Column="4" Text="1k" />
-                                    <TextBlock Grid.Column="5" Text="2k" />
-                                    <TextBlock Grid.Column="6" Text="4k" />
-                                    <TextBlock Grid.Column="7" Text="8k" />
-                                    <TextBlock Grid.Row="1" VerticalAlignment="Center" Style="{StaticResource Type.Label}" Text="R (dB)" />
-                                    <TextBox Grid.Row="1" Grid.Column="1" AutomationProperties.Name="Sound insulation at 125 Hz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[0], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
-                                    <TextBox Grid.Row="1" Grid.Column="2" AutomationProperties.Name="Sound insulation at 250 Hz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[1], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
-                                    <TextBox Grid.Row="1" Grid.Column="3" AutomationProperties.Name="Sound insulation at 500 Hz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[2], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
-                                    <TextBox Grid.Row="1" Grid.Column="4" AutomationProperties.Name="Sound insulation at 1 kHz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[3], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
-                                    <TextBox Grid.Row="1" Grid.Column="5" AutomationProperties.Name="Sound insulation at 2 kHz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[4], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
-                                    <TextBox Grid.Row="1" Grid.Column="6" AutomationProperties.Name="Sound insulation at 4 kHz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[5], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
-                                    <TextBox Grid.Row="1" Grid.Column="7" Margin="0" AutomationProperties.Name="Sound insulation at 8 kHz" Style="{StaticResource Input.Band}" Text="{Binding SelectedWallGroup.Insulation[6], UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
-                                </Grid>
-                                <TextBlock
-                                    Margin="0,8,0,0"
-                                    ui:FieldHint.For="{Binding ElementName=WallInsulationTable}"
-                                    Style="{StaticResource Type.RowHint}"
-                                    Text="Enter laboratory values (R). The calculation takes off 5 dB in every band for flanking paths and leaks on site."
-                                    TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Border>
-
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Areas in the Revit model" />
-                        <Border Padding="0,2" Style="{StaticResource Card}">
-                            <DockPanel Style="{StaticResource SettingRow}">
-                                <StackPanel
-                                    VerticalAlignment="Center"
-                                    DockPanel.Dock="Right"
-                                    Orientation="Horizontal">
-                                    <Button
-                                        Margin="0,0,4,0"
-                                        Click="LoadAreasFromModel_Click"
-                                        IsEnabled="{Binding CanEditAreas}"
-                                        Style="{StaticResource Button.Plain}"
-                                        ToolTip="Replace this project's areas with the ones stored in the model (Undo brings these back)">
-                                        Load from model
-                                    </Button>
-                                    <Button
-                                        Click="StoreAreasInModel_Click"
-                                        Style="{StaticResource Button.Secondary}"
-                                        ToolTip="Store a copy of every area and the report settings in the model">
-                                        <StackPanel Orientation="Horizontal">
-                                            <materialDesign:PackIcon Kind="DatabaseExportOutline" Style="{StaticResource ButtonIconLabel}" />
-                                            <TextBlock Text="Store in model" />
+                                        <StackPanel Style="{StaticResource SettingText}">
+                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Walls or outline from detail lines" />
+                                            <TextBlock
+                                                Style="{StaticResource Type.RowHint}"
+                                                Text="Each line style is a wall type. For a part of a floor, select the lines around it, then detect the walls."
+                                                TextWrapping="Wrap" />
                                         </StackPanel>
-                                    </Button>
+                                    </DockPanel>
+                                </Expander>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <Expander
+                                    Header="Share with colleagues"
+                                    Style="{StaticResource Fold}"
+                                    Tag="In the Revit model">
+                                    <DockPanel Style="{StaticResource SettingRow}">
+                                        <StackPanel
+                                            VerticalAlignment="Center"
+                                            DockPanel.Dock="Right"
+                                            Orientation="Horizontal">
+                                            <Button
+                                                Margin="0,0,4,0"
+                                                Click="LoadAreasFromModel_Click"
+                                                IsEnabled="{Binding CanEditAreas}"
+                                                Style="{StaticResource Button.Plain}"
+                                                ToolTip="Replace this project's areas with the ones stored in the model (Undo brings these back)">
+                                                Load from model
+                                            </Button>
+                                            <Button
+                                                Click="StoreAreasInModel_Click"
+                                                Style="{StaticResource Button.Secondary}"
+                                                ToolTip="Store a copy of every area and the report settings in the model">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <materialDesign:PackIcon Kind="DatabaseExportOutline" Style="{StaticResource ButtonIconLabel}" />
+                                                    <TextBlock Text="Store in model" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource SettingText}">
+                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Copy of the areas" />
+                                            <TextBlock
+                                                Style="{StaticResource Type.RowHint}"
+                                                Text="Colleagues who open this model can load it. Results stay on each computer."
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Expander>
+                                <StackPanel Visibility="{Binding HasWallsOrBoundary, Converter={StaticResource BoolToVis}}">
+                                    <Rectangle Style="{StaticResource Hairline}" />
+                                    <DockPanel Style="{StaticResource SettingRow}">
+                                        <Button
+                                            Height="28"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.Name="Clear walls"
+                                            Click="ClearWalls_Click"
+                                            DockPanel.Dock="Right"
+                                            Style="{StaticResource Button.Plain.Destructive}"
+                                            ToolTip="Remove the walls and the boundary (you can undo this)">
+                                            Clear
+                                        </Button>
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            Style="{StaticResource Type.RowLabel}"
+                                            Text="Start again without walls" />
+                                    </DockPanel>
                                 </StackPanel>
-                                <StackPanel Style="{StaticResource SettingText}">
-                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Share the areas" />
-                                    <TextBlock
-                                        Style="{StaticResource Type.RowHint}"
-                                        Text="Colleagues who open this model can load them. Results stay on each computer."
-                                        TextWrapping="Wrap" />
-                                </StackPanel>
-                            </DockPanel>
+                            </StackPanel>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
@@ -2066,77 +2148,36 @@
                     Style="{StaticResource PageScroll}"
                     Visibility="Collapsed">
                     <StackPanel Margin="0,0,0,16">
+                        <!--  Checklist: what the run will use, and anything that looks wrong, with the button that fixes it  -->
                         <TextBlock
-                            Margin="4,0,0,0"
-                            Style="{StaticResource Type.Secondary}"
-                            Text="Calculate the sound field on the receiver grid. The plan updates as results arrive." />
-
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Speakers to include" />
+                            Margin="4,0,0,8"
+                            Style="{StaticResource Type.GroupTitle}"
+                            Text="Ready to calculate?" />
                         <Border Padding="0,2" Style="{StaticResource Card}">
-                            <DockPanel Style="{StaticResource SettingRow}">
-                                <Border
-                                    VerticalAlignment="Center"
-                                    AutomationProperties.Name="Speaker line"
-                                    DockPanel.Dock="Right"
-                                    Style="{StaticResource Segmented}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <RadioButton
-                                            Content="All"
-                                            GroupName="SpeakerLine"
-                                            IsChecked="{Binding FilterBoth, Mode=TwoWay}"
-                                            Style="{StaticResource Segment}"
-                                            ToolTip="Calculate with all speakers (A and B lines)" />
-                                        <RadioButton
-                                            Content="A line"
-                                            GroupName="SpeakerLine"
-                                            IsChecked="{Binding FilterALine, Mode=TwoWay}"
-                                            Style="{StaticResource Segment}"
-                                            ToolTip="Calculate with A line speakers only" />
-                                        <RadioButton
-                                            Content="B line"
-                                            GroupName="SpeakerLine"
-                                            IsChecked="{Binding FilterBLine, Mode=TwoWay}"
-                                            Style="{StaticResource Segment}"
-                                            ToolTip="Calculate with B line speakers only" />
-                                    </StackPanel>
-                                </Border>
-                                <StackPanel Style="{StaticResource SettingText}">
-                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Speaker line" />
-                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="Uses the A/B line parameter set on the Speakers page" />
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-
-                        <!--  Checklist: what the run will use, and anything that looks wrong, with the way to fix it  -->
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Before you run" />
-                        <Border Padding="0,4" Style="{StaticResource Card}">
                             <ItemsControl AutomationProperties.Name="Checklist" ItemsSource="{Binding PreflightItems}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <DockPanel Margin="14,8,8,8">
+                                        <DockPanel Style="{StaticResource SettingRow}" ToolTip="{Binding Why}">
                                             <Button
-                                                Height="28"
-                                                Margin="12,0,0,0"
                                                 VerticalAlignment="Center"
                                                 Click="PreflightFix_Click"
                                                 DockPanel.Dock="Right"
-                                                Style="{StaticResource Button.Plain}"
+                                                Style="{StaticResource Button.Secondary}"
                                                 Visibility="{Binding FixLabel, Converter={StaticResource NotEmptyToVis}}">
                                                 <TextBlock Text="{Binding FixLabel}" />
                                             </Button>
                                             <materialDesign:PackIcon
                                                 x:Name="Glyph"
-                                                Width="16"
-                                                Height="16"
-                                                Margin="0,1,10,0"
-                                                VerticalAlignment="Top"
+                                                Width="18"
+                                                Height="18"
+                                                Margin="0,0,12,0"
+                                                VerticalAlignment="Center"
                                                 DockPanel.Dock="Left"
                                                 Foreground="{DynamicResource Status.Ok}"
                                                 Kind="CheckCircle" />
-                                            <StackPanel>
-                                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding Title}" />
+                                            <StackPanel Style="{StaticResource SettingText}">
+                                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding Title}" TextWrapping="Wrap" />
                                                 <TextBlock
-                                                    Margin="0,2,0,0"
                                                     Style="{StaticResource Type.RowHint}"
                                                     Text="{Binding Detail}"
                                                     TextWrapping="Wrap" />
@@ -2157,19 +2198,19 @@
                             </ItemsControl>
                         </Border>
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Calculate" />
-                        <Border Style="{StaticResource Card}">
+                        <Border Margin="0,16,0,0" Style="{StaticResource Card}">
                             <StackPanel>
+                                <!--  A blocker's red row above says why these are off  -->
                                 <WrapPanel ToolTipService.ShowOnDisabled="True">
                                     <Button
                                         Margin="0,0,8,0"
                                         Click="StartFull_Click"
                                         IsEnabled="{Binding CanRun}"
                                         Style="{StaticResource Button.Primary}"
-                                        ToolTip="All reflections and the reverberant field">
+                                        ToolTip="With all reflections and reverberation">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="PlayCircleOutline" Style="{StaticResource ButtonIconLabel}" />
-                                            <TextBlock Text="Run analysis" />
+                                            <TextBlock Text="Calculate" />
                                         </StackPanel>
                                     </Button>
                                     <Button
@@ -2177,10 +2218,10 @@
                                         Click="StartDraft_Click"
                                         IsEnabled="{Binding CanRun}"
                                         Style="{StaticResource Button.Secondary}"
-                                        ToolTip="Fast preview: skips second-order and floor/ceiling reflections">
+                                        ToolTip="Faster and less exact: leaves out second reflections and those of the floor and ceiling">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="FlashOutline" Style="{StaticResource ButtonIconLabel}" />
-                                            <TextBlock Text="Quick draft" />
+                                            <TextBlock Text="Quick preview" />
                                         </StackPanel>
                                     </Button>
                                     <Button
@@ -2188,17 +2229,17 @@
                                         Click="RunAllAreas_Click"
                                         IsEnabled="{Binding CanStartLongRun}"
                                         Style="{StaticResource Button.Secondary}"
-                                        ToolTip="Run every area of the project in turn (Full quality); areas that cannot run are skipped"
+                                        ToolTip="Calculate every area of the project in turn; areas that are not ready are skipped"
                                         Visibility="{Binding HasSeveralAreas, Converter={StaticResource BoolToVis}}">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="PlaylistPlay" Style="{StaticResource ButtonIconLabel}" />
-                                            <TextBlock Text="Run all areas" />
+                                            <TextBlock Text="All areas" />
                                         </StackPanel>
                                     </Button>
                                     <Button
                                         Click="CancelJob_Click"
                                         Style="{StaticResource Button.Destructive}"
-                                        ToolTip="Stop the running analysis"
+                                        ToolTip="Stop the calculation"
                                         Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="StopCircleOutline" Style="{StaticResource ButtonIconLabel}" />
@@ -2206,263 +2247,273 @@
                                         </StackPanel>
                                     </Button>
                                 </WrapPanel>
-                                <!--  Why Run is unavailable (the first blocker of the checklist)  -->
-                                <DockPanel Margin="0,10,0,0" Visibility="{Binding RunBlockedReason, Converter={StaticResource NotEmptyToVis}}">
-                                    <materialDesign:PackIcon
-                                        Width="14"
-                                        Height="14"
-                                        Margin="0,1,6,0"
-                                        VerticalAlignment="Top"
-                                        DockPanel.Dock="Left"
-                                        Foreground="{DynamicResource Status.Error}"
-                                        Kind="CloseCircle" />
+                                <StackPanel Margin="0,12,0,0" Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}">
                                     <TextBlock
-                                        Foreground="{DynamicResource Status.Error}"
+                                        Margin="0,0,0,8"
+                                        Foreground="{DynamicResource Accent.Text}"
                                         Style="{StaticResource Type.Caption}"
-                                        Text="{Binding RunBlockedReason}"
-                                        TextWrapping="Wrap" />
-                                </DockPanel>
-                                <TextBlock
-                                    Margin="0,10,0,0"
-                                    Style="{StaticResource Type.Caption}"
-                                    Text="Quick draft skips second-order and floor/ceiling reflections for a fast preview." />
-                                <TextBlock
-                                    Margin="0,6,0,0"
-                                    Foreground="{DynamicResource Accent.Text}"
-                                    Style="{StaticResource Type.Caption}"
-                                    Text="{Binding RunAllProgress}"
-                                    Visibility="{Binding IsRunningAll, Converter={StaticResource BoolToVis}}" />
-
-                                <DockPanel Margin="0,16,0,0">
-                                    <TextBlock
-                                        Width="40"
-                                        Margin="12,0,0,0"
-                                        VerticalAlignment="Center"
-                                        DockPanel.Dock="Right"
-                                        Style="{StaticResource Type.Secondary}"
-                                        Text="{Binding ProgressPercent}"
-                                        TextAlignment="Right" />
-                                    <ProgressBar
-                                        VerticalAlignment="Center"
-                                        AutomationProperties.Name="Analysis progress"
-                                        Maximum="1"
-                                        Minimum="0"
-                                        Style="{StaticResource Progress.Bar}"
-                                        Value="{Binding Progress, Mode=OneWay}" />
-                                </DockPanel>
-
-                                <CheckBox
-                                    Margin="0,16,0,0"
-                                    AutomationProperties.Name="Calculate automatically"
-                                    IsChecked="{Binding CalculatesAutomatically}"
-                                    Style="{StaticResource Input.Check}">
-                                    <StackPanel>
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Calculate automatically" />
+                                        Text="{Binding RunAllProgress}"
+                                        Visibility="{Binding IsRunningAll, Converter={StaticResource BoolToVis}}" />
+                                    <DockPanel>
                                         <TextBlock
-                                            Style="{StaticResource Type.RowHint}"
-                                            Text="The shown area is calculated again after a change that affects its results, such as a moved speaker, a wall type or the grid. For speakers moved in Revit, tick Update automatically on the Speakers page too. A heatmap drawn in a Revit view stays as it was."
-                                            TextWrapping="Wrap" />
-                                    </StackPanel>
+                                            Width="40"
+                                            Margin="12,0,0,0"
+                                            VerticalAlignment="Center"
+                                            DockPanel.Dock="Right"
+                                            Style="{StaticResource Type.Secondary}"
+                                            Text="{Binding ProgressPercent}"
+                                            TextAlignment="Right" />
+                                        <ProgressBar
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.Name="Analysis progress"
+                                            Maximum="1"
+                                            Minimum="0"
+                                            Style="{StaticResource Progress.Bar}"
+                                            Value="{Binding Progress, Mode=OneWay}" />
+                                    </DockPanel>
+                                </StackPanel>
+                                <CheckBox
+                                    Margin="0,14,0,0"
+                                    AutomationProperties.Name="Calculate again after every change"
+                                    IsChecked="{Binding CalculatesAutomatically}"
+                                    Style="{StaticResource Input.Check}"
+                                    ToolTip="After a change that affects the results, such as a moved speaker or another wall type. For speakers moved in Revit, tick Follow changes in Revit on the Speakers page too. A heatmap drawn in a Revit view stays as it was.">
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Calculate again after every change" />
                                 </CheckBox>
                             </StackPanel>
                         </Border>
 
-                        <!--  Finds the number and spacing of speakers for the targets; the result is a new area  -->
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Suggest a speaker layout" />
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Details" />
                         <Border Padding="0,2" Style="{StaticResource Card}">
-                            <StackPanel x:Name="LayoutFields">
-                                <DockPanel Style="{StaticResource SettingRow}">
-                                    <ComboBox
-                                        Width="220"
-                                        VerticalAlignment="Center"
-                                        AutomationProperties.Name="Speaker for the layout"
-                                        DisplayMemberPath="Name"
-                                        DockPanel.Dock="Right"
-                                        ItemsSource="{Binding LayoutOptions.Speakers}"
-                                        SelectedItem="{Binding LayoutOptions.Speaker}"
-                                        Style="{StaticResource Input.Combo}" />
-                                    <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Speaker" />
-                                        <TextBlock
-                                            Style="{StaticResource Type.RowHint}"
-                                            Text="{Binding LayoutOptions.SpeakerDetail}"
-                                            TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </DockPanel>
-                                <Rectangle Style="{StaticResource Hairline}" />
-                                <DockPanel Style="{StaticResource SettingRow}">
-                                    <Button
-                                        VerticalAlignment="Center"
-                                        Click="EditCriteria_Click"
-                                        DockPanel.Dock="Right"
-                                        IsEnabled="{Binding CanEditAreas}"
-                                        Style="{StaticResource Button.Secondary}"
-                                        ToolTip="Change the other criteria in the report dialog. They are the same on Results and in the PDF report.">
-                                        Criteria…
-                                    </Button>
-                                    <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Targets" />
-                                        <WrapPanel Margin="0,6,0,0">
-                                            <StackPanel Margin="0,0,20,4" Orientation="Horizontal">
-                                                <CheckBox
-                                                    Margin="0,0,8,0"
-                                                    Content="Level at least"
-                                                    IsChecked="{Binding LayoutOptions.CheckLevel}"
-                                                    Style="{StaticResource Input.Check}" />
-                                                <TextBox
-                                                    Width="64"
-                                                    AutomationProperties.Name="Lowest level in dBA"
-                                                    IsEnabled="{Binding LayoutOptions.CheckLevel}"
-                                                    Style="{StaticResource Input.Number}"
-                                                    Text="{Binding LayoutOptions.LevelDbA, StringFormat=0.#, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
-                                                <TextBlock Style="{StaticResource Type.Unit}" Text="dBA" />
+                            <StackPanel>
+                                <!--  Finds the number and spacing of speakers for the targets; the result is a new area  -->
+                                <Expander
+                                    Header="Suggest a speaker layout"
+                                    Style="{StaticResource Fold}"
+                                    Tag="Finds how many speakers the rooms need">
+                                    <StackPanel x:Name="LayoutFields">
+                                        <DockPanel Style="{StaticResource SettingRow}">
+                                            <ComboBox
+                                                Width="220"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.Name="Speaker for the layout"
+                                                DisplayMemberPath="Name"
+                                                DockPanel.Dock="Right"
+                                                ItemsSource="{Binding LayoutOptions.Speakers}"
+                                                SelectedItem="{Binding LayoutOptions.Speaker}"
+                                                Style="{StaticResource Input.Combo}" />
+                                            <StackPanel Style="{StaticResource SettingText}">
+                                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="Speaker" />
+                                                <TextBlock
+                                                    Style="{StaticResource Type.RowHint}"
+                                                    Text="{Binding LayoutOptions.SpeakerDetail}"
+                                                    TextWrapping="Wrap" />
                                             </StackPanel>
-                                            <StackPanel Margin="0,0,0,4" Orientation="Horizontal">
-                                                <CheckBox
-                                                    Margin="0,0,8,0"
-                                                    Content="STI at least"
-                                                    IsChecked="{Binding LayoutOptions.CheckSti}"
-                                                    Style="{StaticResource Input.Check}" />
-                                                <TextBox
-                                                    Width="64"
-                                                    AutomationProperties.Name="Lowest STI"
-                                                    IsEnabled="{Binding LayoutOptions.CheckSti}"
-                                                    Style="{StaticResource Input.Number}"
-                                                    Text="{Binding LayoutOptions.Sti, StringFormat=0.00, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
-                                            </StackPanel>
-                                        </WrapPanel>
-                                        <TextBlock
-                                            Style="{StaticResource Type.RowHint}"
-                                            Text="{Binding LayoutOptions.OtherTargets}"
-                                            TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </DockPanel>
-                                <Rectangle Style="{StaticResource Hairline}" />
-                                <DockPanel Style="{StaticResource SettingRow}">
-                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                        <TextBox
-                                            Width="64"
-                                            AutomationProperties.Name="Mounting height in metres"
-                                            Style="{StaticResource Input.Number}"
-                                            Text="{Binding LayoutOptions.Height, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
-                                        <TextBlock Style="{StaticResource Type.Unit}" Text="m" />
-                                    </StackPanel>
-                                    <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Mounting height" />
-                                        <TextBlock
-                                            Style="{StaticResource Type.RowHint}"
-                                            Text="{Binding LayoutOptions.HeightHint}"
-                                            TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </DockPanel>
-                                <Rectangle Style="{StaticResource Hairline}" />
-                                <DockPanel Style="{StaticResource SettingRow}">
-                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                        <Button
-                                            Height="28"
-                                            Click="TickAllRooms_Click"
-                                            Content="All"
-                                            Style="{StaticResource Button.Plain}"
-                                            ToolTip="Tick every room" />
-                                        <Button
-                                            Height="28"
-                                            Click="TickNoRooms_Click"
-                                            Content="None"
-                                            Style="{StaticResource Button.Plain}"
-                                            ToolTip="Clear every tick" />
-                                    </StackPanel>
-                                    <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Rooms" />
-                                        <TextBlock
-                                            Style="{StaticResource Type.RowHint}"
-                                            Text="{Binding LayoutOptions.RoomsSummary}"
-                                            TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </DockPanel>
-                                <ScrollViewer
-                                    MaxHeight="190"
-                                    Margin="14,0,4,8"
-                                    HorizontalScrollBarVisibility="Disabled"
-                                    VerticalScrollBarVisibility="Auto">
-                                    <ItemsControl AutomationProperties.Name="Rooms to lay out" ItemsSource="{Binding LayoutOptions.Rooms}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <DockPanel Margin="0,3,10,3">
-                                                    <TextBlock
-                                                        Margin="8,0,0,0"
-                                                        VerticalAlignment="Center"
-                                                        DockPanel.Dock="Right"
-                                                        Style="{StaticResource Type.RowHint}"
-                                                        Text="{Binding Facts}" />
-                                                    <CheckBox
-                                                        Content="{Binding Name}"
-                                                        IsChecked="{Binding IsChecked}"
-                                                        Style="{StaticResource Input.Check}" />
-                                                </DockPanel>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
-                                <Rectangle Style="{StaticResource Hairline}" />
-                                <StackPanel Margin="14,12,14,12">
-                                    <WrapPanel>
-                                        <Border IsEnabled="{Binding LayoutOptions.IsReady}">
+                                        </DockPanel>
+                                        <Rectangle Style="{StaticResource Hairline}" />
+                                        <DockPanel Style="{StaticResource SettingRow}">
                                             <Button
-                                                Margin="0,0,8,0"
-                                                Click="SuggestLayout_Click"
-                                                IsEnabled="{Binding CanStartLongRun}"
+                                                VerticalAlignment="Center"
+                                                Click="EditCriteria_Click"
+                                                DockPanel.Dock="Right"
+                                                IsEnabled="{Binding CanEditAreas}"
                                                 Style="{StaticResource Button.Secondary}"
-                                                ToolTip="Tries layouts from the fewest speakers up, each with the full calculation. The result is a new area; this one and the Revit model stay as they are.">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <materialDesign:PackIcon Kind="ViewGridOutline" Style="{StaticResource ButtonIconLabel}" />
-                                                    <TextBlock Text="Suggest layout" />
-                                                </StackPanel>
+                                                ToolTip="Change the other requirements in the report dialog. They are the same on Results and in the PDF report.">
+                                                Requirements…
                                             </Button>
-                                        </Border>
-                                        <Button
-                                            Click="CancelJob_Click"
-                                            Style="{StaticResource Button.Destructive}"
-                                            ToolTip="Stop"
-                                            Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}">
-                                            <StackPanel Orientation="Horizontal">
-                                                <materialDesign:PackIcon Kind="StopCircleOutline" Style="{StaticResource ButtonIconLabel}" />
-                                                <TextBlock Text="Stop" />
+                                            <StackPanel Style="{StaticResource SettingText}">
+                                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="Targets" />
+                                                <WrapPanel Margin="0,6,0,0">
+                                                    <StackPanel Margin="0,0,20,4" Orientation="Horizontal">
+                                                        <CheckBox
+                                                            Margin="0,0,8,0"
+                                                            Content="Level at least"
+                                                            IsChecked="{Binding LayoutOptions.CheckLevel}"
+                                                            Style="{StaticResource Input.Check}" />
+                                                        <TextBox
+                                                            Width="64"
+                                                            AutomationProperties.Name="Lowest level in dBA"
+                                                            IsEnabled="{Binding LayoutOptions.CheckLevel}"
+                                                            Style="{StaticResource Input.Number}"
+                                                            Text="{Binding LayoutOptions.LevelDbA, StringFormat=0.#, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                                        <TextBlock Style="{StaticResource Type.Unit}" Text="dBA" />
+                                                    </StackPanel>
+                                                    <StackPanel Margin="0,0,0,4" Orientation="Horizontal">
+                                                        <CheckBox
+                                                            Margin="0,0,8,0"
+                                                            Content="STI at least"
+                                                            IsChecked="{Binding LayoutOptions.CheckSti}"
+                                                            Style="{StaticResource Input.Check}" />
+                                                        <TextBox
+                                                            Width="64"
+                                                            AutomationProperties.Name="Lowest STI"
+                                                            IsEnabled="{Binding LayoutOptions.CheckSti}"
+                                                            Style="{StaticResource Input.Number}"
+                                                            Text="{Binding LayoutOptions.Sti, StringFormat=0.00, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                                    </StackPanel>
+                                                </WrapPanel>
+                                                <TextBlock
+                                                    Style="{StaticResource Type.RowHint}"
+                                                    Text="{Binding LayoutOptions.OtherTargets}"
+                                                    TextWrapping="Wrap" />
                                             </StackPanel>
-                                        </Button>
-                                    </WrapPanel>
-                                    <!--  The first invalid field; collapsed while all are valid  -->
-                                    <TextBlock
-                                        Margin="0,8,0,0"
-                                        ui:FieldHint.For="{Binding ElementName=LayoutFields}"
-                                        Style="{StaticResource Type.RowHint}"
-                                        TextWrapping="Wrap" />
-                                    <TextBlock
-                                        Margin="0,8,0,0"
-                                        Style="{StaticResource Type.Caption}"
-                                        Text="{Binding LayoutOptions.BlockedReason}"
-                                        TextWrapping="Wrap"
-                                        Visibility="{Binding LayoutOptions.BlockedReason, Converter={StaticResource NotEmptyToVis}}" />
-                                    <TextBlock
-                                        Margin="0,8,0,0"
-                                        Style="{StaticResource Type.Caption}"
-                                        Text="Finds the fewest speakers that meet the targets in each room and shows them as a new area. Nothing is placed in the Revit model."
-                                        TextWrapping="Wrap" />
-                                </StackPanel>
+                                        </DockPanel>
+                                        <Rectangle Style="{StaticResource Hairline}" />
+                                        <DockPanel Style="{StaticResource SettingRow}">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <TextBox
+                                                    Width="64"
+                                                    AutomationProperties.Name="Mounting height in metres"
+                                                    Style="{StaticResource Input.Number}"
+                                                    Text="{Binding LayoutOptions.Height, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                                <TextBlock Style="{StaticResource Type.Unit}" Text="m" />
+                                            </StackPanel>
+                                            <StackPanel Style="{StaticResource SettingText}">
+                                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="Mounting height" />
+                                                <TextBlock
+                                                    Style="{StaticResource Type.RowHint}"
+                                                    Text="{Binding LayoutOptions.HeightHint}"
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <Rectangle Style="{StaticResource Hairline}" />
+                                        <DockPanel Style="{StaticResource SettingRow}">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button
+                                                    Height="28"
+                                                    Click="TickAllRooms_Click"
+                                                    Content="All"
+                                                    Style="{StaticResource Button.Plain}"
+                                                    ToolTip="Tick every room" />
+                                                <Button
+                                                    Height="28"
+                                                    Click="TickNoRooms_Click"
+                                                    Content="None"
+                                                    Style="{StaticResource Button.Plain}"
+                                                    ToolTip="Clear every tick" />
+                                            </StackPanel>
+                                            <StackPanel Style="{StaticResource SettingText}">
+                                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="Rooms" />
+                                                <TextBlock
+                                                    Style="{StaticResource Type.RowHint}"
+                                                    Text="{Binding LayoutOptions.RoomsSummary}"
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <ScrollViewer
+                                            MaxHeight="190"
+                                            Margin="14,0,4,8"
+                                            HorizontalScrollBarVisibility="Disabled"
+                                            VerticalScrollBarVisibility="Auto">
+                                            <ItemsControl AutomationProperties.Name="Rooms to lay out" ItemsSource="{Binding LayoutOptions.Rooms}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <DockPanel Margin="0,3,10,3">
+                                                            <TextBlock
+                                                                Margin="8,0,0,0"
+                                                                VerticalAlignment="Center"
+                                                                DockPanel.Dock="Right"
+                                                                Style="{StaticResource Type.RowHint}"
+                                                                Text="{Binding Facts}" />
+                                                            <CheckBox
+                                                                Content="{Binding Name}"
+                                                                IsChecked="{Binding IsChecked}"
+                                                                Style="{StaticResource Input.Check}" />
+                                                        </DockPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                        <Rectangle Style="{StaticResource Hairline}" />
+                                        <StackPanel Margin="14,12,14,12">
+                                            <WrapPanel>
+                                                <Border IsEnabled="{Binding LayoutOptions.IsReady}">
+                                                    <Button
+                                                        Margin="0,0,8,0"
+                                                        Click="SuggestLayout_Click"
+                                                        IsEnabled="{Binding CanStartLongRun}"
+                                                        Style="{StaticResource Button.Secondary}"
+                                                        ToolTip="Tries layouts from the fewest speakers up, each with the full calculation. The result is a new area; this one and the Revit model stay as they are.">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <materialDesign:PackIcon Kind="ViewGridOutline" Style="{StaticResource ButtonIconLabel}" />
+                                                            <TextBlock Text="Suggest layout" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                </Border>
+                                                <Button
+                                                    Click="CancelJob_Click"
+                                                    Style="{StaticResource Button.Destructive}"
+                                                    ToolTip="Stop"
+                                                    Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <materialDesign:PackIcon Kind="StopCircleOutline" Style="{StaticResource ButtonIconLabel}" />
+                                                        <TextBlock Text="Stop" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </WrapPanel>
+                                            <!--  The first invalid field; collapsed while all are valid  -->
+                                            <TextBlock
+                                                Margin="0,8,0,0"
+                                                ui:FieldHint.For="{Binding ElementName=LayoutFields}"
+                                                Style="{StaticResource Type.RowHint}"
+                                                TextWrapping="Wrap" />
+                                            <TextBlock
+                                                Margin="0,8,0,0"
+                                                Style="{StaticResource Type.Caption}"
+                                                Text="{Binding LayoutOptions.BlockedReason}"
+                                                TextWrapping="Wrap"
+                                                Visibility="{Binding LayoutOptions.BlockedReason, Converter={StaticResource NotEmptyToVis}}" />
+                                            <TextBlock
+                                                Margin="0,8,0,0"
+                                                Style="{StaticResource Type.Caption}"
+                                                Text="Finds the fewest speakers that meet the targets in each room and shows them as a new area. Nothing is placed in the Revit model."
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Expander>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <Expander
+                                    Header="Only one speaker line"
+                                    IsExpanded="{Binding IsLineOpen, Mode=TwoWay}"
+                                    Style="{StaticResource Fold}"
+                                    Tag="{Binding LineText}">
+                                    <DockPanel Style="{StaticResource SettingRow}">
+                                        <Border
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.Name="Speaker line"
+                                            DockPanel.Dock="Right"
+                                            Style="{StaticResource Segmented}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton
+                                                    Content="All"
+                                                    GroupName="SpeakerLine"
+                                                    IsChecked="{Binding FilterBoth, Mode=TwoWay}"
+                                                    Style="{StaticResource Segment}"
+                                                    ToolTip="Calculate with all speakers (A and B lines)" />
+                                                <RadioButton
+                                                    Content="A line"
+                                                    GroupName="SpeakerLine"
+                                                    IsChecked="{Binding FilterALine, Mode=TwoWay}"
+                                                    Style="{StaticResource Segment}"
+                                                    ToolTip="Calculate with A line speakers only" />
+                                                <RadioButton
+                                                    Content="B line"
+                                                    GroupName="SpeakerLine"
+                                                    IsChecked="{Binding FilterBLine, Mode=TwoWay}"
+                                                    Style="{StaticResource Segment}"
+                                                    ToolTip="Calculate with B line speakers only" />
+                                            </StackPanel>
+                                        </Border>
+                                        <StackPanel Style="{StaticResource SettingText}">
+                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Speaker line" />
+                                            <TextBlock
+                                                Style="{StaticResource Type.RowHint}"
+                                                Text="To hear what is left when the other line fails. The line comes from the parameter set on the Speakers page"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Expander>
                             </StackPanel>
-                        </Border>
-
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Last run" />
-                        <Border Style="{StaticResource Card}">
-                            <Grid>
-                                <TextBlock
-                                    Style="{StaticResource Type.Body}"
-                                    Text="{Binding LastRunSummary}"
-                                    Visibility="{Binding LastRunSummary, Converter={StaticResource NotEmptyToVis}}" />
-                                <TextBlock
-                                    Style="{StaticResource Type.Secondary}"
-                                    Text="No analysis has run in this session yet."
-                                    Visibility="{Binding LastRunSummary, Converter={StaticResource NotEmptyToVis}, ConverterParameter=Invert}" />
-                            </Grid>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
@@ -3158,6 +3209,7 @@
                         OtherPicture="{Binding OtherPicture}"
                         Picture="{Binding Picture}"
                         SpeakerGroupsSource="{Binding SpeakerGroups}"
+                        ListedWall="{Binding SelectedWallGroup}"
                         WallGroupsSource="{Binding WallLineGroups}">
                         <ui:AcousticViewerControl.Clip>
                             <RectangleGeometry RadiusX="9" RadiusY="9">

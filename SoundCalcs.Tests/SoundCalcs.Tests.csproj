@@ -82,6 +82,7 @@
     <Compile Include="../UI/ViewModels/RoomRowViewModel.cs" />
     <Compile Include="../UI/ViewModels/BandFields.cs" />
     <Compile Include="../UI/ViewModels/SpeakerGroupViewModel.cs" />
+    <Compile Include="../UI/ViewModels/WallLineGroupViewModel.cs" />
   </ItemGroup>
 
 </Project>

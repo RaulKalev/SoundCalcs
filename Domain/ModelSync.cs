@@ -272,6 +272,7 @@ namespace SoundCalcs.Domain
                 g.WallType = old.WallType ?? g.WallType;
                 g.InsulationByBand = (double[])old.InsulationByBand?.Clone();
                 g.HeightM = old.HeightM;
+                g.TypeGuessed = old.NeedsCheck;   // a height set by the user says nothing about the type
                 g.UserEdited = true;
                 kept++;
             }

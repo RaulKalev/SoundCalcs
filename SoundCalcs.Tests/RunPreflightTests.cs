@@ -49,7 +49,7 @@ namespace SoundCalcs.Tests
             Assert.False(RunPreflight.CanRun(items));
             Assert.Contains(items, i => i.IsBlocker && i.FixPage == "Model");
             Assert.Contains(items, i => i.IsBlocker && i.FixPage == "Speakers");
-            Assert.StartsWith("No room boundary", RunPreflight.BlockReason(items));
+            Assert.StartsWith("No walls yet", RunPreflight.BlockReason(items));
         }
 
         [Fact]
@@ -88,7 +88,7 @@ namespace SoundCalcs.Tests
             StepStatus speakers = RunPreflight.StatusOf(items, "Speakers");
             Assert.True(speakers.IsWarning);
             Assert.True(speakers.IsReady);
-            Assert.Contains("outside the boundary", speakers.Tip);
+            Assert.Contains("outside the walls", speakers.Tip);
 
             StepStatus room = RunPreflight.StatusOf(items, "Room");
             Assert.True(room.IsError);
@@ -107,7 +107,7 @@ namespace SoundCalcs.Tests
             Assert.True(item.IsWarning);
             Assert.True(RunPreflight.CanRun(items));
             Assert.Equal("Ceiling speaker : 6 W", item.SpeakerTypeKey);
-            Assert.StartsWith("6 W (2) is calculated as a general speaker of 90 dB", item.Detail);
+            Assert.StartsWith("6 W (2) is counted as a general speaker of 90 dB", item.Detail);
             Assert.Equal("Speakers", item.FixPage);
             Assert.Equal("Choose speaker", item.FixLabel);
             Assert.DoesNotContain(items, i => i.IsOk && i.Title == "Speakers");
@@ -155,10 +155,10 @@ namespace SoundCalcs.Tests
             var input = Valid();
             input.LayoutProjectKey = @"C:\p\other.rvt";
             input.LayoutProjectName = "other";
-            Assert.Contains(RunPreflight.Check(input), i => i.IsWarning && i.Title == "Boundary is from another project");
+            Assert.Contains(RunPreflight.Check(input), i => i.IsWarning && i.Title == "The walls are from another project");
 
             input.LayoutProjectKey = null; // settings saved before projects were recorded
-            Assert.DoesNotContain(RunPreflight.Check(input), i => i.Title == "Boundary is from another project");
+            Assert.DoesNotContain(RunPreflight.Check(input), i => i.Title.Contains("another project"));
         }
 
         [Fact]
@@ -168,12 +168,12 @@ namespace SoundCalcs.Tests
             var far = new List<SpeakerInstance> { Speaker(200, 200, 3), Speaker(210, 200, 3) };
             input.Speakers = far;
             input.IncludedSpeakers = far;
-            Assert.Contains(RunPreflight.Check(input), i => i.Title == "No speaker is inside the boundary");
+            Assert.Contains(RunPreflight.Check(input), i => i.Title == "No speaker is inside the walls");
 
             var mixed = new List<SpeakerInstance> { Speaker(2, 2, 3), Speaker(200, 200, 3) };
             input.Speakers = mixed;
             input.IncludedSpeakers = mixed;
-            Assert.Contains(RunPreflight.Check(input), i => i.Title == "1 of 2 speakers are outside the boundary");
+            Assert.Contains(RunPreflight.Check(input), i => i.Title == "1 of 2 speakers are outside the walls");
         }
 
         [Fact]
@@ -182,6 +182,37 @@ namespace SoundCalcs.Tests
             var boundary = new List<RoomPolygon> { Box(0, 0, 10, 8) };
             Assert.True(RunPreflight.IsInsideOrNear(boundary, new Vec3(10.3, 4, 2.2)));
             Assert.False(RunPreflight.IsInsideOrNear(boundary, new Vec3(11.0, 4, 2.2)));
+        }
+
+        [Fact]
+        public void MissingCeilings_AreReadFromWhereTheyAreSaid_ThenTyped()
+        {
+            var input = Valid();
+            RoomPolygon known = Box(0, 0, 5, 8), missing = Box(5, 0, 10, 8);
+            known.CeilingHeightM = missing.CeilingHeightM = 3;
+            known.CeilingSource = CeilingHeightSource.ModelCeiling;
+            missing.CeilingSource = CeilingHeightSource.Assumed;
+            input.Rooms = new List<RoomPolygon> { known, missing };
+
+            PreflightItem item = Assert.Single(RunPreflight.Check(input), i => i.IsWarning);
+            Assert.Equal("Ceiling height missing in 1 of 2 rooms", item.Title);
+            Assert.Equal("Read from model", item.FixLabel);
+
+            input.CeilingsWereRead = true;   // the model has none there: only typing helps
+            item = Assert.Single(RunPreflight.Check(input), i => i.IsWarning);
+            Assert.Equal("Go to Room", item.FixLabel);
+            Assert.Contains("Type the height", item.Detail);
+        }
+
+        [Fact]
+        public void GuessedWallTypes_AreCounted_ButStopNothing()
+        {
+            var input = Valid();
+            input.WallLineStyleCount = 44;
+            input.GuessedWallTypeCount = 18;
+            PreflightItem item = Assert.Single(RunPreflight.Check(input), i => i.Step == "Model");
+            Assert.True(item.IsOk);
+            Assert.EndsWith("44 wall types (18 guessed)", item.Detail);
         }
 
         [Fact]

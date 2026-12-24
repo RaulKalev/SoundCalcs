@@ -12,6 +12,54 @@ namespace SoundCalcs.Domain
     {
         private static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
 
+        private static string Count(int n, string one, string many = null) => n == 1 ? "1 " + one : $"{n} {many ?? one + "s"}";
+
+        /// <summary>Two lines about something, as in the first row of a card.</summary>
+        public class Row
+        {
+            public string Title { get; set; } = "";
+            public string Detail { get; set; } = "";
+        }
+
+        /// <summary>Where the walls came from, and how much there is.</summary>
+        /// <param name="fromModel">Read from the models, not drawn as lines.</param>
+        public static Row Walls(IEnumerable<WallLineGroup> walls, double areaM2, int rooms, bool fromModel, string levelName)
+        {
+            int pieces = (walls ?? Enumerable.Empty<WallLineGroup>()).Sum(w => w.SegmentCount);
+            string area = areaM2.ToString("F0", CultureInfo.InvariantCulture) + " m²";
+            if (pieces == 0 && areaM2 <= 0) return new Row { Title = "No walls yet", Detail = "Open the floor's plan view in Revit first" };
+            if (pieces == 0) return new Row { Title = "Only the outline of the floor", Detail = $"{area}, no walls" };
+            return new Row
+            {
+                Title = !fromModel ? "Walls from the lines you drew" : string.IsNullOrEmpty(levelName) ? "Walls read from the model" : $"Walls read from {levelName}",
+                Detail = Count(pieces, "piece of wall", "pieces of wall") + (rooms > 0 ? ", " + Count(rooms, "room") : "") + (areaM2 > 0 ? ", " + area : "")
+            };
+        }
+
+        /// <summary>Which models the walls are read from.</summary>
+        public static string Models(int used, int all, int missingFiles) =>
+            (all <= 1 && used == 1 ? "This model" : used == 0 ? "None is ticked" : $"{used} of {all} ticked")
+            + (missingFiles == 0 ? "" : missingFiles == 1 ? ", an .ifc file is missing" : $", {missingFiles} .ifc files are missing");
+
+        /// <summary>Why the listed wall types should be looked at, and what became of the others.</summary>
+        public static string WallTypesToCheck(IEnumerable<WallLineGroup> walls, bool fromModel)
+        {
+            List<WallLineGroup> all = (walls ?? Enumerable.Empty<WallLineGroup>()).ToList();
+            int open = all.Count(w => w.NeedsCheck), others = all.Count - open;
+            if (open == 0) return "";
+            if (!fromModel) return "A line does not say what its wall is made of. Choose it for each line style.";
+            return (open == 1 ? "Its name does not say what it is made of, so the type was guessed from the thickness."
+                    : "Their names do not say what they are made of, so the type was guessed from the thickness.")
+                + (others == 0 ? "" : others == 1 ? " The other one is known." : $" The other {others} are known.");
+        }
+
+        /// <summary>The selected walls in short: how high they are and how much sound they stop.</summary>
+        public static string SelectedWall(WallLineGroup wall)
+        {
+            if (wall == null) return "";
+            return (wall.HeightM > 0 ? $"{N(wall.HeightM)} m high, " : "Full height, ") + wall.RatingText;
+        }
+
         /// <summary>Which rooms' ceiling height is known.</summary>
         public class Ceilings
         {

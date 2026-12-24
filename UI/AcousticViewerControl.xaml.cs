@@ -177,6 +177,29 @@ namespace SoundCalcs.UI
                     c.Refresh();
                 }));
 
+        public static readonly DependencyProperty ListedWallProperty =
+            DependencyProperty.Register(nameof(ListedWall), typeof(WallLineGroupViewModel),
+                typeof(AcousticViewerControl), new PropertyMetadata(null, (d, _) => ((AcousticViewerControl)d).Refresh()));
+
+        /// <summary>The walls selected in the Model page's table, highlighted so it is seen where they are.</summary>
+        public WallLineGroupViewModel ListedWall
+        {
+            get => (WallLineGroupViewModel)GetValue(ListedWallProperty);
+            set => SetValue(ListedWallProperty, value);
+        }
+
+        bool _showsListedWall = true;
+
+        /// <summary>Whether <see cref="ListedWall"/> is highlighted: only while its table is shown.</summary>
+        public bool ShowsListedWall
+        {
+            get => _showsListedWall;
+            set { if (_showsListedWall == value) return; _showsListedWall = value; Refresh(); }
+        }
+
+        /// <summary>Called when the user clicks a wall on the plan.</summary>
+        public Action<WallLineGroupViewModel> OnWallClicked { get; set; }
+
         public static readonly DependencyProperty SpeakerGroupsSourceProperty =
             DependencyProperty.Register(nameof(SpeakerGroupsSource), typeof(IEnumerable),
                 typeof(AcousticViewerControl),
@@ -728,16 +751,17 @@ namespace SoundCalcs.UI
             InWorld(canvas, () => { foreach (var w in walls) canvas.DrawLine((float)w.Start.X, (float)w.Start.Y, (float)w.End.X, (float)w.End.Y, paint); });
         }
 
-        // Wall shown in the info card: its whole group in the accent colour, the clicked segment stronger
+        // Wall shown in the info card, else the one selected in the table: its whole group in the accent colour, the clicked segment stronger
         void DrawSelectedWall(SKCanvas canvas)
         {
-            if (_selWall == null) return;
+            WallLineGroupViewModel wall = _selWall ?? (_showsListedWall ? ListedWall : null);
+            if (wall == null) return;
             using var group = WallPen(AccentColor.WithAlpha(0xB0), 3f);
             using var segment = WallPen(AccentColor, 5f);
             InWorld(canvas, () =>
             {
                 for (int i = 0; i < _walls.Count; i++)
-                    if (_wallOwners[i] == _selWall) DrawWall(canvas, _walls[i], group);
+                    if (_wallOwners[i] == wall) DrawWall(canvas, _walls[i], group);
                 if (_selSeg != null) DrawWall(canvas, _selSeg, segment);
             });
         }
@@ -1282,6 +1306,7 @@ namespace SoundCalcs.UI
             _selWy = wy;
             UpdateWallCardText();
             WallCard.Visibility = Visibility.Visible;
+            OnWallClicked?.Invoke(group);
             SkCanvas.Focus();   // so Esc reaches Viewer_KeyDown
             Refresh();          // highlight + position the card
         }
@@ -1307,7 +1332,7 @@ namespace SoundCalcs.UI
 
             WallCardTitle.Text = string.IsNullOrWhiteSpace(g.LineStyleName) ? "Wall" : g.LineStyleName;
             WallCardTitle.ToolTip = WallCardTitle.Text;
-            WallCardSubtitle.Text = g.UserEdited == false ? "Wall group · type estimated" : "Wall group";
+            WallCardSubtitle.Text = g.NeedsCheck ? "Wall type guessed" : "Wall type";
             WallCardType.Text = type.DisplayName;
             WallCardStc.Text = g.RatingText + (g.HasOwnInsulation ? " (your values)" : "");
             WallCardSurface.Text = HeatmapMath.WallSurfaceLabel(type.Surface);

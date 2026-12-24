@@ -184,6 +184,17 @@ namespace SoundCalcs.Domain
         /// </summary>
         public bool? UserEdited { get; set; }
 
+        /// <summary>
+        /// Whether nothing says what these walls are made of, so that their wall type is only a guess from the thickness (or, for
+        /// drawn lines, the first one in the list). False once the user chose or confirmed it; null in areas stored by older versions.
+        /// </summary>
+        public bool? TypeGuessed { get; set; }
+
+        /// <summary>Whether the user should look at the wall type. For older areas it is worked out from the name.</summary>
+        [JsonIgnore]
+        public bool NeedsCheck => TypeGuessed
+            ?? (UserEdited == false && !IsObstacle && !JobInputBuilder.IsOpening(WallType) && !WallTypeEstimator.NamesWhatItIs(LineStyleName));
+
         /// <summary>Names of the models these walls were read from; null for drawn lines and walls stored by older versions.</summary>
         public List<string> Models { get; set; }
 

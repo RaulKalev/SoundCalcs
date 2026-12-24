@@ -135,6 +135,10 @@ namespace SoundCalcs.Domain
             return null;
         }
 
+        /// <summary>Whether a wall row's name says what it is: a material, or a door, a window or a column.</summary>
+        public static bool NamesWhatItIs(string name) =>
+            SurfaceFromName(name) != null || Regex.IsMatch(name ?? "", @"^\s*(door|window|column)\b", RegexOptions.IgnoreCase);
+
         /// <summary>Catalog entry with the given surface closest to <paramref name="stc"/>; any surface when none has it.</summary>
         public static WallTypeInfo FindClosest(int stc, WallAbsorptionPreset surface)
         {

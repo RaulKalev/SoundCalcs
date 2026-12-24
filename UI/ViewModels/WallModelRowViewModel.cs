@@ -69,6 +69,9 @@ namespace SoundCalcs.UI.ViewModels
         /// <summary>Whether its original .ifc is of use: it is a loaded IFC link with walls in it.</summary>
         public bool NeedsIfcFile => IsIfc && Link.IsLoaded && Link.HasWalls;
 
+        /// <summary>The walls of a used link are less exact, because its original file is not there.</summary>
+        public bool IsFileMissing => IsUsed && NeedsIfcFile && _ifcFileExists == false;
+
         /// <summary>Shown under the model when its original file is missing or was chosen by the user; else empty.</summary>
         public string IfcNote
         {
