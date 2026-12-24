@@ -225,7 +225,7 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
                 if (run == null && sc.HasScene)
                 {
                     var sw = Stopwatch.StartNew();
-                    run = ScenarioRun.Execute(sc.Spec);
+                    run = sc.Execute != null ? sc.Execute() : ScenarioRun.Execute(sc.Spec);
                     report.ComputeSeconds = sw.Elapsed.TotalSeconds;
                 }
 

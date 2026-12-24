@@ -2064,6 +2064,190 @@
                             </StackPanel>
                         </Border>
 
+                        <!--  Finds the number and spacing of speakers for the targets; the result is a new area  -->
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Suggest a speaker layout" />
+                        <Border Padding="0,2" Style="{StaticResource Card}">
+                            <StackPanel x:Name="LayoutFields">
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <ComboBox
+                                        Width="220"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="Speaker for the layout"
+                                        DisplayMemberPath="Name"
+                                        DockPanel.Dock="Right"
+                                        ItemsSource="{Binding LayoutOptions.Speakers}"
+                                        SelectedItem="{Binding LayoutOptions.Speaker}"
+                                        Style="{StaticResource Input.Combo}" />
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Speaker" />
+                                        <TextBlock
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="{Binding LayoutOptions.SpeakerDetail}"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <Button
+                                        VerticalAlignment="Center"
+                                        Click="EditCriteria_Click"
+                                        DockPanel.Dock="Right"
+                                        IsEnabled="{Binding CanEditAreas}"
+                                        Style="{StaticResource Button.Secondary}"
+                                        ToolTip="Change the other criteria in the report dialog. They are the same on Results and in the PDF report.">
+                                        Criteria…
+                                    </Button>
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Targets" />
+                                        <WrapPanel Margin="0,6,0,0">
+                                            <StackPanel Margin="0,0,20,4" Orientation="Horizontal">
+                                                <CheckBox
+                                                    Margin="0,0,8,0"
+                                                    Content="Level at least"
+                                                    IsChecked="{Binding LayoutOptions.CheckLevel}"
+                                                    Style="{StaticResource Input.Check}" />
+                                                <TextBox
+                                                    Width="64"
+                                                    AutomationProperties.Name="Lowest level in dBA"
+                                                    IsEnabled="{Binding LayoutOptions.CheckLevel}"
+                                                    Style="{StaticResource Input.Number}"
+                                                    Text="{Binding LayoutOptions.LevelDbA, StringFormat=0.#, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                                <TextBlock Style="{StaticResource Type.Unit}" Text="dBA" />
+                                            </StackPanel>
+                                            <StackPanel Margin="0,0,0,4" Orientation="Horizontal">
+                                                <CheckBox
+                                                    Margin="0,0,8,0"
+                                                    Content="STI at least"
+                                                    IsChecked="{Binding LayoutOptions.CheckSti}"
+                                                    Style="{StaticResource Input.Check}" />
+                                                <TextBox
+                                                    Width="64"
+                                                    AutomationProperties.Name="Lowest STI"
+                                                    IsEnabled="{Binding LayoutOptions.CheckSti}"
+                                                    Style="{StaticResource Input.Number}"
+                                                    Text="{Binding LayoutOptions.Sti, StringFormat=0.00, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                            </StackPanel>
+                                        </WrapPanel>
+                                        <TextBlock
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="{Binding LayoutOptions.OtherTargets}"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <TextBox
+                                            Width="64"
+                                            AutomationProperties.Name="Mounting height in metres"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding LayoutOptions.Height, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="m" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Mounting height" />
+                                        <TextBlock
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="{Binding LayoutOptions.HeightHint}"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button
+                                            Height="28"
+                                            Click="TickAllRooms_Click"
+                                            Content="All"
+                                            Style="{StaticResource Button.Plain}"
+                                            ToolTip="Tick every room" />
+                                        <Button
+                                            Height="28"
+                                            Click="TickNoRooms_Click"
+                                            Content="None"
+                                            Style="{StaticResource Button.Plain}"
+                                            ToolTip="Clear every tick" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Rooms" />
+                                        <TextBlock
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="{Binding LayoutOptions.RoomsSummary}"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <ScrollViewer
+                                    MaxHeight="190"
+                                    Margin="14,0,4,8"
+                                    HorizontalScrollBarVisibility="Disabled"
+                                    VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl AutomationProperties.Name="Rooms to lay out" ItemsSource="{Binding LayoutOptions.Rooms}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Margin="0,3,10,3">
+                                                    <TextBlock
+                                                        Margin="8,0,0,0"
+                                                        VerticalAlignment="Center"
+                                                        DockPanel.Dock="Right"
+                                                        Style="{StaticResource Type.RowHint}"
+                                                        Text="{Binding Facts}" />
+                                                    <CheckBox
+                                                        Content="{Binding Name}"
+                                                        IsChecked="{Binding IsChecked}"
+                                                        Style="{StaticResource Input.Check}" />
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <StackPanel Margin="14,12,14,12">
+                                    <WrapPanel>
+                                        <Border IsEnabled="{Binding LayoutOptions.IsReady}">
+                                            <Button
+                                                Margin="0,0,8,0"
+                                                Click="SuggestLayout_Click"
+                                                IsEnabled="{Binding CanEditAreas}"
+                                                Style="{StaticResource Button.Secondary}"
+                                                ToolTip="Tries layouts from the fewest speakers up, each with the full calculation. The result is a new area; this one and the Revit model stay as they are.">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <materialDesign:PackIcon Kind="ViewGridOutline" Style="{StaticResource ButtonIconLabel}" />
+                                                    <TextBlock Text="Suggest layout" />
+                                                </StackPanel>
+                                            </Button>
+                                        </Border>
+                                        <Button
+                                            Click="CancelJob_Click"
+                                            Style="{StaticResource Button.Destructive}"
+                                            ToolTip="Stop"
+                                            Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="StopCircleOutline" Style="{StaticResource ButtonIconLabel}" />
+                                                <TextBlock Text="Stop" />
+                                            </StackPanel>
+                                        </Button>
+                                    </WrapPanel>
+                                    <!--  The first invalid field; collapsed while all are valid  -->
+                                    <TextBlock
+                                        Margin="0,8,0,0"
+                                        ui:FieldHint.For="{Binding ElementName=LayoutFields}"
+                                        Style="{StaticResource Type.RowHint}"
+                                        TextWrapping="Wrap" />
+                                    <TextBlock
+                                        Margin="0,8,0,0"
+                                        Style="{StaticResource Type.Caption}"
+                                        Text="{Binding LayoutOptions.BlockedReason}"
+                                        TextWrapping="Wrap"
+                                        Visibility="{Binding LayoutOptions.BlockedReason, Converter={StaticResource NotEmptyToVis}}" />
+                                    <TextBlock
+                                        Margin="0,8,0,0"
+                                        Style="{StaticResource Type.Caption}"
+                                        Text="Finds the fewest speakers that meet the targets in each room and shows them as a new area. Nothing is placed in the Revit model."
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
                         <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Last run" />
                         <Border Style="{StaticResource Card}">
                             <Grid>
@@ -2184,6 +2368,11 @@
                                                     Style="{StaticResource Type.RowHint}"
                                                     Text="{Binding RoomResults.CriteriaLine}"
                                                     TextWrapping="Wrap" />
+                                                <TextBlock
+                                                    Style="{StaticResource Type.RowHint}"
+                                                    Text="{Binding RoomResults.SuggestionLine}"
+                                                    TextWrapping="Wrap"
+                                                    Visibility="{Binding RoomResults.SuggestionLine, Converter={StaticResource NotEmptyToVis}}" />
                                             </StackPanel>
                                         </DockPanel>
                                         <ItemsControl AutomationProperties.Name="Rooms" ItemsSource="{Binding RoomResults.Rows}">
@@ -2240,6 +2429,18 @@
                                                                         </DataTemplate>
                                                                     </ItemsControl.ItemTemplate>
                                                                 </ItemsControl>
+                                                                <TextBlock
+                                                                    Margin="0,2,0,0"
+                                                                    Style="{StaticResource Type.RowHint}"
+                                                                    Text="{Binding Suggestion}"
+                                                                    TextWrapping="Wrap"
+                                                                    Visibility="{Binding Suggestion, Converter={StaticResource NotEmptyToVis}}" />
+                                                                <TextBlock
+                                                                    Margin="0,2,0,0"
+                                                                    Style="{StaticResource Type.RowHint}"
+                                                                    Text="{Binding SuggestionNote}"
+                                                                    TextWrapping="Wrap"
+                                                                    Visibility="{Binding SuggestionNote, Converter={StaticResource NotEmptyToVis}}" />
                                                             </StackPanel>
                                                         </DockPanel>
                                                     </StackPanel>

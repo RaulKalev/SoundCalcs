@@ -37,6 +37,12 @@ namespace SoundCalcs.Domain
         public List<SpeakerTypeGroup> SpeakerGroups { get; set; } = new List<SpeakerTypeGroup>();
         public SpeakerLineFilterType SpeakerLineFilter { get; set; } = SpeakerLineFilterType.Both;
 
+        /// <summary>
+        /// What was suggested for the rooms of an area made by "Suggest layout" (its speakers have ids below zero);
+        /// null for other areas. Only shown, so not part of the fingerprint.
+        /// </summary>
+        public List<SuggestedRoom> SuggestedRooms { get; set; }
+
         // Where the layout and the speakers were read from (document path, else title)
         public string LayoutProjectKey { get; set; }
         public string LayoutProjectName { get; set; }
@@ -83,6 +89,7 @@ namespace SoundCalcs.Domain
             c.SelectedRoom = SelectedRoom?.Clone();
             c.RoomSettings = (RoomSettings ?? new List<RoomSettings>()).Select(r => r.Clone()).ToList();
             c.SpeakerGroups = (SpeakerGroups ?? new List<SpeakerTypeGroup>()).Select(g => g.Clone()).ToList();
+            c.SuggestedRooms = SuggestedRooms?.Select(r => r.Clone()).ToList();
             return c;
         }
     }
@@ -134,6 +141,17 @@ namespace SoundCalcs.Domain
             for (int n = 1; ; n++)
             {
                 string name = stem + " " + n.ToString(CultureInfo.InvariantCulture);
+                if (Areas.All(a => !string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase))) return name;
+            }
+        }
+
+        /// <summary>"Area 1 (suggested)", then "Area 1 (suggested 2)": also when the area is a suggested one itself.</summary>
+        public string SuggestedAreaName(string areaName)
+        {
+            string stem = System.Text.RegularExpressions.Regex.Replace(areaName ?? "", @" \(suggested( \d+)?\)$", "");
+            for (int n = 1; ; n++)
+            {
+                string name = stem + (n == 1 ? " (suggested)" : " (suggested " + n.ToString(CultureInfo.InvariantCulture) + ")");
                 if (Areas.All(a => !string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase))) return name;
             }
         }

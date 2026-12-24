@@ -24,6 +24,9 @@ namespace SoundCalcs.Harness
 
         /// <summary>False for scenarios that only exercise calculators directly.</summary>
         public bool HasScene { get; set; } = true;
+
+        /// <summary>Makes the run whose images and report are written; null = calculate <see cref="Spec"/> as it is.</summary>
+        public Func<ScenarioRun> Execute { get; set; }
     }
 
     public class ScenarioRun
@@ -31,6 +34,9 @@ namespace SoundCalcs.Harness
         public ScenarioSpec Spec { get; set; }
         public AcousticJobInput Input { get; set; }
         public AcousticJobOutput Output { get; set; }
+
+        /// <summary>The area the run belongs to when it is not the spec's own (a suggested layout).</summary>
+        public AnalysisArea Area { get; set; }
 
         public static ScenarioRun Execute(ScenarioSpec spec)
         {
@@ -126,6 +132,7 @@ namespace SoundCalcs.Harness
                 WallInsulationPerBand(),
                 SelectedRoom(),
                 RoomHeightAndNoise(),
+                LayoutScenarios.SuggestedLayout(),
                 OpenOutline(),
                 WideOpening(),
                 DirectivityData(),

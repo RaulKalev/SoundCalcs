@@ -194,5 +194,38 @@ namespace SoundCalcs.Tests
             Assert.Same(concrete, fresh[1].WallType);
             Assert.Equal(0, fresh[1].HeightM);
         }
+
+        // ---- Suggested speakers (not in the model) ----
+
+        [Fact]
+        public void SuggestedSpeakers_SurviveReadingTheModelAgain()
+        {
+            var real = Group(Wall, ProfileSourceType.WallMounted, Read(1, 0, 0), Read(-1001, 4, 0));
+            var onlySuggested = Group(Ceiling, ProfileSourceType.SimpleConical, Read(-1002, 8, 0, Ceiling));
+
+            var r = ModelSync.MergeSpeakers(new[] { real, onlySuggested }, new[] { Read(1, 1, 0) }, new[] { 1 }, null);
+
+            Assert.Equal(new[] { -1001, 1 }, r.Groups.Single(g => g.TypeKey == Wall).Instances.Select(i => i.ElementId).OrderBy(i => i));
+            SpeakerTypeGroup kept = r.Groups.Single(g => g.TypeKey == Ceiling);
+            Assert.Equal(-1002, Assert.Single(kept.Instances).ElementId);
+            Assert.Equal(ProfileSourceType.SimpleConical, kept.Mapping.ProfileSource);
+            Assert.Empty(r.MissingIds);
+        }
+
+        [Fact]
+        public void PlacingRealSpeakersInARoom_TakesItsSuggestedOnesAway()
+        {
+            RoomPolygon Room(double x0) => new RoomPolygon { Vertices = new List<Vec2> { new Vec2(x0, 0), new Vec2(x0 + 4, 0), new Vec2(x0 + 4, 4), new Vec2(x0, 4) } };
+            var groups = new List<SpeakerTypeGroup>
+            {
+                Group(Wall, ProfileSourceType.WallMounted, Read(5, 1, 1), Read(-1001, 6, 2)),
+                Group(Ceiling, ProfileSourceType.SimpleConical, Read(-1002, 2, 2, Ceiling))
+            };
+
+            int dropped = ModelSync.DropSuggestedNear(groups, new[] { Read(5, 1, 1) }, new List<RoomPolygon> { Room(0), Room(4) });
+
+            Assert.Equal(1, dropped);
+            Assert.Equal(new[] { -1001, 5 }, Assert.Single(groups).Instances.Select(i => i.ElementId).OrderBy(i => i));
+        }
     }
 }

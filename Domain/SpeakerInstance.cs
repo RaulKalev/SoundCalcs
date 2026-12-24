@@ -1,3 +1,5 @@
+using Newtonsoft.Json;
+
 namespace SoundCalcs.Domain
 {
     /// <summary>
@@ -10,9 +12,13 @@ namespace SoundCalcs.Domain
 
 
         /// <summary>
-        /// Revit ElementId as integer for round-tripping.
+        /// Revit ElementId as integer for round-tripping. Below zero: a suggested speaker (<see cref="IsSuggested"/>).
         /// </summary>
         public int ElementId { get; set; }
+
+        /// <summary>The speaker comes from a suggested layout and is not in the Revit model.</summary>
+        [JsonIgnore]
+        public bool IsSuggested => ElementId < 0;
 
         /// <summary>
         /// Composite key: "FamilyName : TypeName"

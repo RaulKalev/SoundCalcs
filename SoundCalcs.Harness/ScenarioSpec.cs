@@ -326,6 +326,37 @@ namespace SoundCalcs.Harness
             }).ToList();
         }
 
+        /// <summary>
+        /// The scenario as an area of a project, as the plugin stores it. <c>JobInputBuilder.BuildForArea</c> makes the same
+        /// job of it as <see cref="BuildInput"/> (except for <see cref="AnechoicWalls"/> and walls given by their STC).
+        /// </summary>
+        public AnalysisArea ToArea()
+        {
+            List<WallSegment2D> segments = WallSegments();
+            List<WallLineGroup> walls = WallGroups();
+            return new AnalysisArea
+            {
+                Id = Name, Name = Name,
+                Settings = new AnalysisSettings
+                {
+                    GridSpacingM = GridSpacingM, ReceiverHeightM = ReceiverHeightM, BoundaryOffsetM = BoundaryOffsetM,
+                    Occupants = Occupants, AutoRt60PerRoom = AutoRt60PerRoom,
+                    FloorSurface = Environment.FloorSurface, CeilingSurface = Environment.CeilingSurface,
+                    RT60ByBand = (double[])Environment.RT60ByBand.Clone(),
+                    BackgroundNoiseByBand = (double[])Environment.BackgroundNoiseByBand.Clone(),
+                    RelativeHumidityPct = Environment.RelativeHumidityPct
+                },
+                WallGroups = walls,
+                BoundaryRooms = new List<RoomPolygon>
+                {
+                    new RoomPolygon { Vertices = (Boundary ?? JobInputBuilder.BoundaryFromWalls(segments)).ToList(), FloorElevationM = LevelElevationM, Name = "Boundary" }
+                },
+                SelectedRoom = PickedRoom(JobInputBuilder.EnclosingSegments(walls)),
+                RoomSettings = RoomSettings.Select(r => r.Clone()).ToList(),
+                SpeakerGroups = SpeakerGroups()
+            };
+        }
+
         // ---------------------------------------------------------------
         // Convenience builders for scenarios
         // ---------------------------------------------------------------
