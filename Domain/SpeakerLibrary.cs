@@ -36,9 +36,29 @@ namespace SoundCalcs.Domain
             // Values that came from the old sheet and are not in the new one
             if (old.HasOctaveLevels && !sheet.HasOctaveLevels) data.SpectrumShapeByBand = null;
             if (!sheet.HasOctaveLevels && sheet.Sensitivity1kDb == null) data.SensitivityDb = null;
-            if (!sheet.HasCoverage) data.CoverageAngleByBandDeg = null;
+            if (!sheet.HasCoverage)
+            {
+                bool wasColumn = data.IsColumn;
+                data.CoverageAngleByBandDeg = data.VerticalAngleByBandDeg = null;
+                data.FitOffAxisToAngles(wasColumn);
+            }
             sheet.FillData(data);
             return new SpeakerLibraryEntry { Name = Name, Manufacturer = Manufacturer, Model = Model, Data = data, Sheet = sheet };
+        }
+
+        /// <summary>
+        /// A speaker stored before the calculation knew vertical angles has the mean of the sheet's two planes as its data: it
+        /// gets both. Data that were changed since stay.
+        /// </summary>
+        public void TakeBothPlanes()
+        {
+            if (Sheet == null || Data?.CoverageAngleByBandDeg == null || Data.VerticalAngleByBandDeg != null) return;
+            var now = new SpeakerProfileMapping();
+            Sheet.FillData(now);
+            if (!now.HasTwoPlanes || !now.MeanCoverageDeg().SequenceEqual(Data.CoverageAngleByBandDeg)) return;
+            Data.CoverageAngleByBandDeg = now.CoverageAngleByBandDeg;
+            Data.VerticalAngleByBandDeg = now.VerticalAngleByBandDeg;
+            Data.FitOffAxisToAngles(false);
         }
 
         public override string ToString() => Name;
@@ -106,7 +126,9 @@ namespace SoundCalcs.Domain
             string N(double? v) => v?.ToString("0.###", CultureInfo.InvariantCulture) ?? "";
             string B(double[] v) => v == null || v.All(x => x == 0) ? "" : string.Join(" ", v.Select(x => N(x)));
             return string.Join("|", N(m.SensitivityDb), m.SensitivityDb == null ? N(m.OnAxisSplDb) : "", B(m.SpectrumShapeByBand),
-                B(m.CoverageAngleByBandDeg), m.CoverageAngleByBandDeg == null ? N(m.ConeHalfAngleDeg) : "", N(m.OffAxisAttenuationDb), m.DirectivityFilePath ?? "");
+                B(m.CoverageAngleByBandDeg), m.CoverageAngleByBandDeg == null ? N(m.ConeHalfAngleDeg) : "", N(m.OffAxisAttenuationDb), m.DirectivityFilePath ?? "")
+                // Only when there is one: types stored before vertical angles existed keep their product
+                + (m.HasTwoPlanes ? "|" + B(m.VerticalAngleByBandDeg) : "");
         }
 
         /// <summary>
@@ -151,7 +173,8 @@ namespace SoundCalcs.Domain
             entry.Sheet.OctaveSplDb = own.OctaveSplDb;
             entry.Sheet.Sensitivity1kDb = own.Sensitivity1kDb;
             entry.Sheet.HorizontalDeg = own.HorizontalDeg;
-            entry.Sheet.VerticalDeg = null;
+            entry.Sheet.VerticalDeg = own.VerticalDeg;
+            entry.Sheet.Note = "";
             entry.Sheet.Source = OwnSource(entry.Sheet.Source);
             return entry;
         }

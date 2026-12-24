@@ -98,7 +98,7 @@ namespace SoundCalcs.Report
             string Bands(double[] v) => v == null || v.All(x => x == 0) ? "" : string.Join(";", v.Select(x => x.ToString("0.###", Inv)));
             return string.Join("|", m.ProfileSource, m.OnAxisSplDb.ToString("0.###", Inv), m.ConeHalfAngleDeg.ToString("0.###", Inv),
                 m.OffAxisAttenuationDb.ToString("0.###", Inv), Bands(m.SpectrumShapeByBand), Bands(m.CoverageAngleByBandDeg),
-                m.DirectivityFilePath ?? "");
+                m.HasTwoPlanes ? Bands(m.VerticalAngleByBandDeg) : "", m.DirectivityFilePath ?? "");
         }
 
         void CompareInputs(AcousticJobInput a, AcousticJobInput b)

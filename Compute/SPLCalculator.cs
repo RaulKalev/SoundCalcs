@@ -774,7 +774,7 @@ namespace SoundCalcs.Compute
                             Func<Vec3, int, double> gainSquared =
                                 (dir, k) => { double g = provider.GetDirectivityGainForBand(facing, dir, k); return g * g; };
                             if (latticePower[s] == null)
-                                latticePower[s] = box.RadiatedPower(source.Position, gainSquared);
+                                latticePower[s] = box.RadiatedPower(source.Position, gainSquared, Fineness(provider));
                             box.Accumulate(source.Position, recvPos, sourceBand[s], gainSquared,
                                 airAbsorption, speedOfSound, bins, tailEnergy, latticePower[s]);
 
@@ -1270,13 +1270,20 @@ namespace SoundCalcs.Compute
         }
 
         /// <summary>
+        /// How much finer than for a cone the steps from top to bottom must be to add up a speaker's power: a column's beam
+        /// is as little as 6° high, less than two of the usual steps.
+        /// </summary>
+        private static int Fineness(ISpeakerDirectivityProvider provider) => provider is TwoPlaneProvider ? 4 : 1;
+
+        /// <summary>
         /// Directivity factor of a speaker in one band: Q = 4π / ∫ g² dΩ over the whole sphere (omni = 1).
         /// The reverberant field is fed by the power the speaker radiates in that band, so its Q must follow
         /// the band's beaming, not one broadband value.
         /// </summary>
         public static double DirectivityQ(ISpeakerDirectivityProvider provider, Vec3 facing, int band)
         {
-            const int nTheta = 48, nPhi = 48;
+            const int nPhi = 48;
+            int nTheta = 48 * Fineness(provider);
             double sum = 0;
             for (int i = 0; i < nTheta; i++)
             {
@@ -1299,7 +1306,8 @@ namespace SoundCalcs.Compute
         /// </summary>
         internal static double LowerHemisphereQ(ISpeakerDirectivityProvider provider, Vec3 facing, int band)
         {
-            const int nTheta = 24, nPhi = 48;
+            const int nPhi = 48;
+            int nTheta = 24 * Fineness(provider);
             double sum = 0;
             for (int i = 0; i < nTheta; i++)
             {

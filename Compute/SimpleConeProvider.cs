@@ -97,8 +97,12 @@ namespace SoundCalcs.Compute
             if (cosAngle <= 0)
                 return floor;
 
-            double gain = Math.Pow(cosAngle, n);
+            return BendToFloor(Math.Pow(cosAngle, n), floor);
+        }
 
+        /// <summary>Below −6 dB the pattern bends towards the off-axis floor, which it never goes below.</summary>
+        internal static double BendToFloor(double gain, double floor)
+        {
             double edgeGain = 0.5;
             if (gain < edgeGain)
             {

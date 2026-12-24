@@ -68,6 +68,7 @@ namespace SoundCalcs.IO
                 var list = JsonConvert.DeserializeObject<List<SpeakerLibraryEntry>>(json, SettingsStore.JsonSettings);
                 library = (list ?? new List<SpeakerLibraryEntry>())
                     .Where(e => e != null && !string.IsNullOrWhiteSpace(e.Name) && e.Data != null).ToList();
+                foreach (SpeakerLibraryEntry e in library) e.TakeBothPlanes();
                 return true;
             }
             catch (Exception ex)
