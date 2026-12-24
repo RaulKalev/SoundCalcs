@@ -171,6 +171,70 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
+        public void BandImage_CoversTheCellsAndLeavesGapsTransparent()
+        {
+            var results = Grid(3, 2, 0.5, (c, r) => 60 + 10 * r);
+            results.RemoveAt(results.FindIndex(r => r.Position.X > results[0].Position.X + 0.9 && r.SplDb == 70));   // top right cell
+            BandImage img = HeatmapMath.BuildBandImage(HeatmapMath.PlanFilledRegions(results, VisualizationMode.SPL, null));
+            Assert.Equal((48, 32), (img.Width, img.Height));
+            Assert.Equal(1.5, img.X1 - img.X0, 9);
+            Assert.Equal(1.0, img.Y1 - img.Y0, 9);
+            Assert.Equal(results.Min(r => r.Position.X) - 0.25, img.X0, 9);
+            var (_, _, topGreen, _) = HeatmapMath.RevitBandColors[7];
+            Assert.Equal(topGreen, img.Pixels[0].G);             // loud row at the top
+            Assert.Equal(HeatmapMath.BandImageAlpha, img.Pixels[0].A);
+            Assert.Equal(0, img.Pixels[47].A);                   // removed cell
+            Assert.Equal(210, img.Pixels[31 * 48 + 47].R);       // quiet row at the bottom
+        }
+
+        // Rows from the top: '#' loud, '.' quiet
+        private static List<List<BandArea>> AreasOf(params string[] rows)
+        {
+            var results = Grid(rows[0].Length, rows.Length, 0.5, (c, r) => rows[rows.Length - 1 - r][c] == '#' ? 80 : 60);
+            FilledRegionPlan plan = HeatmapMath.PlanFilledRegions(results, VisualizationMode.SPL, null);
+            return new List<List<BandArea>> { plan.Areas[0], plan.Areas[plan.NumBands - 1] };
+        }
+
+        private static double SignedArea(List<Vec2> loop)
+        {
+            double a = 0;
+            for (int i = 0; i < loop.Count; i++)
+            {
+                Vec2 p = loop[i], q = loop[(i + 1) % loop.Count];
+                a += (p.X * q.Y - q.X * p.Y) / 2;
+            }
+            return a;
+        }
+
+        [Fact]
+        public void BandAreas_RingHasOuterOutlineAndHole()
+        {
+            var areas = AreasOf("###", "#.#", "###");
+            BandArea ring = Assert.Single(areas[1]);
+            Assert.Equal(2, ring.Loops.Count);
+            Assert.All(ring.Loops, l => Assert.Equal(4, l.Count));
+            Assert.Equal(new[] { -0.25, 2.25 }, ring.Loops.Select(SignedArea).OrderBy(a => a).Select(a => Math.Round(a, 9)));
+            Assert.Equal(2.0, ring.Rectangles.Sum(r => (r.x1 - r.x0) * (r.y1 - r.y0)), 9);
+            Assert.Equal(0.25, SignedArea(Assert.Single(Assert.Single(areas[0]).Loops)), 9);
+        }
+
+        [Fact]
+        public void BandAreas_CellsMeetingAtACornerDoNotTouch()
+        {
+            // Two areas meeting at a corner, and (second case) one area whose own outline and holes meet at corners
+            foreach (var rows in new[] { new[] { "#.", ".#" }, new[] { "####", "#.##", "##.#", "####" } })
+                foreach (List<BandArea> band in AreasOf(rows))
+                {
+                    var pts = band.SelectMany(a => a.Loops).SelectMany(l => l).ToList();
+                    for (int i = 0; i < pts.Count; i++)
+                        for (int j = 0; j < i; j++)
+                            Assert.True(Vec2.Distance(pts[i], pts[j]) > HeatmapMath.CornerCutM,
+                                $"{pts[i].X},{pts[i].Y} and {pts[j].X},{pts[j].Y}");
+                }
+            Assert.Equal(2, AreasOf("#.", ".#")[1].Count);
+        }
+
+        [Fact]
         public void PlanFilledRegions_SplThresholdDropsQuietReceiversAndSetsMin()
         {
             var results = Grid(10, 1, 1.0, (c, r) => 50 + c * 5);

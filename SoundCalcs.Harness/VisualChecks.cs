@@ -167,6 +167,9 @@ namespace SoundCalcs.Harness
             if (uncovered + multi + wrongBand > 0)
                 failures.Add($"{mode}: {uncovered} receivers uncovered, {multi} covered twice, {wrongBand} in wrong band");
 
+            CheckOutlines(plan, mode, failures);
+            CheckPicture(plan, mode, failures);
+
             // Legend: highest band first, contiguous, spanning [min, max]
             var legend = mode == VisualizationMode.STI
                 ? HeatmapMath.GetStiLegendBands(plan.MinVal, plan.MaxVal)
@@ -192,6 +195,51 @@ namespace SoundCalcs.Harness
             }
             if (!ok)
                 legendFailures.Add($"{mode}: [{string.Join(" | ", legend.Select(l => l.Label))}] for range {plan.MinVal:F2}..{plan.MaxVal:F2}");
+        }
+
+        /// <summary>The picture Revit gets has every point's cell in its band's colour and nothing else.</summary>
+        static void CheckPicture(FilledRegionPlan plan, VisualizationMode mode, List<string> failures)
+        {
+            BandImage img = HeatmapMath.BuildBandImage(plan);
+            int wrong = 0;
+            for (int i = 0; i < plan.Results.Count; i++)
+            {
+                int x = (int)((plan.Results[i].Position.X - img.X0) / (img.X1 - img.X0) * img.Width);
+                int y = (int)((img.Y1 - plan.Results[i].Position.Y) / (img.Y1 - img.Y0) * img.Height);
+                Rgba p = img.Pixels[y * img.Width + x];
+                var (_, r, g, b) = HeatmapMath.RevitBandColors[plan.BandIndex[i]];
+                if (p.R != r || p.G != g || p.B != b || p.A != HeatmapMath.BandImageAlpha) wrong++;
+            }
+            double cellPx = plan.GridSpacingM * plan.GridSpacingM * img.Width * img.Height / ((img.X1 - img.X0) * (img.Y1 - img.Y0));
+            double cells = img.Pixels.Count(p => p.A > 0) / cellPx;
+            if (wrong > 0 || Math.Abs(cells - plan.Results.Count) > 0.01)
+                failures.Add($"{mode}: picture: {wrong} points in the wrong colour, {cells:F2} cells painted for {plan.Results.Count} points");
+        }
+
+        /// <summary>The outlines Revit gets cover the same cells as the bands, and none of a band touch each other.</summary>
+        static void CheckOutlines(FilledRegionPlan plan, VisualizationMode mode, List<string> failures)
+        {
+            var bands = plan.Areas.ToDictionary(kv => kv.Key, kv => kv.Value.SelectMany(a => a.Loops).ToList());
+            int wrong = 0;
+            for (int i = 0; i < plan.Results.Count; i++)
+            {
+                double x = plan.Results[i].Position.X, y = plan.Results[i].Position.Y;
+                foreach (var kv in bands)
+                {
+                    bool inside = false;
+                    foreach (var loop in kv.Value)
+                        for (int a = 0, b = loop.Count - 1; a < loop.Count; b = a++)
+                            if (loop[a].Y > y != loop[b].Y > y &&
+                                x < loop[a].X + (loop[b].X - loop[a].X) * (y - loop[a].Y) / (loop[b].Y - loop[a].Y))
+                                inside = !inside;
+                    if (inside != (kv.Key == plan.BandIndex[i])) wrong++;
+                }
+            }
+            // Outlines follow the grid lines, so two of them can only touch in a shared corner
+            int touching = bands.Values.Sum(loops => loops.Sum(l => l.Count) -
+                loops.SelectMany(l => l).Select(p => (Math.Round(p.X, 5), Math.Round(p.Y, 5))).Distinct().Count());
+            if (wrong + touching > 0)
+                failures.Add($"{mode}: band outlines: {wrong} receivers on the wrong side, {touching} touching corners");
         }
 
         static (double Lo, double Hi) ParseRange(string label)

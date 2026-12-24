@@ -2097,7 +2097,7 @@
                                                 Click="Visualize_Click"
                                                 IsEnabled="{Binding HasResults}"
                                                 Style="{StaticResource Button.Primary}"
-                                                ToolTip="Draw the heatmap as filled regions in the active Revit view">
+                                                ToolTip="Draw the heatmap in the active Revit plan view. For PDF, choose Raster processing so the walls show through.">
                                                 Draw in Revit view
                                             </Button>
                                             <Button
