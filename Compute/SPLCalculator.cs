@@ -1047,9 +1047,12 @@ namespace SoundCalcs.Compute
                     // A wall the path reflects off (or diffracts around): the leg touches it at its bounce point
                     // (a leg end), which is no crossing. A straight leg can't meet the wall anywhere else, except
                     // when the bounce is on another leg: then crossing it costs its TL like any wall (a path
-                    // through a partition that comes back off the partition's far face).
+                    // through a partition that comes back off the partition's far face). At a bounce that goes for
+                    // all but its last millimetre: where two walls overlap a centimetre apart, a path that bounces to
+                    // and fro between them has gone through both.
                     t = SegmentIntersectT(p, d, w.Start, w.End);
-                    if (!(t > trim && t < 1 - trim)) continue;
+                    double bounce = Math.Min(0.25, 0.001 / length);
+                    if (!(t > (trimStart ? trim : bounce) && t < 1 - (trimEnd ? trim : bounce))) continue;
                 }
                 else
                 {

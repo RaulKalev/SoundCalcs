@@ -18,7 +18,14 @@ namespace SoundCalcs.Domain
         public string Name { get; set; } = "Area 1";
         public string Notes { get; set; } = "";
 
+        /// <summary>
+        /// The one link walls were read from before <see cref="WallDetection"/>. Kept as it was, for a colleague with an
+        /// older version who loads the area from the model.
+        /// </summary>
         public LinkSelection LinkSelection { get; set; } = new LinkSelection();
+
+        /// <summary>The models and the floor the walls are read from; null in files from before several models were read.</summary>
+        public WallDetectionSettings WallDetection { get; set; }
 
         /// <summary>The Room page values (grid, listener height, RT60 and noise per band, surfaces, ...).</summary>
         public AnalysisSettings Settings { get; set; } = new AnalysisSettings();
@@ -92,6 +99,7 @@ namespace SoundCalcs.Domain
         {
             var c = (AnalysisArea)MemberwiseClone();
             c.LinkSelection = LinkSelection == null ? new LinkSelection() : (LinkSelection)LinkSelection.Clone();
+            c.WallDetection = WallDetection?.Clone();
             c.Settings = Settings == null ? new AnalysisSettings() : Settings.Clone();
             c.WallGroups = (WallGroups ?? new List<WallLineGroup>()).Select(g => g.Clone()).ToList();
             c.BoundaryRooms = (BoundaryRooms ?? new List<RoomPolygon>()).Select(r => r.Clone()).ToList();
@@ -176,6 +184,7 @@ namespace SoundCalcs.Domain
                 if (string.IsNullOrEmpty(a.Id)) a.Id = Guid.NewGuid().ToString("N");
                 if (a.Settings == null) a.Settings = new AnalysisSettings();
                 if (a.LinkSelection == null) a.LinkSelection = new LinkSelection();
+                a.WallDetection = a.WallDetection?.Clone() ?? WallDetectionSettings.FromSingleLink(a.LinkSelection);
                 if (a.WallGroups == null) a.WallGroups = new List<WallLineGroup>();
                 if (a.BoundaryRooms == null) a.BoundaryRooms = new List<RoomPolygon>();
                 if (a.BoundaryLineIds == null) a.BoundaryLineIds = new List<int>();
@@ -206,7 +215,7 @@ namespace SoundCalcs.Domain
         /// Goes into every fingerprint. Change it when the calculation gives other results for the same inputs, so
         /// results stored by an earlier version show as outdated.
         /// </summary>
-        const string CalculationVersion = "STI:IEC 60268-16:2020";
+        const string CalculationVersion = "STI:IEC 60268-16:2020;overlapping walls block reflections";
 
         public static string Compute(AnalysisArea a)
         {

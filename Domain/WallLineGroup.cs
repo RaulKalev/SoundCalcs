@@ -125,6 +125,7 @@ namespace SoundCalcs.Domain
             var c = (WallLineGroup)MemberwiseClone();
             c.Segments = (Segments ?? new List<WallSegment2D>()).Select(s => s.Clone()).ToList();
             c.InsulationByBand = (double[])InsulationByBand?.Clone();
+            c.Models = Models == null ? null : new List<string>(Models);
             return c;
         }
 
@@ -182,6 +183,9 @@ namespace SoundCalcs.Domain
         /// treated as the user's.
         /// </summary>
         public bool? UserEdited { get; set; }
+
+        /// <summary>Names of the models these walls were read from; null for drawn lines and walls stored by older versions.</summary>
+        public List<string> Models { get; set; }
 
         /// <summary>The wall segments belonging to this group.</summary>
         public List<WallSegment2D> Segments { get; set; } = new List<WallSegment2D>();

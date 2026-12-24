@@ -306,7 +306,7 @@ END-ISO-10303-21;";
         public void SteppedTopAndSill_GiveOneWallOverTheWholeLength()
         {
             // 10 m wall: 6 m at full height, 4 m lower (two top faces), and a window sill face inside the first part
-            var builder = new IfcLinkWall
+            var builder = new ModelWall
             {
                 ElementId = 1, GroupName = "W", BaseZ = 0, TopZ = 3,
                 Outlines =
@@ -316,7 +316,7 @@ END-ISO-10303-21;";
                     Poly(2, -0.1, 3.5, -0.1, 3.5, 0.1, 2, 0.1)
                 }
             };
-            var r = IfcWallBuilder.Build(new[] { builder });
+            var r = ModelWallBuilder.Build(new[] { builder });
             var seg = Assert.Single(r.Groups.Single().Segments);
             Assert.Equal(10, seg.Length, 6);
             Assert.Equal(0.2, seg.ThicknessM, 6);
@@ -450,18 +450,18 @@ END-ISO-10303-21;";
         }
     }
 
-    public class IfcWallBuilderTests
+    public class ModelWallBuilderTests
     {
         // A 10 × 6 m room of 0.2 m walls as shapes (outer faces butt-joined), in host coordinates
-        static IfcLinkWall Box(int id, string guid, double x0, double y0, double x1, double y1, string group = "Wall 200",
+        static ModelWall Box(int id, string guid, double x0, double y0, double x1, double y1, string group = "Wall 200",
             double baseZ = 0, double topZ = 3)
-            => new IfcLinkWall
+            => new ModelWall
             {
                 ElementId = id, IfcGuid = guid, GroupName = group, BaseZ = baseZ, TopZ = topZ,
                 Outlines = { new List<Vec2> { new Vec2(x0, y0), new Vec2(x1, y0), new Vec2(x1, y1), new Vec2(x0, y1) } }
             };
 
-        static List<IfcLinkWall> Room() => new List<IfcLinkWall>
+        static List<ModelWall> Room() => new List<ModelWall>
         {
             Box(1, "s", -0.1, -0.1, 10.1, 0.1),
             Box(2, "e", 9.9, 0.1, 10.1, 5.9),
@@ -469,11 +469,11 @@ END-ISO-10303-21;";
             Box(4, "w", -0.1, 0.1, 0.1, 5.9),
         };
 
-        static IfcLinkWall Opening(IfcElementKind kind, string mark, double x0, double y0, double x1, double y1,
+        static ModelWall Opening(ModelWallKind kind, string mark, double x0, double y0, double x1, double y1,
             double baseZ = 0, double topZ = 2.1)
-            => new IfcLinkWall
+            => new ModelWall
             {
-                Kind = kind, GroupName = IfcWallBuilder.OpeningGroupName(kind, mark), BaseZ = baseZ, TopZ = topZ,
+                Kind = kind, GroupName = ModelWallBuilder.OpeningGroupName(kind, mark), BaseZ = baseZ, TopZ = topZ,
                 Points = { new Vec2(x0, y0), new Vec2(x1, y0), new Vec2(x1, y1), new Vec2(x0, y1) }
             };
 
@@ -484,10 +484,10 @@ END-ISO-10303-21;";
             var walls = Room();
             walls.Add(Box(5, "p1", 5.95, 0.1, 6.05, 2.0, "Partition 100"));
             walls.Add(Box(6, "p2", 5.95, 3.0, 6.05, 5.9, "Partition 100"));
-            walls.Add(Opening(IfcElementKind.Door, "SU-01", 5.97, 2.0, 6.03, 3.0));
+            walls.Add(Opening(ModelWallKind.Door, "SU-01", 5.97, 2.0, 6.03, 3.0));
 
-            IfcWallBuildResult r = IfcWallBuilder.Build(walls, new IfcWallBuildOptions { LevelElevationM = 0 });
-            WallLineGroup door = r.Groups.Single(g => g.LineStyleName == "Door SU" + IfcWallBuilder.GroupSuffix);
+            ModelWallBuildResult r = ModelWallBuilder.Build(walls, new ModelWallBuildOptions { LevelElevationM = 0 });
+            WallLineGroup door = r.Groups.Single(g => g.LineStyleName == "Door SU" + ModelWallBuilder.GroupSuffix);
             Assert.Equal("door_solid", door.WallType.Key);
             Assert.Equal(0, door.HeightM);   // full height: encloses the room
             WallSegment2D d = Assert.Single(door.Segments);
@@ -506,8 +506,8 @@ END-ISO-10303-21;";
             // A door modelled inside a continuous wall (the wall's top runs over it): the wall is cut around it,
             // so the line there is the door only, once
             var walls = Room();
-            walls.Add(Opening(IfcElementKind.Door, "VU-01", 4.0, -0.08, 5.0, 0.06));
-            IfcWallBuildResult r = IfcWallBuilder.Build(walls);
+            walls.Add(Opening(ModelWallKind.Door, "VU-01", 4.0, -0.08, 5.0, 0.06));
+            ModelWallBuildResult r = ModelWallBuilder.Build(walls);
             Assert.Equal(1, r.OpeningsInWalls);
             var wallSegs = r.Groups.Single(g => g.LineStyleName.StartsWith("Wall 200")).Segments;
             Assert.DoesNotContain(wallSegs, s => Math.Abs(s.Start.Y) < 0.01 && Math.Abs(s.End.Y) < 0.01 &&
@@ -523,25 +523,25 @@ END-ISO-10303-21;";
         [Fact]
         public void CurtainPanels_WithoutAWall_StandOnTheirOwn_OtherStoreysSkipped()
         {
-            var walls = new List<IfcLinkWall>
+            var walls = new List<ModelWall>
             {
-                Opening(IfcElementKind.Window, "KFA-04", 0, -0.01, 2, 0.01, 0, 3),
-                Opening(IfcElementKind.Window, "KFA-04", 2, -0.01, 4, 0.01, 0, 3),
-                Opening(IfcElementKind.Window, "KFA-10", 0, -0.01, 2, 0.01, 2.5, 3),   // spandrel above the cut
-                Opening(IfcElementKind.Window, "KFA-04", 0, -0.01, 2, 0.01, 3, 6),     // the floor above
+                Opening(ModelWallKind.Window, "KFA-04", 0, -0.01, 2, 0.01, 0, 3),
+                Opening(ModelWallKind.Window, "KFA-04", 2, -0.01, 4, 0.01, 0, 3),
+                Opening(ModelWallKind.Window, "KFA-10", 0, -0.01, 2, 0.01, 2.5, 3),   // spandrel above the cut
+                Opening(ModelWallKind.Window, "KFA-04", 0, -0.01, 2, 0.01, 3, 6),     // the floor above
             };
-            IfcWallBuildResult r = IfcWallBuilder.Build(walls, new IfcWallBuildOptions { LevelElevationM = 0 });
+            ModelWallBuildResult r = ModelWallBuilder.Build(walls, new ModelWallBuildOptions { LevelElevationM = 0 });
             WallLineGroup g = Assert.Single(r.Groups);
-            Assert.Equal("Window KFA" + IfcWallBuilder.GroupSuffix, g.LineStyleName);
+            Assert.Equal("Window KFA" + ModelWallBuilder.GroupSuffix, g.LineStyleName);
             Assert.Equal(WallAbsorptionPreset.Glass, g.WallType.Surface);
             Assert.Equal(2, g.SegmentCount);
             Assert.Equal(2, r.OpeningsFree);
             Assert.Equal(2, r.OtherLevel);
         }
 
-        static IfcLinkWall Column(string type, IEnumerable<Vec2> pts, double baseZ = 0, double topZ = 3)
+        static ModelWall Column(string type, IEnumerable<Vec2> pts, double baseZ = 0, double topZ = 3)
         {
-            var c = new IfcLinkWall { Kind = IfcElementKind.Column, GroupName = type, BaseZ = baseZ, TopZ = topZ };
+            var c = new ModelWall { Kind = ModelWallKind.Column, GroupName = type, BaseZ = baseZ, TopZ = topZ };
             c.Points.AddRange(pts);
             return c;
         }
@@ -561,11 +561,11 @@ END-ISO-10303-21;";
                 new Vec2(7 + 0.25 * Math.Cos(i * Math.PI / 16), 3 + 0.25 * Math.Sin(i * Math.PI / 16)))));
             walls.Add(Column("Betoon ol.ol 500 x 500", Square(2, 3, 0.25), 3, 6));            // the floor above
 
-            IfcWallBuildResult r = IfcWallBuilder.Build(walls, new IfcWallBuildOptions { LevelElevationM = 0 });
+            ModelWallBuildResult r = ModelWallBuilder.Build(walls, new ModelWallBuildOptions { LevelElevationM = 0 });
             Assert.Equal(2, r.Columns);
             Assert.Equal(1, r.ColumnsInWalls);
-            WallLineGroup square = r.Groups.Single(g => g.LineStyleName == "Column Betoon ol.ol 500 x 500" + IfcWallBuilder.GroupSuffix);
-            WallLineGroup round = r.Groups.Single(g => g.LineStyleName == "Column Betoon ol.ol D500" + IfcWallBuilder.GroupSuffix);
+            WallLineGroup square = r.Groups.Single(g => g.LineStyleName == "Column Betoon ol.ol 500 x 500" + ModelWallBuilder.GroupSuffix);
+            WallLineGroup round = r.Groups.Single(g => g.LineStyleName == "Column Betoon ol.ol D500" + ModelWallBuilder.GroupSuffix);
             Assert.True(square.IsObstacle);
             Assert.Equal(4, square.SegmentCount);
             Assert.Equal(8, round.SegmentCount);
@@ -585,7 +585,7 @@ END-ISO-10303-21;";
         {
             var walls = Room();
             walls.Add(Column("CFRHS100X100X6 100 x 100", Square(5, 3, 0.05)));
-            IfcWallBuildResult r = IfcWallBuilder.Build(walls, new IfcWallBuildOptions { LevelElevationM = 0 });
+            ModelWallBuildResult r = ModelWallBuilder.Build(walls, new ModelWallBuildOptions { LevelElevationM = 0 });
             Assert.Equal(1, r.ColumnsSmall);
             Assert.DoesNotContain(r.Groups, g => g.IsObstacle);
         }
@@ -594,8 +594,8 @@ END-ISO-10303-21;";
         public void ThinWallPiece_TakesTheNameThickness()
         {
             // Shapes 4 cm thick (one layer of the wall), type "VS-01 150": rated as 150 mm
-            var walls = new List<IfcLinkWall> { Box(1, "s", 0, -0.02, 10, 0.02, "VS-01 150") };
-            WallLineGroup g = Assert.Single(IfcWallBuilder.Build(walls).Groups);
+            var walls = new List<ModelWall> { Box(1, "s", 0, -0.02, 10, 0.02, "VS-01 150") };
+            WallLineGroup g = Assert.Single(ModelWallBuilder.Build(walls).Groups);
             Assert.False(g.WallType.Key.StartsWith("door_"));
             Assert.Equal(WallTypeEstimator.Estimate("VS-01 150 (IFC)", 0.15).Key, g.WallType.Key);
         }
@@ -608,7 +608,7 @@ END-ISO-10303-21;";
             var walls = Room();
             walls.Add(Box(5, "p", 4.95, 0.1, 5.05, 5.4, "Partition 100"));
             walls.Add(Column("Betoon ol.ol 500 x 500", Square(5, 5.65, 0.25)));
-            IfcWallBuildResult r = IfcWallBuilder.Build(walls, new IfcWallBuildOptions { LevelElevationM = 0 });
+            ModelWallBuildResult r = ModelWallBuilder.Build(walls, new ModelWallBuildOptions { LevelElevationM = 0 });
             RoomPolygon boundary = JobInputBuilder.BoundaryFromWallGroups(r.Groups, 0);
             var enclosing = r.Groups.Where(JobInputBuilder.IsEnclosing).SelectMany(g => g.Segments).ToList();
             var built = JobInputBuilder.BuildRoomsAndReceivers(new List<RoomPolygon> { boundary }, enclosing,
@@ -618,23 +618,23 @@ END-ISO-10303-21;";
         }
 
         [Theory]
-        [InlineData(IfcElementKind.Window, "KFA-04", "Window KFA")]
-        [InlineData(IfcElementKind.Door, "VU-01-3", "Door VU")]
-        [InlineData(IfcElementKind.Door, "MTU2_18", "Door MTU")]
-        [InlineData(IfcElementKind.Door, "", "Doors")]
-        [InlineData(IfcElementKind.Window, "12", "Windows")]
-        public void OpeningGroupName_IsKindAndMarkLetters(IfcElementKind kind, string mark, string expected)
+        [InlineData(ModelWallKind.Window, "KFA-04", "Window KFA")]
+        [InlineData(ModelWallKind.Door, "VU-01-3", "Door VU")]
+        [InlineData(ModelWallKind.Door, "MTU2_18", "Door MTU")]
+        [InlineData(ModelWallKind.Door, "", "Doors")]
+        [InlineData(ModelWallKind.Window, "12", "Windows")]
+        public void OpeningGroupName_IsKindAndMarkLetters(ModelWallKind kind, string mark, string expected)
         {
-            Assert.Equal(expected, IfcWallBuilder.OpeningGroupName(kind, mark));
+            Assert.Equal(expected, ModelWallBuilder.OpeningGroupName(kind, mark));
         }
 
         [Fact]
         public void Shapes_GiveAClosedRoomOfCenterlines()
         {
-            IfcWallBuildResult r = IfcWallBuilder.Build(Room());
+            ModelWallBuildResult r = ModelWallBuilder.Build(Room());
             Assert.Equal(4, r.FromOutline);
             WallLineGroup g = Assert.Single(r.Groups);
-            Assert.Equal("Wall 200" + IfcWallBuilder.GroupSuffix, g.LineStyleName);
+            Assert.Equal("Wall 200" + ModelWallBuilder.GroupSuffix, g.LineStyleName);
             Assert.All(g.Segments, s => Assert.Equal(0.2, s.ThicknessM, 9));
 
             // Every end meets another wall's end at a room corner
@@ -666,7 +666,7 @@ END-ISO-10303-21;";
                 }
             };
 
-            IfcWallBuildResult r = IfcWallBuilder.Build(Room(), new IfcWallBuildOptions { File = file });
+            ModelWallBuildResult r = ModelWallBuilder.Build(Room(), new ModelWallBuildOptions { File = file });
 
             Assert.Equal(4, r.FromFile);
             Assert.Equal(20, r.FileToModel.AngleRad * 180 / Math.PI, 6);
@@ -681,7 +681,7 @@ END-ISO-10303-21;";
         public void File_OneMisplacedWall_DoesNotDragTheOthers()
         {
             // 24 straight walls in two directions; one wall's file axis is 4 m off (e.g. on a grid placement)
-            var link = new List<IfcLinkWall>();
+            var link = new List<ModelWall>();
             var walls = new List<IfcFileWall>();
             for (int i = 0; i < 12; i++)
             {
@@ -690,7 +690,7 @@ END-ISO-10303-21;";
                 link.Add(Box(i + 101, "v" + i, 20 + 3 * i - 0.15, 0, 20 + 3 * i + 0.15, 8));
                 walls.Add(new IfcFileWall { GlobalId = "v" + i, Centerline = { new Vec2(120 + 3 * i, 50), new Vec2(120 + 3 * i, 58) }, ThicknessM = 0.3 });
             }
-            IfcWallBuildResult r = IfcWallBuilder.Build(link, new IfcWallBuildOptions { File = new IfcFileData { Walls = walls } });
+            ModelWallBuildResult r = ModelWallBuilder.Build(link, new ModelWallBuildOptions { File = new IfcFileData { Walls = walls } });
 
             Assert.Equal(-100, r.FileToModel.Offset.X, 6);
             Assert.Equal(-50, r.FileToModel.Offset.Y, 6);
@@ -711,7 +711,7 @@ END-ISO-10303-21;";
                     new IfcFileWall { GlobalId = "w", Centerline = { new Vec2(4, 6), new Vec2(4, 0) }, ThicknessM = 0.2 },
                 }
             };
-            IfcWallBuildResult r = IfcWallBuilder.Build(Room(), new IfcWallBuildOptions { File = file });
+            ModelWallBuildResult r = ModelWallBuilder.Build(Room(), new ModelWallBuildOptions { File = file });
             Assert.Equal(0, r.FromFile);
             Assert.Equal(4, r.FromOutline);
             Assert.Contains("does not line up", r.FileStatus);
@@ -724,7 +724,7 @@ END-ISO-10303-21;";
             walls.Add(Box(5, "upper", 2, 2, 8, 2.2, baseZ: 3.5, topZ: 6.5));
             walls.Add(Box(6, "screen", 2, 3, 6, 3.1, group: "Screen", topZ: 1.5));
 
-            IfcWallBuildResult r = IfcWallBuilder.Build(walls, new IfcWallBuildOptions { LevelElevationM = 0 });
+            ModelWallBuildResult r = ModelWallBuilder.Build(walls, new ModelWallBuildOptions { LevelElevationM = 0 });
 
             Assert.Equal(1, r.OtherLevel);
             Assert.Equal(5, r.WallCount);

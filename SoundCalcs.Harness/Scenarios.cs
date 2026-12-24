@@ -153,6 +153,7 @@ namespace SoundCalcs.Harness
                 StiReference(),
                 MeasurementComparison(),
                 IfcScenarios.IfcWalls(),
+                WallModelScenarios.ThreeModels(),
             };
         }
 

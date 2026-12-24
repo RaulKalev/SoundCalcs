@@ -1,6 +1,6 @@
 # SoundCalcs — notes for Claude
 
-Revit plugin (net48 + net8.0-windows, WPF). Acoustic math is Revit-free in `Compute/` and `Domain/`. The visualization math shared by the viewer, the Revit renderer and the report is in `Visualization/HeatmapMath.cs`. Report content is Revit- and Skia-free in `Report/`; `Report/Pdf/` paints it with SkiaSharp (PDF, dialog preview, harness PNGs). A project's areas live in `%AppData%\RK Tools\SoundCalcs\projects\` (`IO/ProjectStore.cs`); `MainViewModel` shows one area at a time (`ApplyArea` / `CaptureArea`).
+Revit plugin (net48 + net8.0-windows, WPF). Acoustic math is Revit-free in `Compute/` and `Domain/`. The visualization math shared by the viewer, the Revit renderer and the report is in `Visualization/HeatmapMath.cs`. Report content is Revit- and Skia-free in `Report/`; `Report/Pdf/` paints it with SkiaSharp (PDF, dialog preview, harness PNGs). A project's areas live in `%AppData%\RK Tools\SoundCalcs\projects\` (`IO/ProjectStore.cs`); `MainViewModel` shows one area at a time (`ApplyArea` / `CaptureArea`). Walls come from the models: `Revit/ModelWallReader.cs` only reads each model (`WallSource`); what is a wall, and what several models hold in common, is decided Revit-free in `Domain/ModelWallBuilder.cs` and `Domain/WallMerge.cs`, so new rules go there with a test (`WallModelsTests`) and are seen in the `wall_models` scenario.
 
 ## Verifying changes (no Revit / Windows needed)
 

@@ -85,6 +85,24 @@ namespace SoundCalcs.Tests
             }
         }
 
+        [Theory]
+        [InlineData(0.012)]
+        [InlineData(0.018)]
+        [InlineData(-0.018)]
+        [InlineData(0.04)]
+        public void TwoWallsOverlappingBesideEachOther_LetNoReflectionThrough(double stepM)
+        {
+            // A wall that goes on as another model's, its line a little to the side, their ends overlapping: a path
+            // bouncing to and fro between the two used to come out behind them without paying for either
+            var receivers = Enumerable.Range(0, 25).Select(i => new Vec3(8, -0.3 + 0.025 * i, 1.2)).ToList();
+            var source = new List<ComputeSource> { Omni(0, 0, 1.2) };
+            var (one, _) = Run(source, receivers, new List<ComputeWall> { Wall(5, -30, 5, 30, 50) }, quality: CalculationQuality.Full);
+            var (two, _) = Run(source, receivers, new List<ComputeWall> { Wall(5, -30, 5, 0.1, 50), Wall(5 + stepM, -0.1, 5 + stepM, 30, 50) },
+                quality: CalculationQuality.Full);
+            for (int i = 0; i < receivers.Count; i++)
+                Assert.True(two[i].SplDb < one[i].SplDb + 0.5, $"{receivers[i]}: {two[i].SplDb} dB, one wall {one[i].SplDb} dB");
+        }
+
         [Fact]
         public void SpeakerInsideAThickWall_IsNotBlockedByIt_AlongTheWall()
         {

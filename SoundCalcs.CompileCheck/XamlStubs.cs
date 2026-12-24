@@ -18,7 +18,6 @@ namespace SoundCalcs.UI
     public partial class MainWindow
     {
         internal AcousticViewerControl AcousticViewer = null;
-        internal ListBox LinksListBox = null;
         internal ComboBox CategoryCombo = null, AreaCombo = null;
         internal TextBox AreaNameBox = null;
         internal Grid RootGrid = null, SpeakersPage = null;

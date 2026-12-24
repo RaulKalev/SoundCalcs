@@ -151,7 +151,7 @@ namespace SoundCalcs.UI.ViewModels
         {
             if (DetectedRooms.Count == 0)
             {
-                if (!quiet) StatusMessage = "No boundary defined. Click 'Select Boundary' first.";
+                if (!quiet) StatusMessage = "No boundary yet. Detect the walls on the Model page first.";
                 return;
             }
             if (!FromCurrentProject(_layoutProjectKey, _layoutProjectName, "boundary", out string why))
@@ -165,7 +165,7 @@ namespace SoundCalcs.UI.ViewModels
             var rooms = rows.Select(r => r.Room.Clone()).ToList();
             string areaId = _project?.ActiveArea?.Id;
             CurrentProject(out string projectKey, out _);
-            int linkId = SelectedLink != null && SelectedLink.IsValid && !SelectedLink.IsIfc ? SelectedLink.LinkInstanceId : 0;
+            List<int> links = RoomLinkIds();
             if (!quiet) StatusMessage = "Reading the rooms from the model...";
 
             _dispatcher.Enqueue(uiApp =>
@@ -177,7 +177,7 @@ namespace SoundCalcs.UI.ViewModels
                     if (doc == null) { if (!quiet) SetStatusFromRevitThread("No active document."); return; }
                     CurrentProject(out string keyNow, out _);
                     if (!string.Equals(keyNow, projectKey, StringComparison.OrdinalIgnoreCase)) return;
-                    found = new RevitDataCollector(doc).ReadRoomsFromModel(rooms, linkId);
+                    found = new RevitDataCollector(doc).ReadRoomsFromModel(rooms, links);
                 }
                 catch (Exception ex)
                 {

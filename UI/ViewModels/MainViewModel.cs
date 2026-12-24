@@ -59,7 +59,7 @@ namespace SoundCalcs.UI.ViewModels
             LoadProjectForCurrentDocument(inRevitContext: true);
 
             _loading = false;
-            PreloadIfcFile();
+            PreloadIfcFiles();
             ValidateStoredValues();
             RefreshPreflight();
         }
@@ -89,7 +89,7 @@ namespace SoundCalcs.UI.ViewModels
         // Properties stored in settings.json: changing one schedules a save.
         private static readonly HashSet<string> PersistedProperties = new HashSet<string>
         {
-            nameof(SelectedLink), nameof(IfcFileOverride), nameof(GridSpacing), nameof(ReceiverHeight), nameof(BoundaryOffset),
+            nameof(GridSpacing), nameof(ReceiverHeight), nameof(BoundaryOffset),
             nameof(SpeakerCategoryName), nameof(UseMinSplThreshold), nameof(MinSplThreshold), nameof(AbLineParameterName),
             nameof(BackgroundNoiseDb), nameof(Humidity), nameof(Occupants), nameof(AutoRt60PerRoom),
             nameof(FloorSurface), nameof(CeilingSurface),
@@ -351,7 +351,7 @@ namespace SoundCalcs.UI.ViewModels
             return true;
         }
 
-        /// <summary>A new empty area with the active area's link and Room page values, made active.</summary>
+        /// <summary>A new empty area with the active area's models and Room page values, made active.</summary>
         public void AddArea()
         {
             if (_project == null || !CanEditAreas) return;
@@ -359,12 +359,12 @@ namespace SoundCalcs.UI.ViewModels
             var area = new AnalysisArea
             {
                 Name = _project.NextAreaName(),
-                LinkSelection = SelectedLink != null ? (LinkSelection)SelectedLink.Clone() : new LinkSelection(),
+                WallDetection = _detection.ForNewArea(),
                 Settings = BuildAreaSettings()
             };
             _project.Areas.Add(area);
             SwitchArea(area.Id);
-            StatusMessage = $"Area '{area.Name}' added. Select its boundary and speakers.";
+            StatusMessage = $"Area '{area.Name}' added. Open its floor plan, detect the walls and pick the speakers.";
         }
 
         /// <summary>A copy of the active area (layout, speakers and settings; not its results), made active.</summary>
@@ -428,7 +428,7 @@ namespace SoundCalcs.UI.ViewModels
         private void CaptureArea(AnalysisArea area)
         {
             if (area == null) return;
-            area.LinkSelection = SelectedLink ?? new LinkSelection();
+            area.WallDetection = _detection.Clone();
             area.Settings = BuildAreaSettings();
             area.WallGroups = WallLineGroups.Select(vm => vm.GetGroup()).ToList();
             area.BoundaryRooms = DetectedRooms.ToList();
@@ -459,7 +459,8 @@ namespace SoundCalcs.UI.ViewModels
                 _speakersProjectKey = a.SpeakersProjectKey;
                 _speakersProjectName = a.SpeakersProjectName;
                 _compareAreaId = a.CompareAreaId ?? "";
-                SelectedLink = a.LinkSelection ?? new LinkSelection();
+                _detection = a.WallDetection ?? WallDetectionSettings.FromSingleLink(a.LinkSelection);
+                ShowWallModels();
 
                 AnalysisSettings st = a.Settings ?? new AnalysisSettings();
                 GridSpacing = st.GridSpacingM;
@@ -512,7 +513,7 @@ namespace SoundCalcs.UI.ViewModels
             if (!_loading)
             {
                 ValidateStoredValues();
-                PreloadIfcFile();
+                PreloadIfcFiles();
                 RefreshPreflight();
             }
             OnPropertyChanged(nameof(ActiveAreaName));
@@ -932,239 +933,7 @@ namespace SoundCalcs.UI.ViewModels
             }
         }
 
-        // ========================= MODEL TAB =========================
-
-        private ObservableCollection<LinkSelection> _availableLinks = new ObservableCollection<LinkSelection>();
-        public ObservableCollection<LinkSelection> AvailableLinks
-        {
-            get => _availableLinks;
-            set { _availableLinks = value; OnPropertyChanged(nameof(AvailableLinks)); }
-        }
-
-        // Whether the open document's links have been read, and whether the list is being filled right now
-        private bool _linksRead, _fillingLinks;
-
-        /// <summary>Shown in place of an empty list, once the model has been read.</summary>
-        public string LinksNote => _linksRead && AvailableLinks.Count == 0
-            ? "No linked models found. Link the architectural model in Revit; it is listed here when you come back to this window."
-            : "";
-
-        /// <summary>
-        /// The selected link's entry in the list, or null when none is selected or it is not in the model any more.
-        /// The list selects by reference, while <see cref="SelectedLink"/> belongs to the area.
-        /// </summary>
-        public LinkSelection ListedLink
-        {
-            get => AvailableLinks.FirstOrDefault(l => l.LinkInstanceId == _selectedLink.LinkInstanceId);
-            set
-            {
-                if (_fillingLinks) return;   // the list drops its selection while it is emptied
-                SelectedLink = (LinkSelection)value?.Clone();
-            }
-        }
-
-        private LinkSelection _selectedLink = new LinkSelection();
-        public LinkSelection SelectedLink
-        {
-            get => _selectedLink;
-            set
-            {
-                _selectedLink = value ?? new LinkSelection();
-                OnPropertyChanged(nameof(SelectedLink));
-                OnPropertyChanged(nameof(ListedLink));
-                OnPropertyChanged(nameof(SelectedLinkIsIfc));
-                OnPropertyChanged(nameof(IfcFileOverride));
-                OnPropertyChanged(nameof(IfcFileStatus));
-                PreloadIfcFile();
-            }
-        }
-
-        // ========================= IFC LINK (experimental) =========================
-
-        /// <summary>True when the selected link is an IFC: Detect walls rebuilds its walls from their shapes.</summary>
-        public bool SelectedLinkIsIfc => _selectedLink != null && _selectedLink.IsValid && _selectedLink.IsIfc;
-
-        /// <summary>
-        /// The original .ifc chosen by the user for the selected link; empty = the one next to the link's converted
-        /// copy. Stored with the link, so another link (or project) doesn't inherit it.
-        /// </summary>
-        public string IfcFileOverride
-        {
-            get => _selectedLink?.IfcFileOverride ?? "";
-            set
-            {
-                if (_selectedLink == null) return;
-                _selectedLink.IfcFileOverride = value?.Trim().Trim('"') ?? "";
-                if (ListedLink != null) ListedLink.IfcFileOverride = _selectedLink.IfcFileOverride;   // stays when another link is looked at
-                OnPropertyChanged(nameof(IfcFileOverride));
-                OnPropertyChanged(nameof(IfcFileStatus));
-                PreloadIfcFile();
-            }
-        }
-
-
-        /// <summary>The original IFC file Detect walls reads axes and layers from, or null when there is none.</summary>
-        private string IfcFilePath()
-        {
-            string path = IfcFileOverride.Length > 0 ? IfcFileOverride : _selectedLink?.IfcFilePath ?? "";
-            return path.Length > 0 && System.IO.File.Exists(path) ? path : null;
-        }
-
-        /// <summary>One line under the link list about the original IFC file.</summary>
-        public string IfcFileStatus
-        {
-            get
-            {
-                if (!SelectedLinkIsIfc) return "";
-                string path = IfcFilePath();
-                if (path != null)
-                    return $"Wall axes and layers from {System.IO.Path.GetFileName(path)}" +
-                        (IfcFileOverride.Length > 0 ? " (chosen)" : "") + ".";
-                return IfcFileOverride.Length > 0
-                    ? $"{System.IO.Path.GetFileName(IfcFileOverride)} was not found. Walls come from the link's shapes only."
-                    : "Original .ifc not found next to the link. Walls come from the link's shapes only; choose the file for exact wall lines.";
-            }
-        }
-
-        // Parsed IFC files, kept while unchanged on disk (reading a large model takes a moment)
-        private static readonly Dictionary<string, (DateTime Written, Domain.Ifc.IfcFileData Data)> IfcFileCache =
-            new Dictionary<string, (DateTime, Domain.Ifc.IfcFileData)>(StringComparer.OrdinalIgnoreCase);
-
-        private static Domain.Ifc.IfcFileData LoadIfcFile(string path, out string error)
-        {
-            error = null;
-            try
-            {
-                DateTime written = System.IO.File.GetLastWriteTimeUtc(path);
-                lock (IfcFileCache)
-                    if (IfcFileCache.TryGetValue(path, out var cached) && cached.Written == written) return cached.Data;
-                var data = Domain.Ifc.IfcWallReader.Read(path);
-                lock (IfcFileCache) IfcFileCache[path] = (written, data);
-                return data;
-            }
-            catch (Exception ex)
-            {
-                error = ex.Message;
-                FileLogger.Log($"IFC file '{path}' could not be read: {ex}");
-                return null;
-            }
-        }
-
-        // The IFC file being read in the background since the link (or file) was chosen
-        private System.Threading.Tasks.Task<(Domain.Ifc.IfcFileData Data, string Error)> _ifcPreload;
-        private string _ifcPreloadPath;
-
-        /// <summary>Starts reading the selected IFC link's original file in the background, so Detect walls finds it ready.</summary>
-        private void PreloadIfcFile()
-        {
-            if (_loading || !SelectedLinkIsIfc) return;
-            string path = IfcFilePath();
-            if (path == null || path == _ifcPreloadPath) return;
-            _ifcPreloadPath = path;
-            _ifcPreload = System.Threading.Tasks.Task.Run(() =>
-            {
-                var data = LoadIfcFile(path, out string error);
-                return (data, error);
-            });
-        }
-
-        // What the last wall detection did with the IFC link, for the status line
-        private string _lastIfcReport;
-
-        /// <summary>
-        /// Walls of the selected IFC link, rebuilt from their shapes and, when the original file is available,
-        /// placed from its axes and layer thicknesses.
-        /// </summary>
-        private List<WallLineGroup> DetectIfcWallGroups(RevitDataCollector collector)
-        {
-            List<IfcLinkWall> linkWalls = collector.ReadIfcLinkWalls(_selectedLink.LinkInstanceId);
-
-            string fileError = null;
-            string path = IfcFilePath();
-            // Wait for the background read (usually finished long ago), then take it from the cache, which
-            // reads the file again if it changed since
-            if (path != null && _ifcPreload != null && _ifcPreloadPath == path) _ifcPreload.Wait();
-            Domain.Ifc.IfcFileData file = path != null ? LoadIfcFile(path, out fileError) : null;
-
-            var options = new IfcWallBuildOptions { File = file };
-            if (_wallCutElevM is double cut)
-            {
-                // Keep the walls the floor's cut plane passes through
-                double level = _wallLevelElevM ?? cut - options.ProbeHeightM;
-                options.LevelElevationM = level;
-                options.ProbeHeightM = cut - level;
-            }
-            IfcWallBuildResult built = IfcWallBuilder.Build(linkWalls, options);
-
-            string fileNote = fileError != null ? $"IFC file unreadable ({fileError})"
-                : path == null ? "no original IFC file"
-                : built.FileStatus;
-            _lastIfcReport = built.Summary() + (fileNote.Length > 0 ? "; " + fileNote : "");
-            FileLogger.Log($"IFC walls from '{_selectedLink.LinkName}': {_lastIfcReport}" +
-                (file != null ? $"; file {file.Schema}, {file.Walls.Count} walls, unit {file.LengthUnitM} m" +
-                    (file.Warnings.Count > 0 ? ", " + string.Join("; ", file.Warnings) : "") : ""));
-            return built.Groups;
-        }
-
-        // The floor walls are detected on: the cut plane elevation they must pass through, and the floor's level
-        // (metres). Taken from the active plan view by Detect walls and kept for Refresh; null = every storey.
-        private double? _wallCutElevM;
-        private double? _wallLevelElevM;
-        private string _wallLevelName;
-
-        /// <summary>
-        /// Sets the floor walls are detected on: the active plan view's level and view-range cut plane, else
-        /// <see cref="AnalysisLevelElevation"/> cut at listener height, else every storey.
-        /// </summary>
-        private void ResolveWallFloor()
-        {
-            Autodesk.Revit.DB.View view = _uiApp.ActiveUIDocument?.ActiveView;
-            if (RevitDataCollector.TryGetPlanCut(view, out string name, out double levelM, out double cutM))
-            {
-                _wallLevelName = name;
-                _wallLevelElevM = levelM;
-                _wallCutElevM = cutM;
-                return;
-            }
-            _wallLevelName = null;
-            _wallLevelElevM = AnalysisLevelElevation();
-            _wallCutElevM = _wallLevelElevM + 1.2;
-        }
-
-        /// <summary>"on 10. korrus (cut at 31.20 m)" for the status line; empty when every storey is read.</summary>
-        private string WallFloorNote() =>
-            _wallCutElevM is double cut
-                ? $" on {(_wallLevelName ?? $"the floor at {_wallLevelElevM:F2} m")} (cut at {cut:F2} m)"
-                : "";
-
-        /// <summary>
-        /// Without picked boundary lines, the boundary is the outline of the detected walls, on their floor.
-        /// </summary>
-        private bool ApplyWallBoundary(List<WallLineGroup> groups)
-        {
-            if (_boundaryLineIds.Count > 0) return false;
-            double floor = _wallLevelElevM
-                ?? groups.SelectMany(g => g.Segments).Select(s => s.BaseElevationM).DefaultIfEmpty(0).Min();
-            RoomPolygon boundary = JobInputBuilder.BoundaryFromWallGroups(groups, floor);
-            if (boundary == null) return false;
-            DetectedRooms.Clear();
-            DetectedRooms.Add(boundary);
-            FileLogger.Log($"Boundary from walls: {boundary.Vertices.Count} pts, area={boundary.Area:F1}m², floorElev={floor:F3}m");
-            return true;
-        }
-
-        /// <summary>
-        /// Floor level the walls are taken at: the boundary's, else the speakers' most common level, else none
-        /// (every storey's walls).
-        /// </summary>
-        private double? AnalysisLevelElevation()
-        {
-            if (DetectedRooms.Count > 0) return DetectedRooms[0].FloorElevationM;
-            var levels = SpeakerGroups.SelectMany(g => g.GetGroup().Instances)
-                .Where(i => !string.IsNullOrEmpty(i.LevelName)).Select(i => i.LevelElevationM).ToList();
-            if (levels.Count == 0) return null;
-            return levels.GroupBy(e => e).OrderByDescending(g => g.Count()).First().Key;
-        }
+        // ========================= SPEAKERS AND BOUNDARY =========================
 
         private string _speakerCategoryName = "OST_DataDevices";
         public string SpeakerCategoryName
@@ -1244,7 +1013,7 @@ namespace SoundCalcs.UI.ViewModels
                 pickedRefs = _uiApp.ActiveUIDocument.Selection.PickObjects(
                     Autodesk.Revit.UI.Selection.ObjectType.Element,
                     new DetailLineSelectionFilter(),
-                    "Select detail lines representing walls. Press Finish when done.");
+                    "Select the detail lines drawn as walls or as the boundary. Press Finish when done.");
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException)
             {
@@ -1335,64 +1104,6 @@ namespace SoundCalcs.UI.ViewModels
             _boundaryLineIds = lineIds.ToList();
         }
 
-        /// <summary>
-        /// Auto-collect Wall elements from the host document and the selected linked model,
-        /// group them by wall type, estimate STC from thickness and type name, and populate
-        /// WallLineGroups. The user can then review and override the wall types and their insulation.
-        /// </summary>
-        public void AutoDetectWalls()
-        {
-            Document doc = _uiApp.ActiveUIDocument?.Document;
-            if (doc == null) { StatusMessage = "No active document."; return; }
-
-            ResolveWallFloor();
-            List<WallLineGroup> allGroups = DetectWallGroups(doc);
-            if (allGroups.Count == 0)
-            {
-                StatusMessage = $"No wall elements found{WallFloorNote()}." + (_lastIfcReport != null ? $" IFC link: {_lastIfcReport}." : "");
-                return;
-            }
-
-            // Wall types detected before keep the rating and height set for them
-            ModelSync.KeepWallSettings(WallLineGroups.Select(w => w.GetGroup()), allGroups);
-            WallLineGroups.Clear();
-            foreach (var grp in allGroups)
-                WallLineGroups.Add(new WallLineGroupViewModel(grp));
-            _wallsDetected = true;
-            bool boundaryFromWalls = ApplyWallBoundary(allGroups);
-            MarkLayoutFromCurrentProject();
-            string roomNote = RefreshSelectedRoom(doc, wallsChangedOnly: true);
-
-            int totalSegs = allGroups.Sum(g => g.SegmentCount);
-            FileLogger.Log($"AutoDetectWalls: {WallLineGroups.Count} types, {totalSegs} segments{WallFloorNote()}");
-
-            // Auto-persist so walls survive window close/reopen
-            SaveSettingsCore();
-            RefreshPreflight();
-            ReadRoomsFromModel(quiet: true);
-            StatusMessage = $"Detected {WallLineGroups.Count} wall type(s), {totalSegs} segment(s){WallFloorNote()}" +
-                (_lastIfcReport != null ? $" ({_lastIfcReport})" : "") +
-                (boundaryFromWalls ? $"; boundary {DetectedRooms[0].Area:F0} m² from the walls" : "") +
-                (roomNote != null ? "; " + roomNote : "") +
-                ". Check the wall types in the table.";
-        }
-
-        /// <summary>The Wall elements of the host and the selected linked model, one group per wall type.</summary>
-        private List<WallLineGroup> DetectWallGroups(Document doc)
-        {
-            var collector = new RevitDataCollector(doc);
-            var allGroups = new List<WallLineGroup>();
-            _lastIfcReport = null;
-            allGroups.AddRange(collector.GetHostWallGroups(_wallCutElevM));
-            if (SelectedLink != null && SelectedLink.IsValid)
-            {
-                // An IFC link's walls are shapes, read by the IFC path (with its doors, windows and columns)
-                if (SelectedLink.IsIfc) allGroups.AddRange(DetectIfcWallGroups(collector));
-                else allGroups.AddRange(collector.GetLinkWallGroups(SelectedLink.LinkInstanceId, _wallCutElevM));
-            }
-            return allGroups;
-        }
-
         // Detail lines the boundary was traced from, and whether the walls came from "Detect walls"
         // instead of those lines: what Refresh reads again.
         private List<int> _boundaryLineIds = new List<int>();
@@ -1411,7 +1122,7 @@ namespace SoundCalcs.UI.ViewModels
             if (doc == null) { StatusMessage = "No active document."; return; }
             if (!CanRefreshLayout)
             {
-                StatusMessage = "Nothing to refresh: select the boundary or detect the walls first.";
+                StatusMessage = "Nothing to refresh: detect the walls or select the lines first.";
                 return;
             }
             if (!FromCurrentProject(_layoutProjectKey, _layoutProjectName, "boundary", out string why))
@@ -1436,10 +1147,10 @@ namespace SoundCalcs.UI.ViewModels
                     // Keep the last boundary; the detected walls can still be refreshed
                     if (!_wallsDetected)
                     {
-                        StatusMessage = "None of the boundary lines are in the model any more. Select the boundary again.";
+                        StatusMessage = "None of the boundary lines are in the model any more. Select the lines again.";
                         return;
                     }
-                    parts.Add("boundary lines deleted (boundary kept; select it again)");
+                    parts.Add("boundary lines deleted (boundary kept; select the lines again)");
                 }
                 else
                 {
@@ -1453,16 +1164,25 @@ namespace SoundCalcs.UI.ViewModels
 
             if (_wallsDetected)
             {
-                // The floor the walls were detected on (after a window reopen: the active plan's)
-                if (_wallCutElevM == null) ResolveWallFloor();
-                List<WallLineGroup> groups = DetectWallGroups(doc);
-                ModelSync.KeepWallSettings(previous, groups);
-                WallLineGroups.Clear();
-                foreach (var grp in groups)
-                    WallLineGroups.Add(new WallLineGroupViewModel(grp));
-                parts.Add($"{groups.Count} wall type(s), {groups.Sum(g => g.SegmentCount)} segment(s){WallFloorNote()}" +
-                    (_lastIfcReport != null ? $" ({_lastIfcReport})" : ""));
-                if (ApplyWallBoundary(groups)) parts.Add($"boundary {DetectedRooms[0].Area:F0} m² from the walls");
+                List<WallLineGroup> groups = DetectWallGroups(doc, sameFloor: true);
+                if (groups.Count == 0)
+                {
+                    if (_boundaryLineIds.Count == 0)
+                    {
+                        StatusMessage = $"No walls found in the models{WallFloorNote()} any more. The walls are kept as they were.";
+                        return;
+                    }
+                    parts.Add($"no walls found{WallFloorNote()} any more (walls kept)");
+                }
+                else
+                {
+                    ModelSync.KeepWallSettings(previous, groups);
+                    WallLineGroups.Clear();
+                    foreach (var grp in groups)
+                        WallLineGroups.Add(new WallLineGroupViewModel(grp));
+                    parts.Add(DetectionSummary(groups));
+                    if (ApplyWallBoundary(groups)) parts.Add($"boundary {DetectedRooms[0].Area:F0} m² from the walls");
+                }
             }
 
             string roomNote = RefreshSelectedRoom(doc, wallsChangedOnly: false);
@@ -1652,9 +1372,8 @@ namespace SoundCalcs.UI.ViewModels
         /// <summary>The Revit Room at <paramref name="point"/>, else the room the enclosing walls form around it.</summary>
         private RoomSelection FindRoomAt(Document doc, Vec2 point, double floorM)
         {
-            int linkId = SelectedLink != null && SelectedLink.IsValid && !SelectedLink.IsIfc ? SelectedLink.LinkInstanceId : 0;
             // Rooms are looked up a metre above their floor: inside the room's height, clear of the floor slab
-            RoomSelection room = new RevitDataCollector(doc).FindRevitRoomAt(point, floorM + 1.0, linkId);
+            RoomSelection room = new RevitDataCollector(doc).FindRevitRoomAt(point, floorM + 1.0, RoomLinkIds());
             if (room == null)
             {
                 RoomPolygon walled = JobInputBuilder.RoomAtPoint(EnclosingSegments(), point, floorM);
@@ -1806,7 +1525,7 @@ namespace SoundCalcs.UI.ViewModels
             var boundary = DetectedRooms.Where(r => r.Vertices.Count >= 3).ToList();
             if (boundary.Count == 0)
             {
-                StatusMessage = "Select the boundary on the Model page first: this adds the speakers inside it.";
+                StatusMessage = "Detect the walls on the Model page first: this adds the speakers inside the boundary.";
                 return;
             }
             if (!FromCurrentProject(_layoutProjectKey, _layoutProjectName, "boundary", out string why))
@@ -2247,7 +1966,7 @@ namespace SoundCalcs.UI.ViewModels
         {
             if (DetectedRooms.Count == 0)
             {
-                StatusMessage = "No boundary defined. Click 'Select Boundary' first.";
+                StatusMessage = "No boundary yet. Detect the walls on the Model page first.";
                 return;
             }
 
@@ -2564,80 +2283,6 @@ namespace SoundCalcs.UI.ViewModels
 
         // ========================= COMMANDS =========================
 
-        /// <summary>
-        /// Refresh linked models list. Must be called from Revit context.
-        /// </summary>
-        public void RefreshLinks()
-        {
-            StatusMessage = "Collecting linked models...";
-            Document doc = _uiApp.ActiveUIDocument?.Document;
-            if (doc == null) { StatusMessage = "No active document."; return; }
-            if (!UpdateLinksFrom(doc)) { StatusMessage = "The linked models could not be read (details in the log)."; return; }
-
-            string gone = "";
-            if (SelectedLink.IsValid && ListedLink == null)
-            {
-                gone = $" '{SelectedLink.LinkName}' is not in the model any more.";
-                SelectedLink = null;
-            }
-            StatusMessage = $"Found {AvailableLinks.Count} linked model(s).{gone}";
-        }
-
-        /// <summary>
-        /// Brings the links list up to date without a message, when Revit gets to it (the window came to the front).
-        /// </summary>
-        public void UpdateLinks()
-        {
-            if (_isRunning || _runQueue != null) return;
-            _dispatcher.Enqueue(uiApp =>
-            {
-                Document doc = uiApp.ActiveUIDocument?.Document;
-                if (doc == null || _projectDocument == null || !doc.Equals(_projectDocument)) return;
-                if (!_isRunning && _runQueue == null) UpdateLinksFrom(doc);
-            });
-        }
-
-        /// <summary>Lists the links of <paramref name="doc"/>; the selected one keeps its chosen IFC file.</summary>
-        private bool UpdateLinksFrom(Document doc)
-        {
-            try
-            {
-                List<LinkSelection> links = new RevitDataCollector(doc).GetAvailableLinks();
-                LinkSelection.KeepIfcFiles(links, AvailableLinks, SelectedLink);
-                _uiDispatcher.Invoke(() => ShowLinks(links));
-                return true;
-            }
-            catch (Exception ex)
-            {
-                FileLogger.Log($"The linked models could not be read: {ex}");
-                return false;
-            }
-        }
-
-        /// <summary>Fills the links list when it changed; null = not read yet (another document was opened).</summary>
-        private void ShowLinks(List<LinkSelection> links)
-        {
-            _linksRead = links != null;
-            links = links ?? new List<LinkSelection>();
-            bool same = links.Count == AvailableLinks.Count && links.Zip(AvailableLinks, (a, b) => a.SameAs(b)).All(x => x);
-            if (!same)
-            {
-                _fillingLinks = true;
-                try
-                {
-                    AvailableLinks.Clear();
-                    foreach (LinkSelection link in links) AvailableLinks.Add(link);
-                }
-                finally { _fillingLinks = false; }
-            }
-            OnPropertyChanged(nameof(LinksNote));
-
-            // The area's link as the model has it now (a reloaded link can have another path)
-            LinkSelection current = ListedLink;
-            if (current != null && !current.SameAs(SelectedLink)) SelectedLink = (LinkSelection)current.Clone();
-            else OnPropertyChanged(nameof(ListedLink));
-        }
-
         /// <summary>Save settings to disk and update the status bar.</summary>
         public void SaveSettings() => SaveSettingsCore(updateStatus: true);
 
@@ -2756,7 +2401,7 @@ namespace SoundCalcs.UI.ViewModels
             {
                 if (DetectedRooms.Count == 0)
                 {
-                    StatusMessage = "No boundary defined. Click 'Select Boundary' first.";
+                    StatusMessage = "No boundary yet. Detect the walls on the Model page first.";
                     IsRunning = false;
                     return;
                 }
@@ -3137,6 +2782,11 @@ namespace SoundCalcs.UI.ViewModels
         }
 
         public string LineStyleName => _group.LineStyleName;
+
+        /// <summary>The full name, and the models the walls were found in.</summary>
+        public string SourceTip => _group.Models == null || _group.Models.Count == 0 ? LineStyleName
+            : $"{LineStyleName}\nFrom {string.Join(", ", _group.Models)}";
+
         public int SegmentCount => _group.SegmentCount;
         public string TotalLength => $"{_group.TotalLengthM:F1}m";
 

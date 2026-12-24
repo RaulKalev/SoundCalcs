@@ -59,7 +59,8 @@ namespace SoundCalcs.Domain
         public static WallTypeInfo EstimateOpening(string name, bool isDoor, string acousticRating = null)
         {
             string n = Clean(name);
-            bool glass = n.Contains("glass") || n.Contains("glaz") || n.Contains("klaas") || n.Contains("curtain") || n.Contains("panel");
+            // A "panel" is glass in a curtain wall, but a door's panels are its leaf
+            bool glass = n.Contains("glass") || n.Contains("glaz") || n.Contains("klaas") || n.Contains("curtain") || (n.Contains("panel") && !isDoor);
             if (TryParseRating(acousticRating, out int rated))
                 return FindClosest(rated, isDoor && !glass ? WallAbsorptionPreset.Wood : WallAbsorptionPreset.Glass);
             // A glass door seals worse than the glazing around it
@@ -100,6 +101,14 @@ namespace SoundCalcs.Domain
             }
             return false;
         }
+
+        /// <summary>
+        /// Whether a parameter of a wall or door type holds its sound insulation: "AcousticRating(Pset_WallCommon)",
+        /// "Acoustic Rating", "STC", "Rw (dB)", "Helipidavus", "Õhumüra isolatsioon".
+        /// </summary>
+        public static bool NamesARating(string parameterName) =>
+            Regex.IsMatch((parameterName ?? "").Trim(),
+                @"^acoustic\s*rating|^sound\s*(transmission|reduction|insulation|rating)|^(stc|r'?w)(?![a-z])|helipidav|heliisol|õhumüra", RegexOptions.IgnoreCase);
 
         /// <summary>
         /// Whether an object type names a wall (an IfcBuildingElementProxy exported for a wall), not something on
