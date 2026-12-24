@@ -48,6 +48,9 @@ namespace SoundCalcs.Domain
         /// <summary>Ends this close to another model's wall are moved onto it.</summary>
         public const double SnapM = 0.03;
 
+        /// <summary>How far off a wall's face a door or window still closes the hole behind it.</summary>
+        public const double BeforeOpeningM = 0.2;
+
         private const double MinRestM = 0.1;
 
         /// <summary>
@@ -210,7 +213,8 @@ namespace SoundCalcs.Domain
 
         /// <summary>
         /// Sets a door or window into the wall it stands in: parallel to it, within both half thicknesses of its middle, along
-        /// at least half of the opening. The opening moves onto the middle of the wall and that stretch of the wall is cut
+        /// at least half of the opening; before a hole in the wall it can stand a little off its face (a row of windows hung
+        /// before the wall, a sliding door). The opening moves onto the middle of the wall and that stretch of the wall is cut
         /// out, as is that of the walls against it (a lining, the core from another model): a ray through the door pays the
         /// door only. False, with nothing changed, when no wall holds it (curtain panels, glazed partitions).
         /// </summary>
@@ -231,7 +235,7 @@ namespace SoundCalcs.Domain
                 Vec2 dP = p.Direction;
                 if (Math.Abs(Vec2.Cross(dP, o.Direction)) > sinTol) continue;
                 double beside = Math.Abs(Vec2.Cross(dP, mid - p.Start));
-                if (beside > (p.ThicknessM + o.ThicknessM) / 2 + 0.05) continue;
+                if (beside > (p.ThicknessM + o.ThicknessM) / 2 + (w.IsOpening ? BeforeOpeningM : 0.05)) continue;
                 Span(p, o, out double lo, out double hi);
                 lo = Math.Max(0, lo);
                 hi = Math.Min(lenP, hi);

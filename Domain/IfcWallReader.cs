@@ -78,14 +78,29 @@ namespace SoundCalcs.Domain.Ifc
             "IFCWALLTYPE", "IFCRELASSOCIATESMATERIAL", "IFCRELDEFINESBYPROPERTIES", "IFCRELDEFINESBYTYPE", "IFCUNITASSIGNMENT"
         }));
 
+        // A larger file is read from its place on the drive
+        private const long MaxInMemory = 768L << 20;
+
         public static IfcFileData Read(string path)
         {
-            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1))
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan))
             {
-                IfcFileData data = Read(stream);
+                IfcFileData data = Read(stream.Length <= MaxInMemory ? InMemory(stream) : stream);
                 data.Path = path;
                 return data;
             }
+        }
+
+        /// <summary>
+        /// The file read in one go. It is often on a network drive, where going back for thousands of entities here and there
+        /// would take longer than the whole file does.
+        /// </summary>
+        private static Stream InMemory(Stream stream)
+        {
+            var bytes = new byte[stream.Length];
+            int count = 0, read;
+            while (count < bytes.Length && (read = stream.Read(bytes, count, Math.Min(bytes.Length - count, 1 << 22))) > 0) count += read;
+            return new MemoryStream(bytes, 0, count);
         }
 
         public static IfcFileData Read(TextReader reader) =>

@@ -440,6 +440,21 @@ namespace SoundCalcs.Tests
         }
 
         [Theory]
+        [InlineData(0.20, true)]    // hung before the wall: its middle 20 cm from the wall's
+        [InlineData(0.27, true)]
+        [InlineData(0.60, false)]   // something else than this wall's windows
+        public void WindowsHungBeforeAWall_CloseTheHolesBehindThem(double off, bool closed)
+        {
+            // An outside wall with one long hole, its three windows in the plane outside its face, 13 cm between them
+            ModelWall front = Ifc("KFA 200", new Vec2(0, 0), new Vec2(12, 0), 0.2, (2, 8));
+            ModelWall Window(double x0, double x1) => Opening(ModelWallKind.Window, "", new Vec2(x0, -off), new Vec2(x1, -off), 0.04);
+            ModelWallBuildResult r = ModelWallBuilder.Build(With(Model("AR", true, Shell().Skip(1).Append(front)
+                .Append(Window(2, 3.9)).Append(Window(4.03, 5.93)).Append(Window(6.06, 8)).ToArray())), Ground);
+            Assert.Equal(closed ? 1 : 0, Rooms(r));
+            Assert.Equal(!closed, r.Groups.Any(g => g.LineStyleName == ModelWallBuilder.EmptyOpeningGroup));
+        }
+
+        [Theory]
         [InlineData(0.15, 2)]   // up to the outside wall's inner face
         [InlineData(0.24, 2)]   // half its own thickness more: the corner touches
         [InlineData(0.40, 1)]   // a real gap stays one
