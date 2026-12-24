@@ -9,6 +9,7 @@ using Xunit;
 
 namespace SoundCalcs.Tests
 {
+    [Collection("Project files")]   // ProjectStore.Folder is shared: not at the same time as JobCleanupTests
     public class ProjectStoreTests : IDisposable
     {
         readonly string _dir = Path.Combine(Path.GetTempPath(), "sc_projects_" + Guid.NewGuid().ToString("N"));

@@ -38,6 +38,10 @@
     <Compile Include="../IO/ProjectStore.cs" />
     <Compile Include="../IO/SpeakerLibraryStore.cs" />
 
+    <!-- Job files and the clean-up of old ones -->
+    <Compile Include="../IO/JobSerializer.cs" />
+    <Compile Include="../IO/JobCleanup.cs" />
+
     <!-- Acoustic compute engine (pure math, no Revit references) -->
     <Compile Include="../Compute/ISpeakerDirectivityProvider.cs" />
     <Compile Include="../Compute/SimpleOmniProvider.cs" />

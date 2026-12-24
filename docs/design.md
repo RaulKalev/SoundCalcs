@@ -76,6 +76,11 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - The Model page ends with **Areas in the Revit model**: *Store in model* (secondary) writes a copy of every area and
   the report settings to a DataStorage element in one transaction; *Load from model* (plain) replaces the areas with
   that copy, with Undo. Results are not stored (they stay in each computer's job files).
+- The linked models are listed when a project opens and again whenever the window comes to the front; *Refresh* is
+  only needed when a link changes while the window has the focus. *No linked models found* appears after the model
+  has been read, not before.
+- Old job files are deleted when a project opens (`IO/JobCleanup.cs`, unit tested): runs older than 30 days that no
+  project file and no areas stored in a model use, and that are not their area's newest result.
 - The Run page offers *Run all areas* (secondary) when the project has more than one area; the line under the
   buttons shows *Area 2 of 5* while it runs.
 - **Report dialog** (Results → *Create report…*, a window of its own with the same palette and styles): areas and

@@ -106,6 +106,23 @@ namespace SoundCalcs.Domain
         /// <summary>Folder the last report was saved to.</summary>
         public string LastReportFolder { get; set; } = "";
 
+        /// <summary>
+        /// Every run the areas stored in the Revit model have ever used, so their results are not cleaned up
+        /// (<c>IO.JobCleanup</c>): the copy in the model, or in an older version of the file, can be loaded any time.
+        /// Null until the model has been looked at.
+        /// </summary>
+        public List<string> ModelJobIds { get; set; }
+
+        /// <summary>Adds runs to <see cref="ModelJobIds"/>. Returns whether anything changed.</summary>
+        public bool RememberModelJobs(IEnumerable<string> jobIds)
+        {
+            var known = new HashSet<string>(ModelJobIds ?? new List<string>());
+            bool changed = ModelJobIds == null;
+            foreach (string id in jobIds ?? Enumerable.Empty<string>()) changed |= known.Add(id);
+            if (changed) ModelJobIds = known.OrderBy(id => id, StringComparer.Ordinal).ToList();
+            return changed;
+        }
+
         public AnalysisArea ActiveArea =>
             Areas.FirstOrDefault(a => a.Id == ActiveAreaId) ?? Areas.FirstOrDefault();
 
