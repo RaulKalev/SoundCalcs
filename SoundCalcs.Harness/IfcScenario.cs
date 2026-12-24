@@ -14,7 +14,7 @@ namespace SoundCalcs.Harness
 {
     /// <summary>
     /// Walls from a linked IFC: the plan of <c>two_rooms</c> modelled as IFC walls (shapes only, as Revit rebuilds
-    /// them), turned back into wall lines by <see cref="IfcWallBuilder"/> and run through the normal pipeline. The
+    /// them), turned back into wall lines by <see cref="ModelWallBuilder"/> and run through the normal pipeline. The
     /// same walls are also written as an IFC file in a rotated, moved frame to check the file path.
     /// </summary>
     public static class IfcScenarios
@@ -53,13 +53,13 @@ namespace SoundCalcs.Harness
         static List<Vec2> Rect(double x0, double y0, double x1, double y1) =>
             new List<Vec2> { new Vec2(x0, y0), new Vec2(x1, y0), new Vec2(x1, y1), new Vec2(x0, y1) };
 
-        static List<IfcLinkWall> LinkWalls() => Plan().Select((w, i) => new IfcLinkWall
+        static List<ModelWall> LinkWalls() => Plan().Select((w, i) => new ModelWall
         {
             ElementId = i + 1, IfcGuid = w.Guid, GroupName = w.Type, BaseZ = 0, TopZ = 3,
             Outlines = { w.Outline }
         }).ToList();
 
-        static List<WallSpec> ToWallSpecs(IfcWallBuildResult built) =>
+        static List<WallSpec> ToWallSpecs(ModelWallBuildResult built) =>
             built.Groups.SelectMany(g => g.Segments.Select(s => new WallSpec
             {
                 X1 = s.Start.X, Y1 = s.Start.Y, X2 = s.End.X, Y2 = s.End.Y,
@@ -68,7 +68,7 @@ namespace SoundCalcs.Harness
 
         public static Scenario IfcWalls()
         {
-            IfcWallBuildResult built = IfcWallBuilder.Build(LinkWalls(), new IfcWallBuildOptions { LevelElevationM = 0 });
+            ModelWallBuildResult built = ModelWallBuilder.Build(LinkWalls(), new ModelWallBuildOptions { LevelElevationM = 0 });
             var spec = new ScenarioSpec
             {
                 Name = "ifc_walls",
@@ -132,7 +132,7 @@ namespace SoundCalcs.Harness
                     // ---- The original file: same walls, storey rotated 25° and moved 300 m / −120 m ----
                     string ifc = WriteIfc(Plan(), 25, 300, -120);
                     IfcFileData file = IfcWallReader.Read(new StringReader(ifc));
-                    IfcWallBuildResult fromFile = IfcWallBuilder.Build(LinkWalls(), new IfcWallBuildOptions { LevelElevationM = 0, File = file });
+                    ModelWallBuildResult fromFile = ModelWallBuilder.Build(LinkWalls(), new ModelWallBuildOptions { LevelElevationM = 0, File = file });
                     ctx.Assert("IFC file: every wall placed from its axis and layers", fromFile.FromFile == 4, fromFile.FileStatus);
                     ctx.Near("IFC file: rotation back onto the link", fromFile.FileToModel?.AngleRad * 180 / Math.PI ?? double.NaN, -25, 1e-6, "°");
                     var fileSegs = fromFile.Groups.SelectMany(g => g.Segments).ToList();
@@ -144,7 +144,7 @@ namespace SoundCalcs.Harness
                         concreteFile.WallType.DisplayName);
 
                     IfcFileData shifted = IfcWallReader.Read(new StringReader(WriteIfc(Plan(), 25, 300, -120, scrambleEast: 3.0)));
-                    var partial = IfcWallBuilder.Build(LinkWalls(), new IfcWallBuildOptions { LevelElevationM = 0, File = shifted });
+                    var partial = ModelWallBuilder.Build(LinkWalls(), new ModelWallBuildOptions { LevelElevationM = 0, File = shifted });
                     ctx.Assert("IFC file: a wall whose axis is not on its shape keeps the shape's line",
                         partial.FromFile == 3 && partial.FromOutline == 1, partial.FileStatus);
                 }

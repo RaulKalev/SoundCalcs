@@ -1129,7 +1129,7 @@ namespace SoundCalcs.UI
             hint.TextSize = 10f;
             hint.Color    = TextDim;
 
-            canvas.DrawText("Select boundary lines or pick speakers",     cw * 0.5f, ch * 0.5f - 12f, primary);
+            canvas.DrawText("Detect the walls or pick speakers",     cw * 0.5f, ch * 0.5f - 12f, primary);
             canvas.DrawText("to see the 2D scene, then run analysis.",    cw * 0.5f, ch * 0.5f + 6f,  primary);
             canvas.DrawText("Pan: left-drag  ·  Zoom: scroll wheel",      cw * 0.5f, ch * 0.5f + 26f, hint);
         }

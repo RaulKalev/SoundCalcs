@@ -166,16 +166,5 @@ namespace SoundCalcs.Tests
             Directory.Delete(JobSerializer.Folder, true);
             Assert.Equal(0, JobCleanup.Run(Now));
         }
-
-        [Fact]
-        public void LinksReadAgain_KeepTheirChosenIfcFile()
-        {
-            LinkSelection Link(int id, string ifc = "") => new LinkSelection { LinkInstanceId = id, LinkName = "L" + id, IfcFileOverride = ifc };
-            var fresh = new List<LinkSelection> { Link(1), Link(2), Link(3) };
-            LinkSelection.KeepIfcFiles(fresh, new[] { Link(1, "a.ifc"), Link(2, "old.ifc") }, Link(2, "b.ifc"));
-            Assert.Equal(new[] { "a.ifc", "b.ifc", "" }, fresh.Select(l => l.IfcFileOverride));
-            Assert.True(fresh[1].SameAs(Link(2, "b.ifc")));
-            Assert.False(fresh[1].SameAs(Link(2)));
-        }
     }
 }

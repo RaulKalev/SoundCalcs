@@ -459,162 +459,157 @@
                         <TextBlock
                             Margin="4,0,0,0"
                             Style="{StaticResource Type.Secondary}"
-                            Text="Choose the model to read geometry from, then trace the room in Revit. The plan on the right follows every change." />
+                            Text="Read the walls from the models, then check their types below. The plan on the right follows every change."
+                            TextWrapping="Wrap" />
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Linked model" />
-                        <Border Padding="0,6" Style="{StaticResource Card}">
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Walls from the model" />
+                        <Border Padding="0,14,0,6" Style="{StaticResource Card}">
                             <StackPanel>
-                                <DockPanel Margin="14,0,8,4">
+                                <DockPanel Margin="14,0,14,12">
                                     <Button
-                                        Height="28"
-                                        AutomationProperties.Name="Refresh linked models"
-                                        Click="RefreshLinks_Click"
+                                        Margin="16,0,0,0"
+                                        VerticalAlignment="Center"
+                                        Click="AutoDetectWalls_Click"
                                         DockPanel.Dock="Right"
-                                        Style="{StaticResource Button.Plain}"
-                                        ToolTip="Read the list of linked models again">
+                                        Style="{StaticResource Button.Primary}"
+                                        ToolTip="Read the walls, doors, windows and columns of the ticked models where the open plan view is cut">
                                         <StackPanel Orientation="Horizontal">
-                                            <materialDesign:PackIcon Kind="Refresh" Style="{StaticResource ButtonIconLabel}" />
-                                            <TextBlock Text="Refresh" />
+                                            <materialDesign:PackIcon Kind="AutoFix" Style="{StaticResource ButtonIconLabel}" />
+                                            <TextBlock Text="Detect walls" />
                                         </StackPanel>
                                     </Button>
                                     <TextBlock
                                         VerticalAlignment="Center"
                                         Style="{StaticResource Type.Secondary}"
-                                        Text="Models linked into this project" />
+                                        Text="Open the floor's plan view in Revit first. The ticked models are read together, and a wall found in several of them counts once."
+                                        TextWrapping="Wrap" />
                                 </DockPanel>
-                                <ListBox
-                                    x:Name="LinksListBox"
-                                    MaxHeight="168"
-                                    Margin="2,0"
-                                    AutomationProperties.Name="Linked models"
-                                    ItemsSource="{Binding AvailableLinks}"
-                                    SelectedItem="{Binding ListedLink}"
-                                    Style="{StaticResource MasterList}">
-                                    <ListBox.ItemTemplate>
+                                <Border
+                                    Height="1"
+                                    Margin="14,0"
+                                    Background="{DynamicResource Separator}" />
+                                <DockPanel Margin="14,6,8,0">
+                                    <Button
+                                        AutomationProperties.Name="Refresh linked models"
+                                        Click="RefreshLinks_Click"
+                                        DockPanel.Dock="Right"
+                                        Style="{StaticResource Button.Icon}"
+                                        ToolTip="Read the list of linked models again">
+                                        <materialDesign:PackIcon
+                                            Width="16"
+                                            Height="16"
+                                            Kind="Refresh" />
+                                    </Button>
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource Type.Caption}"
+                                        Text="Models to read" />
+                                </DockPanel>
+                                <ItemsControl
+                                    Margin="14,0,8,0"
+                                    AutomationProperties.Name="Models to read walls from"
+                                    Focusable="False"
+                                    ItemsSource="{Binding WallModels}">
+                                    <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <StackPanel>
-                                                <DockPanel>
-                                                    <Border
-                                                        Margin="6,0,0,0"
-                                                        Padding="5,0"
-                                                        VerticalAlignment="Center"
-                                                        BorderBrush="{DynamicResource Surface.Stroke}"
-                                                        BorderThickness="1"
-                                                        CornerRadius="{StaticResource Radius.Small}"
-                                                        DockPanel.Dock="Right"
-                                                        ToolTip="IFC link: walls are rebuilt from its shapes (experimental)"
-                                                        Visibility="{Binding KindLabel, Converter={StaticResource NotEmptyToVis}}">
-                                                        <TextBlock Style="{StaticResource Type.Caption}" Text="{Binding KindLabel}" />
-                                                    </Border>
-                                                    <TextBlock Text="{Binding LinkName}" TextTrimming="CharacterEllipsis" />
-                                                </DockPanel>
-                                                <TextBlock
-                                                    Margin="0,1,0,0"
-                                                    Style="{StaticResource Type.Caption}"
-                                                    Text="{Binding FilePath}"
-                                                    TextTrimming="CharacterEllipsis"
-                                                    TextWrapping="NoWrap"
-                                                    ToolTip="{Binding FilePath}" />
-                                            </StackPanel>
+                                            <DockPanel Margin="0,6">
+                                                <Button
+                                                    VerticalAlignment="Top"
+                                                    AutomationProperties.Name="{Binding Name, StringFormat='Choose the original IFC file of {0}'}"
+                                                    Click="BrowseIfc_Click"
+                                                    DockPanel.Dock="Right"
+                                                    Style="{StaticResource Button.Icon}"
+                                                    ToolTip="{Binding IfcFileTip}"
+                                                    Visibility="{Binding IsIfc, Converter={StaticResource BoolToVis}}">
+                                                    <materialDesign:PackIcon
+                                                        Width="16"
+                                                        Height="16"
+                                                        Kind="FolderOpenOutline" />
+                                                </Button>
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <Border
+                                                            Margin="6,0,0,0"
+                                                            Padding="5,0"
+                                                            VerticalAlignment="Center"
+                                                            BorderBrush="{DynamicResource Surface.Stroke}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="{StaticResource Radius.Small}"
+                                                            DockPanel.Dock="Right"
+                                                            ToolTip="IFC link: its walls are rebuilt from their shapes and the original .ifc file"
+                                                            Visibility="{Binding KindLabel, Converter={StaticResource NotEmptyToVis}}">
+                                                            <TextBlock Style="{StaticResource Type.Caption}" Text="{Binding KindLabel}" />
+                                                        </Border>
+                                                        <CheckBox
+                                                            AutomationProperties.Name="{Binding Name}"
+                                                            IsChecked="{Binding IsUsed}"
+                                                            Style="{StaticResource Input.Check}"
+                                                            ToolTip="{Binding Path}">
+                                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                        </CheckBox>
+                                                    </DockPanel>
+                                                    <TextBlock
+                                                        Margin="24,1,0,0"
+                                                        Style="{StaticResource Type.Caption}"
+                                                        Text="{Binding Caption}"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        TextWrapping="NoWrap"
+                                                        ToolTip="{Binding Path}" />
+                                                    <DockPanel Margin="24,1,0,0" Visibility="{Binding IfcNote, Converter={StaticResource NotEmptyToVis}}">
+                                                        <Button
+                                                            Height="24"
+                                                            Margin="8,0,0,0"
+                                                            Padding="8,0"
+                                                            AutomationProperties.Name="Use the IFC file next to the link"
+                                                            Click="ClearIfcFile_Click"
+                                                            DockPanel.Dock="Right"
+                                                            Style="{StaticResource Button.Plain}"
+                                                            ToolTip="Go back to the .ifc file next to the linked model"
+                                                            Visibility="{Binding HasChosenIfcFile, Converter={StaticResource BoolToVis}}">
+                                                            Automatic
+                                                        </Button>
+                                                        <TextBlock
+                                                            VerticalAlignment="Center"
+                                                            Style="{StaticResource Type.Caption}"
+                                                            Text="{Binding IfcNote}"
+                                                            TextWrapping="Wrap" />
+                                                    </DockPanel>
+                                                </StackPanel>
+                                            </DockPanel>
                                         </DataTemplate>
-                                    </ListBox.ItemTemplate>
-                                </ListBox>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                                 <TextBlock
-                                    Margin="14,6,14,8"
+                                    Margin="14,2,14,8"
                                     Style="{StaticResource Type.Caption}"
                                     Text="{Binding LinksNote}"
                                     TextWrapping="Wrap"
                                     Visibility="{Binding LinksNote, Converter={StaticResource NotEmptyToVis}}" />
-                                <!--  IFC link (experimental): where the exact wall lines come from  -->
-                                <StackPanel Margin="14,6,8,8" Visibility="{Binding SelectedLinkIsIfc, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock
-                                        Style="{StaticResource Type.Secondary}"
-                                        Text="IFC link (experimental). Detect walls rebuilds its walls from their shapes, and reads the original .ifc for exact wall lines, thicknesses and acoustic ratings."
-                                        TextWrapping="Wrap" />
-                                    <DockPanel Margin="0,6,0,0">
-                                        <Button
-                                            Height="28"
-                                            Margin="8,0,0,0"
-                                            AutomationProperties.Name="Use the IFC file next to the link"
-                                            Click="ClearIfcFile_Click"
-                                            DockPanel.Dock="Right"
-                                            Style="{StaticResource Button.Plain}"
-                                            ToolTip="Go back to the .ifc file next to the linked model"
-                                            Visibility="{Binding IfcFileOverride, Converter={StaticResource NotEmptyToVis}}">
-                                            Automatic
-                                        </Button>
-                                        <Button
-                                            Height="28"
-                                            Margin="8,0,0,0"
-                                            AutomationProperties.Name="Choose the original IFC file"
-                                            Click="BrowseIfc_Click"
-                                            DockPanel.Dock="Right"
-                                            Style="{StaticResource Button.Plain}"
-                                            ToolTip="Choose the .ifc file this link was made from">
-                                            <StackPanel Orientation="Horizontal">
-                                                <materialDesign:PackIcon Kind="FolderOpenOutline" Style="{StaticResource ButtonIconLabel}" />
-                                                <TextBlock Text="Choose file" />
-                                            </StackPanel>
-                                        </Button>
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            Style="{StaticResource Type.Caption}"
-                                            Text="{Binding IfcFileStatus}"
-                                            TextWrapping="Wrap" />
-                                    </DockPanel>
-                                </StackPanel>
                             </StackPanel>
                         </Border>
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Room boundary" />
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource Type.Secondary}" Text="Select the detail lines that outline the room. Each line style becomes a wall type you can set below. After editing the lines in Revit, press Refresh." />
-                                <DockPanel Margin="0,12,0,0">
-                                    <Button
-                                        Height="28"
-                                        AutomationProperties.Name="Clear walls"
-                                        Click="ClearWalls_Click"
-                                        DockPanel.Dock="Right"
-                                        Style="{StaticResource Button.Plain.Destructive}"
-                                        ToolTip="Remove the current wall selection so you can pick new lines">
-                                        Clear
-                                    </Button>
-                                    <WrapPanel>
-                                        <Button
-                                            Margin="0,0,8,0"
-                                            Click="SelectBoundary_Click"
-                                            Style="{StaticResource Button.Primary}"
-                                            ToolTip="Pick the boundary lines in the Revit view (this window hides while you pick)">
-                                            <StackPanel Orientation="Horizontal">
-                                                <materialDesign:PackIcon Kind="CursorDefaultClickOutline" Style="{StaticResource ButtonIconLabel}" />
-                                                <TextBlock Text="Select boundary" />
-                                            </StackPanel>
-                                        </Button>
-                                        <Button
-                                            Margin="0,0,8,0"
-                                            Click="AutoDetectWalls_Click"
-                                            Style="{StaticResource Button.Secondary}"
-                                            ToolTip="Read the Revit walls of the host and linked model and estimate their ratings">
-                                            <StackPanel Orientation="Horizontal">
-                                                <materialDesign:PackIcon Kind="AutoFix" Style="{StaticResource ButtonIconLabel}" />
-                                                <TextBlock Text="Detect walls" />
-                                            </StackPanel>
-                                        </Button>
-                                        <Button
-                                            AutomationProperties.Name="Refresh boundary and walls from the model"
-                                            Click="RefreshLayout_Click"
-                                            IsEnabled="{Binding CanRefreshLayout}"
-                                            Style="{StaticResource Button.Secondary}"
-                                            ToolTip="Read the same boundary lines and walls again after you change them in Revit. Wall types and heights are kept">
-                                            <StackPanel Orientation="Horizontal">
-                                                <materialDesign:PackIcon Kind="Refresh" Style="{StaticResource ButtonIconLabel}" />
-                                                <TextBlock Text="Refresh" />
-                                            </StackPanel>
-                                        </Button>
-                                    </WrapPanel>
-                                </DockPanel>
-                            </StackPanel>
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Lines instead of the model" />
+                        <Border Padding="0,2" Style="{StaticResource Card}">
+                            <DockPanel Style="{StaticResource SettingRow}">
+                                <Button
+                                    VerticalAlignment="Center"
+                                    Click="SelectBoundary_Click"
+                                    DockPanel.Dock="Right"
+                                    Style="{StaticResource Button.Secondary}"
+                                    ToolTip="Pick detail lines in the Revit view (this window hides while you pick)">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="CursorDefaultClickOutline" Style="{StaticResource ButtonIconLabel}" />
+                                        <TextBlock Text="Select lines" />
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel Style="{StaticResource SettingText}">
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Draw the walls or the boundary" />
+                                    <TextBlock
+                                        Style="{StaticResource Type.RowHint}"
+                                        Text="Only when the model has no walls to read: draw detail lines and select them, each line style is a wall type. For a part of a floor, select the lines around it and detect the walls after that."
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DockPanel>
                         </Border>
 
                         <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Calculate in" />
@@ -653,7 +648,34 @@
                             </StackPanel>
                         </Border>
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Walls" />
+                        <DockPanel>
+                            <WrapPanel
+                                Margin="0,0,0,2"
+                                VerticalAlignment="Bottom"
+                                DockPanel.Dock="Right">
+                                <Button
+                                    Height="28"
+                                    AutomationProperties.Name="Refresh boundary and walls from the model"
+                                    Click="RefreshLayout_Click"
+                                    IsEnabled="{Binding CanRefreshLayout}"
+                                    Style="{StaticResource Button.Plain}"
+                                    ToolTip="Read the same walls and boundary lines again after changes in Revit. Wall types and heights are kept">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="Refresh" Style="{StaticResource ButtonIconLabel}" />
+                                        <TextBlock Text="Refresh" />
+                                    </StackPanel>
+                                </Button>
+                                <Button
+                                    Height="28"
+                                    AutomationProperties.Name="Clear walls"
+                                    Click="ClearWalls_Click"
+                                    Style="{StaticResource Button.Plain.Destructive}"
+                                    ToolTip="Remove the walls and the boundary (you can undo this)">
+                                    Clear
+                                </Button>
+                            </WrapPanel>
+                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Walls" />
+                        </DockPanel>
                         <Border
                             Height="280"
                             Padding="0,4"
@@ -669,9 +691,14 @@
                                         <DataGridTextColumn
                                             Width="150"
                                             Binding="{Binding LineStyleName}"
-                                            ElementStyle="{StaticResource Grid.EditableText}"
-                                            Header="Line style"
-                                            IsReadOnly="True" />
+                                            Header="Wall or line"
+                                            IsReadOnly="True">
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style BasedOn="{StaticResource Grid.EditableText}" TargetType="{x:Type TextBlock}">
+                                                    <Setter Property="ToolTip" Value="{Binding SourceTip}" />
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
                                         <DataGridTextColumn
                                             Width="72"
                                             Binding="{Binding SegmentCount}"
@@ -730,7 +757,7 @@
                                     <TextBlock
                                         Margin="0,4,0,0"
                                         Style="{StaticResource Type.Secondary}"
-                                        Text="Select the room boundary, or detect the walls from the model."
+                                        Text="Open the floor plan in Revit and press Detect walls."
                                         TextAlignment="Center" />
                                 </StackPanel>
                             </Grid>

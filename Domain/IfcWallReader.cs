@@ -72,78 +72,75 @@ namespace SoundCalcs.Domain.Ifc
         static readonly HashSet<string> WallTypes = new HashSet<string>
             { "IFCWALL", "IFCWALLSTANDARDCASE", "IFCWALLELEMENTEDCASE" };
 
-        // Read first: what says which walls there are and what they are made of. Small even in large models.
-        static readonly HashSet<string> Structural = new HashSet<string>(WallTypes.Concat(new[]
+        // Read first: what says which walls there are and what belongs to them. The rest is read from its place in the file.
+        static readonly HashSet<string> ReadFirst = new HashSet<string>(WallTypes.Concat(new[]
         {
-            "IFCLOCALPLACEMENT", "IFCGRIDPLACEMENT", "IFCPRODUCTDEFINITIONSHAPE", "IFCSHAPEREPRESENTATION",
-            "IFCRELASSOCIATESMATERIAL", "IFCMATERIALLAYERSETUSAGE", "IFCMATERIALLAYERSET", "IFCMATERIALLAYER",
-            "IFCMATERIAL", "IFCMATERIALLIST",
-            "IFCRELDEFINESBYPROPERTIES", "IFCPROPERTYSET", "IFCPROPERTYSINGLEVALUE",
-            "IFCRELDEFINESBYTYPE", "IFCWALLTYPE",
-            "IFCPROJECT", "IFCUNITASSIGNMENT", "IFCSIUNIT", "IFCCONVERSIONBASEDUNIT", "IFCMEASUREWITHUNIT"
+            "IFCWALLTYPE", "IFCRELASSOCIATESMATERIAL", "IFCRELDEFINESBYPROPERTIES", "IFCRELDEFINESBYTYPE", "IFCUNITASSIGNMENT"
         }));
 
-        static readonly HashSet<string> Kept = new HashSet<string>(WallTypes.Concat(new[]
-        {
-            "IFCLOCALPLACEMENT", "IFCAXIS2PLACEMENT3D", "IFCAXIS2PLACEMENT2D", "IFCCARTESIANPOINT", "IFCDIRECTION",
-            "IFCPRODUCTDEFINITIONSHAPE", "IFCSHAPEREPRESENTATION", "IFCPOLYLINE", "IFCINDEXEDPOLYCURVE",
-            "IFCCARTESIANPOINTLIST2D", "IFCCARTESIANPOINTLIST3D", "IFCTRIMMEDCURVE", "IFCLINE", "IFCVECTOR", "IFCCIRCLE",
-            "IFCCOMPOSITECURVE", "IFCCOMPOSITECURVESEGMENT",
-            "IFCRELASSOCIATESMATERIAL", "IFCMATERIALLAYERSETUSAGE", "IFCMATERIALLAYERSET", "IFCMATERIALLAYER",
-            "IFCMATERIAL", "IFCMATERIALLIST",
-            "IFCRELDEFINESBYPROPERTIES", "IFCPROPERTYSET", "IFCPROPERTYSINGLEVALUE",
-            "IFCRELDEFINESBYTYPE", "IFCWALLTYPE",
-            "IFCPROJECT", "IFCUNITASSIGNMENT", "IFCSIUNIT", "IFCCONVERSIONBASEDUNIT", "IFCMEASUREWITHUNIT"
-        }));
+        // A larger file is read from its place on the drive
+        private const long MaxInMemory = 768L << 20;
 
-        /// <summary>
-        /// Reads a file in passes so large models stay small in memory: first the structural entities, then only
-        /// the placements, points, directions and curves the walls' placements and axes refer to (most of a
-        /// model is body geometry that is never read).
-        /// </summary>
         public static IfcFileData Read(string path)
         {
-            StreamReader Open() => new StreamReader(path, System.Text.Encoding.UTF8, true, 1 << 16);
-            var file = new StepFile();
-            using (var r = Open()) file.ParseInto(r, (id, type) => Structural.Contains(type));
-
-            // What the walls' placements and axes refer to, followed until everything referred to is loaded
-            var visited = new HashSet<int>();
-            var stack = new Stack<int>();
-            foreach (StepEntity w in file.Entities.Values.Where(e => WallTypes.Contains(e.Type)))
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan))
             {
-                foreach (int id in Context.RefsOf(w.Arg(5))) stack.Push(id);
-                StepEntity shape = file.Get(w.Arg(6));
-                if (shape == null) continue;
-                foreach (StepEntity rep in Context.RefsOf(shape.Arg(2)).Select(file.Get).Where(e => e != null))
-                    if ((rep.Arg(1) as string ?? "").Equals("Axis", StringComparison.OrdinalIgnoreCase))
-                        foreach (int id in Context.RefsOf(rep.Arg(3))) stack.Push(id);
+                IfcFileData data = Read(stream.Length <= MaxInMemory ? InMemory(stream) : stream);
+                data.Path = path;
+                return data;
             }
-            for (int pass = 0; pass < 12 && stack.Count > 0; pass++)
-            {
-                var missing = new HashSet<int>();
-                while (stack.Count > 0)
-                {
-                    int id = stack.Pop();
-                    if (!visited.Add(id)) continue;
-                    StepEntity e = file.Get(id);
-                    if (e == null) { missing.Add(id); continue; }
-                    foreach (int r in Context.AllRefs(e.Args)) stack.Push(r);
-                }
-                if (missing.Count == 0) break;
-                using (var r = Open()) file.ParseInto(r, (id, type) => missing.Contains(id));
-                foreach (int id in missing) { visited.Remove(id); if (file.Get(id) != null) stack.Push(id); }
-            }
-
-            IfcFileData data = new Context(file).Read();
-            data.Path = path;
-            return data;
         }
 
-        public static IfcFileData Read(TextReader reader)
+        /// <summary>
+        /// The file read in one go. It is often on a network drive, where going back for thousands of entities here and there
+        /// would take longer than the whole file does.
+        /// </summary>
+        private static Stream InMemory(Stream stream)
         {
-            StepFile file = StepFile.Parse(reader, Kept.Contains);
-            return new Context(file).Read();
+            var bytes = new byte[stream.Length];
+            int count = 0, read;
+            while (count < bytes.Length && (read = stream.Read(bytes, count, Math.Min(bytes.Length - count, 1 << 22))) > 0) count += read;
+            return new MemoryStream(bytes, 0, count);
+        }
+
+        public static IfcFileData Read(TextReader reader) =>
+            Read(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(reader.ReadToEnd())));
+
+        /// <summary>
+        /// Reads the file from end to end once, then only what its walls refer to: their placements, axes, materials and
+        /// properties (most of a model is body geometry and other elements, which are never read).
+        /// </summary>
+        private static IfcFileData Read(Stream stream)
+        {
+            using (StepFile file = StepFile.Open(stream, ReadFirst.Contains))
+            {
+                List<StepEntity> walls = file.Entities.Values.Where(e => WallTypes.Contains(e.Type)).ToList();
+                var described = new HashSet<int>(walls.Concat(file.OfType("IFCWALLTYPE")).Select(e => e.Id));
+                bool OfAWall(StepEntity rel) => Context.RefsOf(rel.Arg(4)).Any(described.Contains);
+
+                var needed = new List<int>(walls.SelectMany(w => Context.RefsOf(w.Arg(5))));
+                needed.AddRange(file.OfType("IFCUNITASSIGNMENT").SelectMany(u => Context.AllRefs(u.Args)));
+                needed.AddRange(file.OfType("IFCRELASSOCIATESMATERIAL").Where(OfAWall).SelectMany(r => Context.RefsOf(r.Arg(5))));
+
+                // Of a wall's shapes only the axis
+                List<StepEntity> shapes = file.Fetch(walls.SelectMany(w => Context.RefsOf(w.Arg(6))));
+                foreach (StepEntity shape in file.Fetch(shapes.SelectMany(s => Context.RefsOf(s.Arg(2)))))
+                    if ((shape.Arg(1) as string ?? "").Equals("Axis", StringComparison.OrdinalIgnoreCase))
+                        needed.AddRange(Context.RefsOf(shape.Arg(3)));
+
+                // Of its properties only what is read from them
+                List<StepEntity> sets = file.Fetch(file.OfType("IFCRELDEFINESBYPROPERTIES").Where(OfAWall)
+                    .SelectMany(r => Context.SetsOf(r.Arg(5)))
+                    .Concat(file.OfType("IFCWALLTYPE").SelectMany(t => Context.RefsOf(t.Arg(5)))));
+                file.Fetch(sets.Where(Context.IsWallCommon).SelectMany(s => Context.RefsOf(s.Arg(4))));
+
+                // Followed until everything they refer to is there
+                var seen = new HashSet<int>();
+                while (needed.Count > 0)
+                    needed = file.Fetch(needed.Where(seen.Add).ToList()).SelectMany(e => Context.AllRefs(e.Args)).ToList();
+
+                return new Context(file).Read();
+            }
         }
 
         // ------------------------------------------------------------------
@@ -164,6 +161,12 @@ namespace SoundCalcs.Domain.Ifc
         {
             /// <summary>Ids referred to by a reference or a list of references.</summary>
             internal static IEnumerable<int> RefsOf(object value) => Refs(value);
+
+            /// <summary>The property sets of a relationship: one, or (IFC4) an IfcPropertySetDefinitionSet of several.</summary>
+            internal static IEnumerable<int> SetsOf(object value) => Refs(value is StepTyped set ? set.Value : value);
+
+            internal static bool IsWallCommon(StepEntity set) =>
+                set.Type == "IFCPROPERTYSET" && Str(set.Arg(2)).EndsWith("WallCommon", StringComparison.OrdinalIgnoreCase);
 
             /// <summary>Every reference anywhere in an argument list (nested lists and typed values included).</summary>
             internal static IEnumerable<int> AllRefs(IEnumerable<object> args)
@@ -208,9 +211,7 @@ namespace SoundCalcs.Domain.Ifc
                 }
                 foreach (StepEntity rel in _f.OfType("IFCRELDEFINESBYPROPERTIES"))
                 {
-                    // One property set, or (IFC4) an IfcPropertySetDefinitionSet of several
-                    object def = rel.Arg(5) is StepTyped set ? set.Value : rel.Arg(5);
-                    foreach (StepEntity p in Refs(def).Select(_f.Get).Where(e => e != null && e.Type == "IFCPROPERTYSET"))
+                    foreach (StepEntity p in SetsOf(rel.Arg(5)).Select(_f.Get).Where(e => e != null && e.Type == "IFCPROPERTYSET"))
                         foreach (int id in Refs(rel.Arg(4)))
                         {
                             if (!psets.TryGetValue(id, out var list)) psets[id] = list = new List<StepEntity>();
@@ -368,7 +369,7 @@ namespace SoundCalcs.Domain.Ifc
             {
                 foreach (StepEntity set in sets)
                 {
-                    if (!Str(set.Arg(2)).EndsWith("WallCommon", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!IsWallCommon(set)) continue;
                     foreach (StepEntity p in Refs(set.Arg(4)).Select(_f.Get).Where(p => p != null && p.Type == "IFCPROPERTYSINGLEVALUE"))
                     {
                         string name = Str(p.Arg(0));

@@ -47,7 +47,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 
 ## Pages
 
-- Each page has one primary (filled) button for its next step: *Select boundary*, *Pick speakers*,
+- Each page has one primary (filled) button for its next step: *Detect walls*, *Pick speakers*,
   *Continue to Run*, *Run analysis*, *Draw in Revit view*. Other actions are secondary; destructive ones (*Clear*,
   *Remove from view*) are red plain buttons set apart on the right.
 - There is no Save button: every change is written to `settings.json` 0.6 s after it is made (and on close).
@@ -101,9 +101,15 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - The Model page ends with **Areas in the Revit model**: *Store in model* (secondary) writes a copy of every area and
   the report settings to a DataStorage element in one transaction; *Load from model* (plain) replaces the areas with
   that copy, with Undo. Results are not stored (they stay in each computer's job files).
-- The linked models are listed when a project opens and again whenever the window comes to the front; *Refresh* is
-  only needed when a link changes while the window has the focus. *No linked models found* appears after the model
-  has been read, not before.
+- The Model page starts with **Walls from the model**: *Detect walls* and a row per model (the open one and every link)
+  with a tick box, all ticked from the start. After a detection each row says what the model gave (*46 walls, 12 columns;
+  31 also in another model, counted once*), or why nothing (*No walls on this floor*, *Not loaded in Revit*). Models with
+  walls come first and unloaded links last; only a loaded IFC row with walls can take the original `.ifc`. **Lines instead of the model** below it is the fallback, with *Select lines* as a secondary button.
+- The linked models are listed when a project opens and again whenever the window comes to the front; the refresh button
+  is only needed when a link changes while the window has the focus. *No linked models* appears after the model has been
+  read, not before.
+- *Refresh* in the Walls title row reads the same floor again, whatever view is open, and keeps the wall types. If it
+  finds no walls, the old ones stay.
 - Old job files are deleted when a project opens (`IO/JobCleanup.cs`, unit tested): runs older than 30 days that no
   project file and no areas stored in a model use, and that are not their area's newest result.
 - The Run page offers *Run all areas* (secondary) when the project has more than one area; the line under the

@@ -285,19 +285,19 @@ namespace SoundCalcs.UI
                 Filter = "IFC files (*.ifc)|*.ifc",
                 CheckFileExists = true
             };
-            string current = _vm.SelectedLink?.IfcFilePath;
+            var row = (sender as FrameworkElement)?.DataContext as WallModelRowViewModel;
+            if (row?.Link == null) return;
+            string current = row.Link.IfcFilePath;
             if (!string.IsNullOrEmpty(current))
             {
                 string dir = System.IO.Path.GetDirectoryName(current);
                 if (System.IO.Directory.Exists(dir)) dialog.InitialDirectory = dir;
             }
-            if (dialog.ShowDialog(this) == true) _vm.IfcFileOverride = dialog.FileName;
+            if (dialog.ShowDialog(this) == true) _vm.ChooseIfcFile(row, dialog.FileName);
         }
 
-        private void ClearIfcFile_Click(object sender, RoutedEventArgs e)
-        {
-            _vm.IfcFileOverride = "";
-        }
+        private void ClearIfcFile_Click(object sender, RoutedEventArgs e) =>
+            _vm.ChooseIfcFile((sender as FrameworkElement)?.DataContext as WallModelRowViewModel, "");
 
         private void SelectBoundary_Click(object sender, RoutedEventArgs e)
         {
@@ -320,7 +320,7 @@ namespace SoundCalcs.UI
 
         private void AutoDetectWalls_Click(object sender, RoutedEventArgs e)
         {
-            _vm.AutoDetectWalls();
+            WithWaitCursor(_vm.AutoDetectWalls);
         }
 
         private void ClearWalls_Click(object sender, RoutedEventArgs e)
@@ -330,7 +330,15 @@ namespace SoundCalcs.UI
 
         private void RefreshLayout_Click(object sender, RoutedEventArgs e)
         {
-            _vm.RefreshLayoutFromModel();
+            WithWaitCursor(_vm.RefreshLayoutFromModel);
+        }
+
+        // Reading several large models takes a few seconds, and Revit waits meanwhile
+        private static void WithWaitCursor(Action work)
+        {
+            Mouse.OverrideCursor = Cursors.Wait;
+            try { work(); }
+            finally { Mouse.OverrideCursor = null; }
         }
 
         private void StoreAreasInModel_Click(object sender, RoutedEventArgs e) => _vm.StoreAreasInModel();

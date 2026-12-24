@@ -34,6 +34,9 @@ namespace SoundCalcs.Domain
         /// <summary>Floor elevation in meters.</summary>
         public double FloorElevationM { get; set; }
 
+        /// <summary>How much that is above the storey's main floor (a part of the building half a floor up).</summary>
+        public double RaisedM { get; set; }
+
         /// <summary>Auto-generated name (e.g. "Room 1").</summary>
         public string Name { get; set; } = "Virtual Room";
 
