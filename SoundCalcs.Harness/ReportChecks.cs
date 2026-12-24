@@ -125,6 +125,8 @@ namespace SoundCalcs.Harness
                     $"{headings.Count(h => !painter.AnchorPages.ContainsKey(h.Anchor))} missing");
                 var order = headings.Select(h => painter.AnchorPages[h.Anchor]).ToList();
                 ctx.Assert("report: headings appear in order", order.Zip(order.Skip(1), (a, b) => a <= b).All(x => x), string.Join(",", order));
+                List<string> alone = HeadingsAlone(doc, painter);
+                ctx.Assert("report: no heading stays alone at the foot of a page", alone.Count == 0, string.Join(", ", alone));
                 for (int i = 0; i < painter.PageCount; i++)
                 {
                     string png = Path.Combine(dir, $"report_p{i + 1:00}.png");
@@ -141,6 +143,68 @@ namespace SoundCalcs.Harness
                 var missing = area.Rooms.Select(r => PlanFigureBuilder.RoomDisplayName(r.Name)).Where(n => !text.Contains(n)).ToList();
                 ctx.Assert("report: PDF text holds every room name (text is selectable)", missing.Count == 0, string.Join(", ", missing));
             }
+        }
+
+        /// <summary>Headings whose content begins on a later page than they do.</summary>
+        static List<string> HeadingsAlone(ReportDocument doc, SkiaReportPainter painter)
+        {
+            var alone = new List<string>();
+            for (int i = 0; i < doc.Blocks.Count; i++)
+            {
+                if (!(doc.Blocks[i] is HeadingBlock h)) continue;
+                int next = i + 1;
+                while (next < doc.Blocks.Count && painter.BlockPages[next] < 0 && !(doc.Blocks[next] is PageBreakBlock)) next++;
+                if (next == doc.Blocks.Count || doc.Blocks[next] is PageBreakBlock || (doc.Blocks[next] as HeadingBlock)?.PageBreakBefore == true) continue;
+                if (painter.BlockPages[next] != painter.BlockPages[i]) alone.Add($"'{h.Text}' on page {painter.BlockPages[i] + 1}");
+            }
+            return alone;
+        }
+
+        /// <summary>
+        /// The headings of the scenario's report, and some before rows that take several lines, moved down the page in
+        /// steps of about a point: wherever a heading falls, what it is about has to begin on the same page.
+        /// </summary>
+        public static void HeadingsKeepTheirContent(ScenarioRun run, CheckContext ctx)
+        {
+            List<ReportBlock> blocks = ReportBuilder.Build(Request(new[] { Area(run) }, ReportLanguage.English)).Document.Blocks;
+            var tails = new List<List<ReportBlock>>();
+            for (int i = 0; i < blocks.Count; i++)
+                if (blocks[i] is HeadingBlock h && !h.PageBreakBefore)
+                {
+                    int n = 1;
+                    while (i + n < blocks.Count - 1 && blocks[i + n] is HeadingBlock) n++;
+                    tails.Add(blocks.GetRange(i, Math.Min(n + 1, blocks.Count - i)));
+                }
+
+            string wrapped = string.Join(" ", Enumerable.Repeat("a value that takes several lines", 6));
+            var table = new TableBlock { Caption = "Caption", Columns = { new TableColumn("Name", 1), new TableColumn("Value", 1) } };
+            table.AddRow("Row", wrapped);
+            var pairs = new KeyValueBlock { Items = { new KeyValuePair<string, string>("Name", wrapped), new KeyValuePair<string, string>("Name", "Value") } };
+            foreach (ReportBlock block in new ReportBlock[] { table, pairs })
+            {
+                tails.Add(new List<ReportBlock> { new HeadingBlock { Level = 3, Text = "Minor", Anchor = "a" }, block });
+                tails.Add(new List<ReportBlock>
+                {
+                    new HeadingBlock { Level = 2, Text = "Section", Anchor = "a" }, new HeadingBlock { Level = 3, Text = "Minor", Anchor = "b" },
+                    new ParagraphBlock(), block
+                });
+            }
+
+            var alone = new List<string>();
+            foreach (List<ReportBlock> tail in tails)
+                for (int lines = 2; lines <= 54; lines++)
+                    for (int notes = 0; notes < 10; notes++)
+                    {
+                        // A line of a note is 1.4 pt lower than one of body text
+                        var doc = new ReportDocument { Blocks = { new PageBreakBlock() } };
+                        doc.Blocks.Add(new ParagraphBlock { Text = "x" + string.Concat(Enumerable.Repeat("\nx", lines - 1)) });
+                        if (notes > 0) doc.Blocks.Add(new ParagraphBlock { Text = "x" + string.Concat(Enumerable.Repeat("\nx", notes - 1)), Style = ParagraphStyle.Note });
+                        doc.Blocks.AddRange(tail);
+                        using (var painter = new SkiaReportPainter(doc))
+                            if (HeadingsAlone(doc, painter).Count > 0) alone.Add($"'{((HeadingBlock)tail[0]).Text}' before a {tail.Last().GetType().Name}");
+                    }
+            ctx.Assert("report: a heading stays with its content wherever it falls on the page", tails.Count > 4 && alone.Count == 0,
+                $"{tails.Count} headings; " + string.Join(", ", alone.GroupBy(a => a).Select(g => $"{g.Key}: {g.Count()} places")));
         }
 
         /// <summary>The PDF's text by pdftotext, or null when the tool is not installed.</summary>

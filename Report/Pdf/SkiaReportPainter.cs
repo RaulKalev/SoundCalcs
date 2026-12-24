@@ -46,8 +46,10 @@ namespace SoundCalcs.Report.Pdf
         readonly Dictionary<string, int> _anchorPages = new Dictionary<string, int>();
         readonly List<HeadingBlock> _contentsEntries = new List<HeadingBlock>();
         bool _laidOut;
+        int[] _blockPages;
 
         // Flow state while laying out
+        int _block;
         Page _page;
         float _y;
         string _section = "";
@@ -80,6 +82,12 @@ namespace SoundCalcs.Report.Pdf
         public IReadOnlyDictionary<string, int> AnchorPages
         {
             get { EnsureLayout(); return _anchorPages; }
+        }
+
+        /// <summary>Page index (0-based) on which each block of the document begins, after layout; -1 for a block that draws nothing.</summary>
+        public IReadOnlyList<int> BlockPages
+        {
+            get { EnsureLayout(); return _blockPages; }
         }
 
         float ContentW => _pageW - 2 * Margin;
@@ -130,16 +138,15 @@ namespace SoundCalcs.Report.Pdf
             if (_laidOut) return;
             _laidOut = true;
             _contentsEntries.AddRange(_doc.Blocks.OfType<HeadingBlock>().Where(h => h.Level <= 2));
-            for (int i = 0; i < _doc.Blocks.Count; i++)
+            _blockPages = Enumerable.Repeat(-1, _doc.Blocks.Count).ToArray();
+            for (_block = 0; _block < _doc.Blocks.Count; _block++)
             {
-                ReportBlock block = _doc.Blocks[i];
-                ReportBlock next = i + 1 < _doc.Blocks.Count ? _doc.Blocks[i + 1] : null;
-                switch (block)
+                switch (_doc.Blocks[_block])
                 {
                     case CoverBlock cover: LayoutCover(cover); break;
                     case ContentsBlock _: LayoutContents(); break;
                     case PageBreakBlock _: NewPage(); break;
-                    case HeadingBlock h: LayoutHeading(h, next); break;
+                    case HeadingBlock h: LayoutHeading(h, _block + 1); break;
                     case ParagraphBlock p: LayoutParagraph(p); break;
                     case KeyValueBlock kv: LayoutKeyValue(kv); break;
                     case TableBlock t: LayoutTable(t); break;
@@ -175,6 +182,7 @@ namespace SoundCalcs.Report.Pdf
             Page p = CurrentPage();
             p.Ops.Add(op);
             p.Empty = false;
+            if (_blockPages[_block] < 0) _blockPages[_block] = _pages.IndexOf(p);
         }
 
         // ------------------------------------------------------------------ cover
@@ -183,6 +191,7 @@ namespace SoundCalcs.Report.Pdf
         {
             var page = new Page { Plain = true, Empty = false };
             _pages.Add(page);
+            _blockPages[_block] = _pages.Count - 1;
             _page = page;
             float x = Margin + 8, w = ContentW - 16;
 
@@ -319,7 +328,7 @@ namespace SoundCalcs.Report.Pdf
                 return HeadingBefore(h.Level) + Wrap(h.Text, p, ContentW).Count * HeadingSize(h.Level) * 1.25f + HeadingAfter(h.Level);
         }
 
-        void LayoutHeading(HeadingBlock h, ReportBlock next)
+        void LayoutHeading(HeadingBlock h, int next)
         {
             if (h.PageBreakBefore && (_page == null || _page.Plain || !_page.Empty)) NewPage();
             float height = HeadingHeight(h);
@@ -354,18 +363,30 @@ namespace SoundCalcs.Report.Pdf
             _y = y + height - HeadingBefore(h.Level);
         }
 
-        /// <summary>The least of a block that has to follow a heading on the same page.</summary>
-        float MinHeight(ReportBlock next)
+        // The empty space above a block that is not the first of its page
+        const float KeyValueGap = 4f, TableGap = 6f, DistributionGap = 4f, FigureGap = 6f;
+
+        /// <summary>
+        /// The least that has to follow a heading on the same page: the space above block <paramref name="i"/> and the
+        /// part of it that cannot be split. It must not be less than what the block's own layout asks for, or the block
+        /// moves to the next page and leaves the heading behind.
+        /// </summary>
+        float MinHeight(int i)
         {
-            switch (next)
+            switch (i < _doc.Blocks.Count ? _doc.Blocks[i] : null)
             {
-                case null: return 0;
-                case ParagraphBlock p: return ParagraphLineHeight(p.Style) * 2 + 6;
-                case KeyValueBlock _: return 30;
-                case TableBlock t: return TableHeaderHeight(t) + 18 * t.TextScale + (string.IsNullOrEmpty(t.Caption) ? 0 : 16);
-                case FigureBlock f: return FigureHeight(f, out _, out _, out _, out _);
-                case DistributionBlock d: return DistributionHeight(d);
-                case HeadingBlock h: return HeadingHeight(h) + 30;
+                case ParagraphBlock p when !string.IsNullOrWhiteSpace(p.Text): return ParagraphLineHeight(p.Style) * 2 + 6;
+                case KeyValueBlock kv when kv.Items.Count > 0: return Math.Max(30, KeyValueGap + KeyValueFirstRowHeight(kv)); // two short rows
+                case TableBlock t when t.Columns.Count > 0:
+                    return TableGap + TableCaptionHeight(t) + TableHeaderHeight(t) + TableFirstRowHeight(t);
+                case FigureBlock f when f.Figure != null: return FigureGap + FigureHeight(f, out _, out _, out _, out _);
+                case DistributionBlock d: return DistributionGap + DistributionHeight(d);
+                case HeadingBlock h: return h.PageBreakBefore ? 0 : HeadingHeight(h) + MinHeight(i + 1);
+                case ParagraphBlock _:
+                case KeyValueBlock _:
+                case TableBlock _:
+                case FigureBlock _:
+                    return MinHeight(i + 1); // draws nothing
                 default: return 0;
             }
         }
@@ -416,22 +437,43 @@ namespace SoundCalcs.Report.Pdf
 
         // ------------------------------------------------------------------ key/value
 
+        const float KeyValueSize = 9f, KeyValueLineHeight = KeyValueSize * 1.38f;
+
+        static int KeyValueColumns(KeyValueBlock kv) => Math.Max(1, Math.Min(2, kv.Columns));
+
+        /// <summary>Row <paramref name="r"/> of the pairs, wrapped to its columns, and its height.</summary>
+        List<(List<string> Key, List<string> Value)> KeyValueRow(KeyValueBlock kv, int r, SKPaint kp, SKPaint vp, out float height)
+        {
+            int cols = KeyValueColumns(kv);
+            float colW = ContentW / cols, keyW = colW * 0.42f, valW = colW - keyW - 10;
+            var wrapped = kv.Items.Skip(r * cols).Take(cols).Select(cell => (Key: Wrap(cell.Key, kp, keyW - 4), Value: Wrap(cell.Value, vp, valW))).ToList();
+            height = wrapped.Max(w => Math.Max(w.Key.Count, w.Value.Count)) * KeyValueLineHeight + 3;
+            return wrapped;
+        }
+
+        float KeyValueFirstRowHeight(KeyValueBlock kv)
+        {
+            using (SKPaint kp = Text(_regular, KeyValueSize, Muted))
+            using (SKPaint vp = Text(_bold, KeyValueSize, Ink))
+            {
+                KeyValueRow(kv, 0, kp, vp, out float h);
+                return h;
+            }
+        }
+
         void LayoutKeyValue(KeyValueBlock kv)
         {
             if (kv.Items.Count == 0) return;
-            int cols = Math.Max(1, Math.Min(2, kv.Columns));
-            float colW = ContentW / cols, keyW = colW * 0.42f, valW = colW - keyW - 10;
-            float size = 9f, lh = size * 1.38f;
-            _y += CurrentPage().Empty ? 0 : 4;
+            int cols = KeyValueColumns(kv);
+            float colW = ContentW / cols, keyW = colW * 0.42f;
+            float size = KeyValueSize, lh = KeyValueLineHeight;
+            _y += CurrentPage().Empty ? 0 : KeyValueGap;
             using (SKPaint kp = Text(_regular, size, Muted))
             using (SKPaint vp = Text(_bold, size, Ink))
             {
                 for (int r = 0; r * cols < kv.Items.Count; r++)
                 {
-                    var cells = kv.Items.Skip(r * cols).Take(cols).ToList();
-                    var wrapped = cells.Select(cell => (Wrap(cell.Key, kp, keyW - 4), Wrap(cell.Value, vp, valW))).ToList();
-                    int lines = wrapped.Max(w => Math.Max(w.Item1.Count, w.Item2.Count));
-                    float h = lines * lh + 3;
+                    var wrapped = KeyValueRow(kv, r, kp, vp, out float h);
                     EnsureSpace(h);
                     float y0 = _y;
                     Emit(c =>
@@ -444,9 +486,9 @@ namespace SoundCalcs.Report.Pdf
                             {
                                 float x = Margin + i * colW;
                                 float y = y0;
-                                foreach (string line in wrapped[i].Item1) { y += lh; c.DrawText(line, x, y - lh * 0.28f, k); }
+                                foreach (string line in wrapped[i].Key) { y += lh; c.DrawText(line, x, y - lh * 0.28f, k); }
                                 y = y0;
-                                foreach (string line in wrapped[i].Item2) { y += lh; c.DrawText(line, x + keyW, y - lh * 0.28f, v); }
+                                foreach (string line in wrapped[i].Value) { y += lh; c.DrawText(line, x + keyW, y - lh * 0.28f, v); }
                                 c.DrawLine(x, y0 + h - 0.5f, x + colW - 10, y0 + h - 0.5f, rule);
                             }
                         }
@@ -496,14 +538,48 @@ namespace SoundCalcs.Report.Pdf
                 return t.Columns.Select((c, i) => Wrap(c.Header, p, w[i] - 2 * CellPadX).Count).DefaultIfEmpty(1).Max() * lh + 2 * CellPadY;
         }
 
+        static float TableTextSize(TableBlock t) => 9f * t.TextScale;
+        static float TableCaptionHeight(TableBlock t) => string.IsNullOrEmpty(t.Caption) ? 0 : 15f;
+
+        /// <summary>A row's text wrapped to the column widths <paramref name="w"/>, and the row's height.</summary>
+        List<string>[] WrapRow(TableBlock t, TableRow row, float[] w, SKPaint regular, SKPaint bold, out float height)
+        {
+            var lines = new List<string>[t.Columns.Count];
+            if (row.IsGroup)
+            {
+                lines[0] = Wrap(row.Cells.Length > 0 ? row.Cells[0] : "", bold, ContentW - 2 * CellPadX);
+                for (int i = 1; i < lines.Length; i++) lines[i] = new List<string>();
+            }
+            else
+                for (int i = 0; i < t.Columns.Count; i++)
+                {
+                    string text = i < row.Cells.Length ? row.Cells[i] ?? "" : "";
+                    bool isBold = row.Bold || (row.Status != null && i < row.Status.Length && (row.Status[i] == CellStatus.Pass || row.Status[i] == CellStatus.Fail));
+                    lines[i] = Wrap(text, isBold ? bold : regular, w[i] - 2 * CellPadX);
+                }
+            height = lines.Max(l => Math.Max(1, l.Count)) * TableTextSize(t) * 1.3f + 2 * CellPadY;
+            return lines;
+        }
+
+        float TableFirstRowHeight(TableBlock t)
+        {
+            if (t.Rows.Count == 0) return 0;
+            using (SKPaint rp = Text(_regular, TableTextSize(t), Ink))
+            using (SKPaint bp = Text(_bold, TableTextSize(t), Ink))
+            {
+                WrapRow(t, t.Rows[0], ColumnWidths(t), rp, bp, out float h);
+                return h;
+            }
+        }
+
         void LayoutTable(TableBlock t)
         {
             if (t.Columns.Count == 0) return;
-            float size = 9f * t.TextScale, headSize = 8.6f * t.TextScale;
+            float size = TableTextSize(t), headSize = 8.6f * t.TextScale;
             float lh = size * 1.3f, headLh = headSize * 1.3f;
             float[] w = ColumnWidths(t);
             float headerH = TableHeaderHeight(t);
-            float captionH = string.IsNullOrEmpty(t.Caption) ? 0 : 15f;
+            float captionH = TableCaptionHeight(t);
 
             // Wrap every row once
             var rows = new List<(TableRow Row, List<string>[] Lines, float H)>();
@@ -512,24 +588,12 @@ namespace SoundCalcs.Report.Pdf
             {
                 foreach (TableRow row in t.Rows)
                 {
-                    var lines = new List<string>[t.Columns.Count];
-                    if (row.IsGroup)
-                    {
-                        lines[0] = Wrap(row.Cells.Length > 0 ? row.Cells[0] : "", bp, ContentW - 2 * CellPadX);
-                        for (int i = 1; i < lines.Length; i++) lines[i] = new List<string>();
-                    }
-                    else
-                        for (int i = 0; i < t.Columns.Count; i++)
-                        {
-                            string text = i < row.Cells.Length ? row.Cells[i] ?? "" : "";
-                            bool bold = row.Bold || (row.Status != null && i < row.Status.Length && (row.Status[i] == CellStatus.Pass || row.Status[i] == CellStatus.Fail));
-                            lines[i] = Wrap(text, bold ? bp : rp, w[i] - 2 * CellPadX);
-                        }
-                    rows.Add((row, lines, lines.Max(l => Math.Max(1, l.Count)) * lh + 2 * CellPadY));
+                    List<string>[] lines = WrapRow(t, row, w, rp, bp, out float h);
+                    rows.Add((row, lines, h));
                 }
             }
 
-            _y += CurrentPage().Empty ? 0 : 6;
+            _y += CurrentPage().Empty ? 0 : TableGap;
             int index = 0;
             bool first = true;
             while (index < rows.Count || first)
@@ -638,7 +702,7 @@ namespace SoundCalcs.Report.Pdf
         void LayoutDistribution(DistributionBlock d)
         {
             float h = DistributionHeight(d);
-            _y += CurrentPage().Empty ? 0 : 4;
+            _y += CurrentPage().Empty ? 0 : DistributionGap;
             EnsureSpace(h);
             float y0 = _y;
             Emit(c =>
@@ -713,7 +777,7 @@ namespace SoundCalcs.Report.Pdf
         {
             if (f.Figure == null) return;
             float h = FigureHeight(f, out float planW, out float planH, out float scale, out List<string> caption);
-            _y += CurrentPage().Empty ? 0 : 6;
+            _y += CurrentPage().Empty ? 0 : FigureGap;
             EnsureSpace(h);
             float y0 = _y;
             Emit(c => PaintFigure(c, f.Figure, Margin, y0, planW, planH, scale, caption));
