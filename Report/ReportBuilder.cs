@@ -410,10 +410,10 @@ namespace SoundCalcs.Report
                 TextScale = 0.82f,
                 Columns =
                 {
-                    new TableColumn("#", 0.5f), new TableColumn(t.Id, 0.9f, CellAlign.Right), new TableColumn(t.Type, 3.0f),
+                    new TableColumn("#", 0.5f), new TableColumn(t.Id, 0.9f, CellAlign.Right), new TableColumn(t.Type, 2.5f),
                     new TableColumn("X m", 0.9f, CellAlign.Right), new TableColumn("Y m", 0.9f, CellAlign.Right),
                     new TableColumn(t.Height, 0.9f, CellAlign.Right), new TableColumn(t.Level, 1.4f),
-                    new TableColumn(t.Aim, 0.8f, CellAlign.Right), new TableColumn(t.Line, 0.6f)
+                    new TableColumn(t.Aim, 1.4f, CellAlign.Right), new TableColumn(t.Line, 0.6f)
                 }
             };
             for (int i = 0; i < input.Sources.Count; i++)
@@ -421,8 +421,8 @@ namespace SoundCalcs.Report
                 ComputeSource s = input.Sources[i];
                 instances.TryGetValue(s.ElementId, out SpeakerInstance inst);
                 double hx = s.FacingDirection.X, hy = s.FacingDirection.Y;
-                string aim = Math.Sqrt(hx * hx + hy * hy) > 0.5
-                    ? ((Math.Atan2(hy, hx) * 180 / Math.PI + 360) % 360).ToString("0", Inv) + "°" : t.Down;
+                string aim = Math.Sqrt(hx * hx + hy * hy) > 0.01
+                    ? ((Math.Atan2(hy, hx) * 180 / Math.PI + 360) % 360).ToString("0", Inv) + "°" + TiltText(s.FacingDirection, t) : t.Down;
                 pos.AddRow(PlanFigureBuilder.SpeakerLabel(i), s.ElementId > 0 ? s.ElementId.ToString(Inv) : "–",
                     FirstNonEmpty(s.TypeName, s.Profile?.TypeKey, "–"),
                     s.Position.X.ToString("0.00", Inv), s.Position.Y.ToString("0.00", Inv),
@@ -431,6 +431,14 @@ namespace SoundCalcs.Report
             }
             b.Add(pos);
             b.Add(new ParagraphBlock { Text = t.SpeakerTableNote, Style = ParagraphStyle.Caption });
+        }
+
+        /// <summary>" / 20° down" for a tilted wall speaker, "" for a horizontal one.</summary>
+        static string TiltText(Vec3 facing, ReportText t)
+        {
+            double tilt = -Math.Asin(Math.Max(-1, Math.Min(1, facing.Normalized().Z))) * 180 / Math.PI;
+            if (Math.Abs(tilt) < 0.5) return "";
+            return " / " + Math.Abs(tilt).ToString("0", Inv) + "° " + (tilt > 0 ? t.Down : t.Up);
         }
 
         static string ProfileText(SpeakerProfileMapping m, ReportText t)

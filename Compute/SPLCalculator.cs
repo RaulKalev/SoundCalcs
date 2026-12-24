@@ -1112,7 +1112,7 @@ namespace SoundCalcs.Compute
             Vec3 f = src.FacingDirection;
             double h = Math.Sqrt(f.X * f.X + f.Y * f.Y);
             var probes = new List<Vec2>();
-            if (h > 0.5) probes.Add(p + new Vec2(f.X / h, f.Y / h) * 0.25);
+            if (h > 0.01) probes.Add(p + new Vec2(f.X / h, f.Y / h) * 0.25);
             probes.Add(p);
             foreach (Vec2 q in probes)
                 for (int r = 0; r < rooms.Count; r++)
@@ -1149,7 +1149,7 @@ namespace SoundCalcs.Compute
             var p = new Vec2(src.Position.X, src.Position.Y);
             Vec3 f = src.FacingDirection;
             double h = Math.Sqrt(f.X * f.X + f.Y * f.Y);
-            if (h < 0.5) return p;
+            if (h < 0.01) return p;
             double reach = 2 * EndToleranceM;
             foreach (ComputeWall w in walls)
                 if (w.StcRating > 0 && PointSegmentDistance(p, w.Start, w.End) < reach)

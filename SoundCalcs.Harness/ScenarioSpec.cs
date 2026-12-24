@@ -158,7 +158,7 @@ namespace SoundCalcs.Harness
                 {
                     Position = instances[i].Position,
                     FacingDirection = JobInputBuilder.ResolveFacing(
-                        Speakers[i].Profile.ProfileSource, instances[i].FacingDirection),
+                        Speakers[i].Profile.ProfileSource, instances[i].FacingDirection, Speakers[i].Profile.TiltDownDeg),
                     Profile = Speakers[i].Profile,
                     ElementId = instances[i].ElementId,
                     TypeName = SpeakerTypeName(Speakers[i])

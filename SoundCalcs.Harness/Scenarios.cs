@@ -116,6 +116,7 @@ namespace SoundCalcs.Harness
                 ConeCeiling(),
                 WallMountedAim(),
                 SpeakerRotation(),
+                WallSpeakerTilt(),
                 WallMaterials(),
                 ScreenDiffraction(),
                 TwoRooms(),
@@ -459,6 +460,59 @@ namespace SoundCalcs.Harness
                         $"{CheckContext.F(worstJump)} dB step at {OctaveBands.Labels[worstBand]} Hz, y = {CheckContext.F(worstY)} m");
                 }
             };
+        }
+
+        // -----------------------------------------------------------------
+        // 5a. A wall speaker high up, tilted down: the loud spot moves to where its axis meets the listeners
+        // -----------------------------------------------------------------
+        static Scenario WallSpeakerTilt()
+        {
+            SpeakerProfileMapping tilted = ScenarioSpec.WallMount(95, 30, -20);
+            tilted.TiltDownDeg = 45;
+            var spec = new ScenarioSpec
+            {
+                Name = "wall_speaker_tilt",
+                Description = "Wall speaker at (0,0), 5.2 m high, aimed +X, ±30° cone, tilted 45° down, Draft, no walls. " +
+                              "Its axis meets the 1.2 m listener plane at x = 4 m.",
+                Boundary = ScenarioSpec.Rectangle(-2.3, -6.3, 14.3, 6.3),
+                Quality = CalculationQuality.Draft,
+                Speakers = { new SpeakerSpec { X = 0, Y = 0, HeightM = 5.2, FacingX = 1, FacingY = 0, Profile = tilted } }
+            };
+            return new Scenario
+            {
+                Spec = spec,
+                ViewerModes = new[] { VisualizationMode.SPL_2k },
+                Checks = (run, ctx) =>
+                {
+                    var flatSpec = run.Spec.Clone("_flat");
+                    flatSpec.Speakers[0].Profile.TiltDownDeg = 0;
+                    var flat = ScenarioRun.Execute(flatSpec);
+
+                    Vec3 f = run.Input.Sources[0].FacingDirection;
+                    ctx.InRange("axis points 45° down", -f.Z, 0.7070, 0.7072, "");
+                    ctx.Assert("still aimed at +X", f.X > 0.7 && Math.Abs(f.Y) < 1e-9, $"{f}");
+
+                    // On the axis there is no off-axis loss: SPL = on-axis level − distance
+                    var onAxis = run.Nearest(4, 0);
+                    double d = Dist(onAxis.Position, run.Input.Sources[0].Position);
+                    var free = ScenarioRun.Execute(OmniAt(run.Spec)).Nearest(4, 0);
+                    ctx.InRange($"level on the axis ({CheckContext.F(d)} m) equals an omni's of the same level, 2 kHz",
+                        onAxis.SplDbByBand[4] - free.SplDbByBand[4], -0.3, 0.3, " dB");
+
+                    double near0 = flat.Nearest(4, 0).SplDbByBand[4];
+                    ctx.Assert("tilting raises the level near the wall (x = 4 m) by at least 6 dB at 2 kHz",
+                        onAxis.SplDbByBand[4] - near0 > 6, $"{CheckContext.F(onAxis.SplDbByBand[4] - near0)} dB");
+                    double far = run.Nearest(13, 0).SplDbByBand[4], far0 = flat.Nearest(13, 0).SplDbByBand[4];
+                    ctx.Assert("and lowers it far away (x = 13 m)", far < far0, $"{CheckContext.F(far - far0)} dB");
+                }
+            };
+        }
+
+        static ScenarioSpec OmniAt(ScenarioSpec spec)
+        {
+            ScenarioSpec omni = spec.Clone("_omni");
+            omni.Speakers[0].Profile = ScenarioSpec.Omni(omni.Speakers[0].Profile.OnAxisSplDb);
+            return omni;
         }
 
         // -----------------------------------------------------------------

@@ -19,10 +19,10 @@ namespace SoundCalcs.Domain
 
         /// <summary>
         /// Facing direction sent to the compute engine. Wall-mounted speakers aim
-        /// horizontally along their per-instance drag line; omni / conical speakers
+        /// along their per-instance drag line, tilted down by <paramref name="tiltDownDeg"/>; omni / conical speakers
         /// are ceiling-mounted and always aim straight down.
         /// </summary>
-        public static Vec3 ResolveFacing(ProfileSourceType profileSource, Vec3 instanceFacing)
+        public static Vec3 ResolveFacing(ProfileSourceType profileSource, Vec3 instanceFacing, double tiltDownDeg = 0)
         {
             if (IsAimAdjustable(profileSource))
             {
@@ -30,7 +30,10 @@ namespace SoundCalcs.Domain
                 double hy = instanceFacing.Y;
                 double hLen = Math.Sqrt(hx * hx + hy * hy);
                 if (hLen < 1e-6) { hx = 1.0; hy = 0.0; hLen = 1.0; }
-                return new Vec3(hx / hLen, hy / hLen, 0);
+                if (tiltDownDeg == 0) return new Vec3(hx / hLen, hy / hLen, 0);
+                // 89° at most: straight down would lose the direction the speaker faces
+                double tilt = Math.Max(-89, Math.Min(89, tiltDownDeg)) * Math.PI / 180;
+                return new Vec3(hx / hLen * Math.Cos(tilt), hy / hLen * Math.Cos(tilt), -Math.Sin(tilt));
             }
 
             return new Vec3(0, 0, -1);
@@ -394,14 +397,24 @@ namespace SoundCalcs.Domain
         /// <summary>
         /// Whether an A/B line parameter value means <paramref name="line"/> ("A" or "B"): "A", "a", " A ",
         /// "A-line", "A line", "Line A" all mean A; "AB" or "Bar" mean neither.
+        /// A device number with the line at the end ("3-A", "KÕ-3-A", "3A") counts too. A leading line letter wins.
         /// </summary>
         public static bool IsOnLine(string abLine, string line)
         {
             if (string.IsNullOrWhiteSpace(abLine) || string.IsNullOrEmpty(line)) return false;
             string v = abLine.Trim();
             if (v.StartsWith("line", StringComparison.OrdinalIgnoreCase)) v = v.Substring(4).Trim(' ', '-', '_', ':');
-            if (v.Length == 0 || !string.Equals(v.Substring(0, 1), line, StringComparison.OrdinalIgnoreCase)) return false;
-            return v.Length == 1 || !char.IsLetterOrDigit(v[1]);
+            if (v.Length == 0) return false;
+
+            char letter = v[0];
+            bool leads = char.IsLetter(letter) && (v.Length == 1 || !char.IsLetterOrDigit(v[1]));
+            if (!leads)
+            {
+                // The line ends the value, after a separator or straight after a number.
+                letter = v[v.Length - 1];
+                if (!char.IsLetter(letter) || v.Length < 2 || char.IsLetter(v[v.Length - 2])) return false;
+            }
+            return string.Equals(letter.ToString(), line, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

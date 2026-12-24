@@ -207,6 +207,8 @@ namespace SoundCalcs.Domain
                 S(m.ProfileSource.ToString()); S(m.GllFilePath); S(m.DirectivityFilePath);
                 N(m.OnAxisSplDb); N(m.ConeHalfAngleDeg); N(m.OffAxisAttenuationDb);
                 B(m.SpectrumShapeByBand); B(m.CoverageAngleByBandDeg);
+                // Only when used, so results from before the tilt existed stay current
+                if (m.TiltDownDeg != 0 && m.ProfileSource == ProfileSourceType.WallMounted) { sb.Append("T:"); N(m.TiltDownDeg); }
                 foreach (SpeakerInstance i in g.Instances)
                 {
                     sb.Append(i.ElementId).Append(':'); P3(i.Position); P3(i.FacingDirection); N(i.LevelElevationM); S(i.AbLine);

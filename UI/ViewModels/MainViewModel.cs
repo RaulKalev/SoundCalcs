@@ -49,6 +49,7 @@ namespace SoundCalcs.UI.ViewModels
             _speakerCategoryName = _userSettings.AnalysisSettings.SpeakerCategoryName;
             AbLineParameterName = _userSettings.AnalysisSettings.AbLineParameterName ?? "";
             _savedMappings = _userSettings.SpeakerMappings ?? new List<SpeakerProfileMapping>();
+            foreach (SpeakerLibraryEntry entry in SpeakerLibraryStore.Load()) SpeakerLibraryEntries.Add(entry);
 
             // Every change is saved shortly after it is made; the checklist follows the inputs.
             _speakerGroups.CollectionChanged += OnInputCollectionChanged;
@@ -129,6 +130,9 @@ namespace SoundCalcs.UI.ViewModels
         {
             ScheduleSave();
             ScheduleRoomRows();   // an opened wall joins two rooms; a speaker's profile says whether it is on the ceiling
+            // The checklist looks at these two
+            if (e.PropertyName == nameof(SpeakerGroupViewModel.ProfileSource) || e.PropertyName == nameof(SpeakerGroupViewModel.DirectivityFilePath))
+                RefreshPreflight();
         }
 
         // ========================= PROJECT AND AREAS =========================
@@ -739,6 +743,7 @@ namespace SoundCalcs.UI.ViewModels
                 WallLineStyleCount = WallLineGroups.Count,
                 Speakers = all,
                 IncludedSpeakers = included,
+                SpeakerTypes = SpeakerGroups.Where(g => g.GetGroup().Instances.Any(included.Contains)).Select(g => g.GetMapping()).ToList(),
                 LineFilterName = lineName,
                 ProjectKey = key,
                 LayoutProjectKey = _layoutProjectKey,
@@ -867,7 +872,13 @@ namespace SoundCalcs.UI.ViewModels
         public SpeakerGroupViewModel SelectedSpeakerGroup
         {
             get => _selectedSpeakerGroup;
-            set { _selectedSpeakerGroup = value; OnPropertyChanged(nameof(SelectedSpeakerGroup)); }
+            set
+            {
+                _selectedSpeakerGroup = value;
+                OnPropertyChanged(nameof(SelectedSpeakerGroup));
+                // Preselect only this type's own model, so "Use" never offers another speaker's data by default.
+                SelectedLibraryEntry = SpeakerLibrary.FindForFamily(SpeakerLibraryEntries, value?.GetGroup().FamilyData);
+            }
         }
 
         // ========================= MODEL TAB =========================
@@ -1651,32 +1662,212 @@ namespace SoundCalcs.UI.ViewModels
             }
 
             var pickedIds = pickedRefs.Select(r => RevitCompat.GetIdValue(r.ElementId)).Distinct().ToList();
+            SpeakerSyncResult result = AddSpeakers(doc, pickedIds, out int skipped);
 
+            int gone = result.MissingIds.Count - skipped;
+            string msg = $"{result.Added} speaker(s) added.";
+            if (skipped > 0) msg += $" {skipped} non-speaker element(s) ignored.";
+            if (gone > 0) msg += $" {gone} deleted speaker(s) removed.";
+            msg += FamilyDataNote(result) + $" {PickedSpeakerSummary}";
+            StatusMessage = msg;
+        }
+
+        /// <summary>
+        /// Adds every speaker of the category that stands inside the boundary on its level, without picking in the view.
+        /// Speakers already in the list stay, also those outside.
+        /// </summary>
+        public void AddSpeakersInBoundary()
+        {
+            Document doc = _uiApp.ActiveUIDocument?.Document;
+            if (doc == null) { StatusMessage = "No active document."; return; }
+            var boundary = DetectedRooms.Where(r => r.Vertices.Count >= 3).ToList();
+            if (boundary.Count == 0)
+            {
+                StatusMessage = "Select the boundary on the Model page first: this adds the speakers inside it.";
+                return;
+            }
+            if (!FromCurrentProject(_layoutProjectKey, _layoutProjectName, "boundary", out string why))
+            {
+                StatusMessage = why;
+                return;
+            }
+
+            var before = SpeakerGroups.ToList();
+            var beforeIds = _pickedSpeakerIds.ToList();
+            string key = _speakersProjectKey, name = _speakersProjectName;
+
+            var families = new HashSet<string>(SpeakerGroups.Select(g => g.FamilyName));
+            List<SpeakerInstance> found = new RevitDataCollector(doc).FindSpeakers(
+                RevitDataCollector.ParseCategory(SpeakerCategoryName), families, AbLineParameterName, out int otherDevices);
+            List<SpeakerInstance> inside = SpeakerFinder.InsideBoundary(found, boundary, out int otherLevels);
+            FileLogger.Log($"AddSpeakersInBoundary: {found.Count} speakers in the model, {inside.Count} inside, " +
+                $"{otherLevels} inside in plan on other levels, {otherDevices} other devices");
+
+            string category = SpeakerCategoryOptions.FirstOrDefault(c => c.Key == SpeakerCategoryName)?.Label ?? SpeakerCategoryName;
+            if (inside.Count == 0)
+            {
+                StatusMessage = found.Count == 0
+                    ? $"No speaker families found in {category}. Check the category, or pick one speaker first so its family is known."
+                    : otherLevels > 0
+                        ? $"No speakers inside the boundary on its level ({otherLevels} on other levels)."
+                        : $"None of the model's {found.Count} speakers is inside the boundary.";
+                return;
+            }
+
+            SpeakerSyncResult result = AddSpeakers(doc, inside.Select(s => s.ElementId).ToList(), out _);
+            string msg = $"{inside.Count} speaker(s) inside the boundary, {result.Added} added.";
+            if (otherLevels > 0) msg += $" {otherLevels} on other levels left out.";
+            msg += FamilyDataNote(result);
+            OfferUndo(msg, "Undo", () => RestoreSpeakers(before, beforeIds, key, name));
+        }
+
+        /// <summary>
+        /// Reads the speakers <paramref name="newIds"/> into the list and saves. <paramref name="skipped"/> counts those
+        /// that are no speakers (not placed at a point).
+        /// </summary>
+        private SpeakerSyncResult AddSpeakers(Document doc, List<int> newIds, out int skipped)
+        {
             // The speakers already in the list are read again too: they keep their settings and aims. A list
             // from another project is replaced (its element ids mean other elements here); only the type
             // settings carry over.
             bool sameProject = FromCurrentProject(_speakersProjectKey, _speakersProjectName, "speaker list", out _);
             List<SpeakerTypeGroup> current = sameProject
                 ? SpeakerGroups.Select(g => g.GetGroup()).ToList()
-                : SpeakerGroups.Select(g => new SpeakerTypeGroup { TypeKey = g.TypeKey, Mapping = g.GetMapping() }).ToList();
-            var wanted = (sameProject ? _pickedSpeakerIds.Union(pickedIds) : pickedIds).ToList();
+                : SpeakerGroups.Select(g => new SpeakerTypeGroup { TypeKey = g.TypeKey, Mapping = g.GetMapping(), FamilyData = g.GetGroup().FamilyData }).ToList();
+            var wanted = (sameProject ? _pickedSpeakerIds.Union(newIds) : newIds).ToList();
             List<SpeakerInstance> fresh = new RevitDataCollector(doc).CollectSpeakersById(wanted, AbLineParameterName);
             var freshIds = new HashSet<int>(fresh.Select(f => f.ElementId));
 
-            SpeakerSyncResult result = ModelSync.MergeSpeakers(current, fresh, wanted, _savedMappings, sameProject ? _unsavedAims : null);
+            SpeakerSyncResult result = ModelSync.MergeSpeakers(current, fresh, wanted, _savedMappings, sameProject ? _unsavedAims : null, SpeakerLibraryEntries);
             if (!sameProject) _unsavedAims.Clear();
             ApplySpeakerGroups(result.Groups);
 
-            int skipped = pickedIds.Count(id => !freshIds.Contains(id));
-            int gone = result.MissingIds.Count - skipped;
-            string msg = $"{result.Added} speaker(s) added.";
-            if (skipped > 0) msg += $" {skipped} non-speaker element(s) ignored.";
-            if (gone > 0) msg += $" {gone} deleted speaker(s) removed.";
-            msg += $" {PickedSpeakerSummary}";
+            skipped = newIds.Count(id => !freshIds.Contains(id));
             MarkSpeakersFromCurrentProject();
             SaveSettingsCore();
             RefreshPreflight();
-            StatusMessage = msg;
+            return result;
+        }
+
+        /// <summary>What came from the library or the families by itself, for the status line.</summary>
+        private static string FamilyDataNote(SpeakerSyncResult result)
+        {
+            string note = "";
+            if (result.FromLibrary > 0) note += $" {result.FromLibrary} type(s) filled in from your speaker library.";
+            if (result.FamilyUpdates > 0) note += $" {result.FamilyUpdates} type(s) updated from the family data.";
+            return note;
+        }
+
+        private void RestoreSpeakers(List<SpeakerGroupViewModel> groups, List<int> ids, string projectKey, string projectName)
+        {
+            SpeakerGroups.Clear();
+            foreach (var g in groups) SpeakerGroups.Add(g);
+            _pickedSpeakerIds.Clear();
+            foreach (int id in ids) _pickedSpeakerIds.Add(id);
+            _speakersProjectKey = projectKey;
+            _speakersProjectName = projectName;
+            OnPropertyChanged(nameof(PickedSpeakerSummary));
+            SaveSettingsCore();
+            RefreshPreflight();
+            StatusMessage = "Speakers restored.";
+        }
+
+        // ========================= SPEAKER LIBRARY =========================
+
+        /// <summary>The user's speaker products, for all projects.</summary>
+        public ObservableCollection<SpeakerLibraryEntry> SpeakerLibraryEntries { get; } = new ObservableCollection<SpeakerLibraryEntry>();
+
+        private SpeakerLibraryEntry _selectedLibraryEntry;
+        public SpeakerLibraryEntry SelectedLibraryEntry
+        {
+            get => _selectedLibraryEntry;
+            set
+            {
+                _selectedLibraryEntry = value;
+                OnPropertyChanged(nameof(SelectedLibraryEntry));
+                OnPropertyChanged(nameof(HasLibraryEntry));
+            }
+        }
+
+        public bool HasLibraryEntry => _selectedLibraryEntry != null;
+
+        /// <summary>Gives the selected type the selected product's data.</summary>
+        public void UseLibraryEntry()
+        {
+            SpeakerGroupViewModel type = SelectedSpeakerGroup;
+            SpeakerLibraryEntry entry = SelectedLibraryEntry;
+            if (type == null || entry == null) return;
+            SpeakerProfileMapping before = type.GetMapping();
+            type.ApplyMapping(SpeakerLibrary.Apply(entry, before));
+            OfferUndo($"{type.TypeName} now uses {entry.Name}.", "Undo", () =>
+            {
+                type.ApplyMapping(before);
+                StatusMessage = "Speaker data restored.";
+            });
+        }
+
+        /// <summary>Stores the selected type's data as a product.</summary>
+        public void SaveToLibrary()
+        {
+            if (SelectedSpeakerGroup == null) return;
+            SelectedSpeakerGroup.GetMapping();
+            SpeakerLibraryEntry entry = SpeakerLibrary.FromType(SelectedSpeakerGroup.GetGroup());
+            bool replaces = SpeakerLibraryEntries.Any(e => string.Equals(e.Name, entry.Name, StringComparison.OrdinalIgnoreCase));
+            string msg = replaces ? $"{entry.Name} updated in your library." : $"{entry.Name} saved to your library.";
+            if (entry.Model.Length > 0) msg += " New speaker types of this model get its data by themselves.";
+            ChangeLibrary(SpeakerLibrary.With(SpeakerLibraryEntries, entry), entry.Name, msg);
+        }
+
+        public void DeleteLibraryEntry()
+        {
+            if (SelectedLibraryEntry == null) return;
+            string name = SelectedLibraryEntry.Name;
+            ChangeLibrary(SpeakerLibrary.Without(SpeakerLibraryEntries, name), null, $"{name} deleted from your library.");
+        }
+
+        private void ChangeLibrary(List<SpeakerLibraryEntry> library, string select, string message)
+        {
+            var before = SpeakerLibraryEntries.ToList();
+            string selectedBefore = SelectedLibraryEntry?.Name;
+            if (!SpeakerLibraryStore.Save(library, out string error))
+            {
+                StatusMessage = $"The speaker library could not be saved: {error}";
+                return;
+            }
+            ShowLibrary(library, select);
+            OfferUndo(message, "Undo", () =>
+            {
+                bool saved = SpeakerLibraryStore.Save(before, out string undoError);
+                if (saved) ShowLibrary(before, selectedBefore);
+                StatusMessage = saved ? "Speaker library restored." : $"The speaker library could not be saved: {undoError}";
+            });
+        }
+
+        private void ShowLibrary(List<SpeakerLibraryEntry> library, string select)
+        {
+            SpeakerLibraryEntries.Clear();
+            foreach (SpeakerLibraryEntry e in library) SpeakerLibraryEntries.Add(e);
+            SelectedLibraryEntry = SpeakerLibraryEntries.FirstOrDefault(e => e.Name == select);
+        }
+
+        /// <summary>
+        /// Uses a polar table CSV for the selected type. A file that can't be read is refused with the reason; a type
+        /// whose profile would ignore the file (omni, GLL) becomes a ceiling cone.
+        /// </summary>
+        public void SetDirectivityFile(string path)
+        {
+            SpeakerGroupViewModel type = SelectedSpeakerGroup;
+            if (type == null) return;
+            if (!PolarTable.TryLoad(path, out _, out string error))
+            {
+                StatusMessage = $"{System.IO.Path.GetFileName(path)} can't be used: {error}";
+                return;
+            }
+            bool ignored = type.ProfileSource == ProfileSourceType.SimpleOmni || type.ProfileSource == ProfileSourceType.GllFile;
+            if (ignored) type.ProfileSource = ProfileSourceType.SimpleConical;
+            type.DirectivityFilePath = path;
+            StatusMessage = $"{type.TypeName} uses {System.IO.Path.GetFileName(path)}." +
+                (ignored ? " Its profile is now the ceiling cone; choose the wall profile if it hangs on a wall." : "");
         }
 
         /// <summary>True when there are picked speakers to read again.</summary>
@@ -1703,9 +1894,10 @@ namespace SoundCalcs.UI.ViewModels
 
             var groups = SpeakerGroups.ToList();
             var ids = _pickedSpeakerIds.ToList();
+            string key = _speakersProjectKey, name = _speakersProjectName;
 
             List<SpeakerInstance> fresh = new RevitDataCollector(doc).CollectSpeakersById(ids, AbLineParameterName);
-            SpeakerSyncResult result = ModelSync.MergeSpeakers(groups.Select(g => g.GetGroup()), fresh, ids, _savedMappings, _unsavedAims);
+            SpeakerSyncResult result = ModelSync.MergeSpeakers(groups.Select(g => g.GetGroup()), fresh, ids, _savedMappings, _unsavedAims, SpeakerLibraryEntries);
             ApplySpeakerGroups(result.Groups);
             SaveSettingsCore();
             RefreshPreflight();
@@ -1714,20 +1906,13 @@ namespace SoundCalcs.UI.ViewModels
             if (result.Retyped > 0) parts.Add($"{result.Retyped} changed type");
             if (result.MissingIds.Count > 0) parts.Add($"{result.MissingIds.Count} deleted (removed)");
             if (result.AimsKept > 0) parts.Add($"{result.AimsKept} aim correction(s) kept");
+            if (result.FromLibrary > 0) parts.Add($"{result.FromLibrary} type(s) filled in from the library");
+            if (result.FamilyUpdates > 0) parts.Add($"{result.FamilyUpdates} type(s) updated from the family data");
             FileLogger.Log("RefreshSpeakersFromModel: " + string.Join(", ", parts) +
                 (result.MissingIds.Count > 0 ? $"; missing ids {string.Join(",", result.MissingIds)}" : ""));
 
-            OfferUndo("Refreshed from the model: " + string.Join(", ", parts) + ". Re-run to update the results.", "Undo", () =>
-            {
-                SpeakerGroups.Clear();
-                foreach (var g in groups) SpeakerGroups.Add(g);
-                _pickedSpeakerIds.Clear();
-                foreach (int id in ids) _pickedSpeakerIds.Add(id);
-                OnPropertyChanged(nameof(PickedSpeakerSummary));
-                SaveSettingsCore();
-                RefreshPreflight();
-                StatusMessage = "Speakers restored.";
-            });
+            OfferUndo("Refreshed from the model: " + string.Join(", ", parts) + ". Re-run to update the results.", "Undo",
+                () => RestoreSpeakers(groups, ids, key, name));
         }
 
         /// <summary>
@@ -2403,9 +2588,9 @@ namespace SoundCalcs.UI.ViewModels
                                 continue;
                         }
 
-                        // Wall-mounted: horizontal direction from per-instance drag line.
+                        // Wall-mounted: direction from per-instance drag line, tilted as the type is.
                         // Omni / Conical: straight down.
-                        Vec3 facing = JobInputBuilder.ResolveFacing(mapping.ProfileSource, inst.FacingDirection);
+                        Vec3 facing = JobInputBuilder.ResolveFacing(mapping.ProfileSource, inst.FacingDirection, mapping.TiltDownDeg);
 
                         sources.Add(new ComputeSource
                         {
