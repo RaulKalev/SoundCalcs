@@ -25,13 +25,6 @@
                 <ResourceDictionary Source="pack://application:,,,/SoundCalcs;component/UI/Themes/DarkTheme.xaml" />
                 <ResourceDictionary Source="pack://application:,,,/SoundCalcs;component/UI/Themes/SoundCalcsStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
-
-            <Style x:Key="PageScroll" TargetType="{x:Type ScrollViewer}">
-                <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
-                <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
-                <Setter Property="Focusable" Value="False" />
-                <Setter Property="Padding" Value="0,0,10,0" />
-            </Style>
         </ResourceDictionary>
     </Window.Resources>
 

@@ -42,58 +42,6 @@
 
             <conv:VisualizationModeToDisplayNameConverter x:Key="VisModeDisplayName" />
 
-            <!--  Windows caption buttons (familiar placement and size; close turns red)  -->
-            <Style x:Key="CaptionButton" TargetType="{x:Type Button}">
-                <Setter Property="Width" Value="46" />
-                <Setter Property="Height" Value="36" />
-                <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
-                <Setter Property="Background" Value="Transparent" />
-                <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
-                <Setter Property="IsTabStop" Value="False" />
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="{x:Type Button}">
-                            <Border x:Name="Bd" Background="{TemplateBinding Background}">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Control.Plain.Hover}" />
-                                    <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
-                                </Trigger>
-                                <Trigger Property="IsPressed" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Control.Plain.Pressed}" />
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
-            <Style
-                x:Key="CaptionCloseButton"
-                BasedOn="{StaticResource CaptionButton}"
-                TargetType="{x:Type Button}">
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="{x:Type Button}">
-                            <Border x:Name="Bd" Background="{TemplateBinding Background}">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#C42B1C" />
-                                    <Setter Property="Foreground" Value="White" />
-                                </Trigger>
-                                <Trigger Property="IsPressed" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#A32519" />
-                                    <Setter Property="Foreground" Value="White" />
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
-
             <!--  Sidebar label: hidden in compact (icon-only) mode  -->
             <Style x:Key="SidebarLabel" TargetType="{x:Type TextBlock}">
                 <Setter Property="Margin" Value="10,0,0,0" />
@@ -123,20 +71,6 @@
                         <Setter Property="Visibility" Value="Collapsed" />
                     </DataTrigger>
                 </Style.Triggers>
-            </Style>
-            <Style x:Key="SidebarIcon" TargetType="{x:Type materialDesign:PackIcon}">
-                <Setter Property="Width" Value="18" />
-                <Setter Property="Height" Value="18" />
-                <Setter Property="VerticalAlignment" Value="Center" />
-                <Setter Property="Foreground" Value="{DynamicResource Accent.Text}" />
-            </Style>
-
-            <!--  Page body: scrolls vertically; right padding keeps cards clear of the scrollbar  -->
-            <Style x:Key="PageScroll" TargetType="{x:Type ScrollViewer}">
-                <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
-                <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
-                <Setter Property="Focusable" Value="False" />
-                <Setter Property="Padding" Value="0,0,10,0" />
             </Style>
         </ResourceDictionary>
     </Window.Resources>
@@ -993,23 +927,42 @@
                         Margin="0,0,0,12"
                         Padding="0,2"
                         Style="{StaticResource Card}">
-                        <DockPanel Style="{StaticResource SettingRow}">
-                            <ComboBox
-                                x:Name="CategoryCombo"
-                                Width="220"
-                                VerticalAlignment="Center"
-                                AutomationProperties.Name="Speaker category"
-                                DisplayMemberPath="Label"
-                                DockPanel.Dock="Right"
-                                ItemsSource="{Binding SpeakerCategoryOptions}"
-                                SelectedValue="{Binding SpeakerCategoryName}"
-                                SelectedValuePath="Key"
-                                Style="{StaticResource Input.Combo}" />
-                            <StackPanel Style="{StaticResource SettingText}">
-                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="Speaker category" />
-                                <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding PickedSpeakerSummary}" />
-                            </StackPanel>
-                        </DockPanel>
+                        <StackPanel>
+                            <DockPanel Style="{StaticResource SettingRow}">
+                                <ComboBox
+                                    x:Name="CategoryCombo"
+                                    Width="220"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="Speaker category"
+                                    DisplayMemberPath="Label"
+                                    DockPanel.Dock="Right"
+                                    ItemsSource="{Binding SpeakerCategoryOptions}"
+                                    SelectedValue="{Binding SpeakerCategoryName}"
+                                    SelectedValuePath="Key"
+                                    Style="{StaticResource Input.Combo}" />
+                                <StackPanel Style="{StaticResource SettingText}">
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Speaker category" />
+                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding PickedSpeakerSummary}" />
+                                </StackPanel>
+                            </DockPanel>
+                            <Rectangle Style="{StaticResource Hairline}" />
+                            <DockPanel Style="{StaticResource SettingRow}">
+                                <Button
+                                    Height="28"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="Open the speaker library"
+                                    Click="SpeakerLibrary_Click"
+                                    DockPanel.Dock="Right"
+                                    Style="{StaticResource Button.Secondary}"
+                                    ToolTip="Speakers with their data sheets: look, search, add your own">
+                                    Open…
+                                </Button>
+                                <StackPanel Style="{StaticResource SettingText}">
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Speaker library" />
+                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding LibrarySummary}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </StackPanel>
                     </Border>
 
                     <Border
@@ -1121,7 +1074,7 @@
                         </Grid>
                     </Border>
 
-                    <!--  Selected type: library, level, tilt and directivity, then response and coverage per octave band  -->
+                    <!--  Selected type: library speaker, level, tilt and directivity, then response and coverage per octave band  -->
                     <Border
                         x:Name="SpeakerCard"
                         Grid.Row="3"
@@ -1151,7 +1104,7 @@
                                 TextWrapping="Wrap"
                                 Visibility="{Binding SelectedSpeakerGroup.IsGllFile, Converter={StaticResource BoolToVis}}" />
 
-                            <!--  Speaker library: product data reused in every project  -->
+                            <!--  Library speaker: acoustic data from a data sheet, chosen in the library window  -->
                             <DockPanel Margin="0,12,0,0">
                                 <Button
                                     Height="28"
@@ -1163,44 +1116,35 @@
                                 </Button>
                                 <Button
                                     Height="28"
-                                    Margin="0,0,4,0"
-                                    AutomationProperties.Name="Delete from library"
-                                    Click="DeleteLibraryEntry_Click"
-                                    DockPanel.Dock="Right"
-                                    IsEnabled="{Binding HasLibraryEntry}"
-                                    Style="{StaticResource Button.Plain}"
-                                    ToolTip="Delete the chosen speaker from your library (you can undo this)">
-                                    Delete
-                                </Button>
-                                <Button
-                                    Height="28"
                                     Margin="8,0,4,0"
-                                    AutomationProperties.Name="Use the library speaker"
-                                    Click="UseLibraryEntry_Click"
+                                    AutomationProperties.Name="Choose a speaker from the library"
+                                    Click="ChooseFromLibrary_Click"
                                     DockPanel.Dock="Right"
-                                    IsEnabled="{Binding HasLibraryEntry}"
                                     Style="{StaticResource Button.Secondary}"
-                                    ToolTip="Give this type the chosen speaker's data. The tap power and tilt set here stay">
-                                    Use
+                                    ToolTip="Give this type the data of a speaker in the library. The tap power and tilt set here stay">
+                                    Choose…
                                 </Button>
-                                <TextBlock
-                                    Margin="0,0,8,0"
-                                    VerticalAlignment="Center"
-                                    Style="{StaticResource Type.Label}"
-                                    Text="Library" />
-                                <ComboBox
-                                    MinWidth="80"
-                                    VerticalAlignment="Center"
-                                    AutomationProperties.Name="Speaker library"
-                                    DisplayMemberPath="Name"
-                                    ItemsSource="{Binding SpeakerLibraryEntries}"
-                                    SelectedItem="{Binding SelectedLibraryEntry}"
-                                    Style="{StaticResource Input.Combo}" />
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="Library speaker" />
+                                    <TextBlock
+                                        Style="{StaticResource Type.RowHint}"
+                                        Text="{Binding SelectedSpeakerGroup.ProductText}"
+                                        TextTrimming="CharacterEllipsis"
+                                        TextWrapping="NoWrap"
+                                        ToolTip="{Binding SelectedSpeakerGroup.ProductText}" />
+                                    <TextBlock
+                                        Style="{StaticResource Type.RowHint}"
+                                        Text="{Binding SelectedSpeakerGroup.ProductSourceText}"
+                                        TextTrimming="CharacterEllipsis"
+                                        TextWrapping="NoWrap"
+                                        ToolTip="{Binding SelectedSpeakerGroup.ProductSourceText}"
+                                        Visibility="{Binding SelectedSpeakerGroup.ProductSourceText, Converter={StaticResource NotEmptyToVis}}" />
+                                </StackPanel>
                             </DockPanel>
 
                             <!--  Level from sensitivity and tap power; tilt of wall speakers  -->
                             <WrapPanel x:Name="SpeakerLevelFields" Margin="0,12,0,0">
-                                <StackPanel Margin="0,0,16,4" ToolTip="Datasheet sensitivity: dB at 1 m with 1 W">
+                                <StackPanel Margin="0,0,16,4" ToolTip="dB at 1 m with 1 W over all octave bands together. For a library speaker with octave levels it is their mean energy, usually a few dB above the 1 kHz value printed on the sheet">
                                     <TextBlock Style="{StaticResource Type.Label}" Text="Sensitivity" />
                                     <StackPanel Margin="0,4,0,0" Orientation="Horizontal">
                                         <TextBox

@@ -101,6 +101,20 @@ namespace SoundCalcs.UI.ViewModels
         public string FamilyDataText =>
             string.IsNullOrEmpty(_group.FamilyData?.Summary) ? "" : "From the family: " + _group.FamilyData.Summary;
 
+        /// <summary>The library speaker whose data the type has, or that it has none.</summary>
+        public string ProductText
+        {
+            get
+            {
+                SpeakerProfileMapping m = _group.Mapping;
+                if (string.IsNullOrEmpty(m.Product)) return m.IsDefault ? "None chosen: calculated as a general speaker" : "None chosen: the values below are your own";
+                return SpeakerLibrary.HasProductData(m) ? m.Product : m.Product + ", values changed here";
+            }
+        }
+
+        /// <summary>Where the library speaker's data are from; empty without one.</summary>
+        public string ProductSourceText => string.IsNullOrEmpty(_group.Mapping.Product) ? "" : _group.Mapping.ProductSource ?? "";
+
         /// <summary>Datasheet sensitivity (dB, 1 W / 1 m); empty = the SPL column is typed.</summary>
         public string SensitivityText
         {
@@ -326,6 +340,9 @@ namespace SoundCalcs.UI.ViewModels
         private void OnPropertyChanged(string name)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+            // Any value may make the data differ from the library speaker's
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ProductText)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ProductSourceText)));
         }
     }
 }

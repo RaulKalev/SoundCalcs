@@ -49,7 +49,7 @@ namespace SoundCalcs.UI.ViewModels
             _speakerCategoryName = _userSettings.AnalysisSettings.SpeakerCategoryName;
             AbLineParameterName = _userSettings.AnalysisSettings.AbLineParameterName ?? "";
             _savedMappings = _userSettings.SpeakerMappings ?? new List<SpeakerProfileMapping>();
-            foreach (SpeakerLibraryEntry entry in SpeakerLibraryStore.Load()) SpeakerLibraryEntries.Add(entry);
+            ShowLibrary(SpeakerLibraryStore.Load());
 
             // Every change is saved shortly after it is made; the checklist follows the inputs.
             _speakerGroups.CollectionChanged += OnInputCollectionChanged;
@@ -927,8 +927,6 @@ namespace SoundCalcs.UI.ViewModels
             {
                 _selectedSpeakerGroup = value;
                 OnPropertyChanged(nameof(SelectedSpeakerGroup));
-                // Preselect only this type's own model, so "Use" never offers another speaker's data by default.
-                SelectedLibraryEntry = SpeakerLibrary.FindForFamily(SpeakerLibraryEntries, value?.GetGroup().FamilyData);
             }
         }
 
@@ -1879,7 +1877,7 @@ namespace SoundCalcs.UI.ViewModels
         private static string FamilyDataNote(SpeakerSyncResult result)
         {
             string note = "";
-            if (result.FromLibrary > 0) note += $" {result.FromLibrary} type(s) filled in from your speaker library.";
+            if (result.FromLibrary > 0) note += $" {result.FromLibrary} type(s) filled in from the speaker library.";
             if (result.FamilyUpdates > 0) note += $" {result.FamilyUpdates} type(s) updated from the family data.";
             return note;
         }
@@ -1896,85 +1894,6 @@ namespace SoundCalcs.UI.ViewModels
             SaveSettingsCore();
             RefreshPreflight();
             StatusMessage = "Speakers restored.";
-        }
-
-        // ========================= SPEAKER LIBRARY =========================
-
-        /// <summary>The user's speaker products, for all projects.</summary>
-        public ObservableCollection<SpeakerLibraryEntry> SpeakerLibraryEntries { get; } = new ObservableCollection<SpeakerLibraryEntry>();
-
-        private SpeakerLibraryEntry _selectedLibraryEntry;
-        public SpeakerLibraryEntry SelectedLibraryEntry
-        {
-            get => _selectedLibraryEntry;
-            set
-            {
-                _selectedLibraryEntry = value;
-                OnPropertyChanged(nameof(SelectedLibraryEntry));
-                OnPropertyChanged(nameof(HasLibraryEntry));
-            }
-        }
-
-        public bool HasLibraryEntry => _selectedLibraryEntry != null;
-
-        /// <summary>Gives the selected type the selected product's data.</summary>
-        public void UseLibraryEntry()
-        {
-            SpeakerGroupViewModel type = SelectedSpeakerGroup;
-            SpeakerLibraryEntry entry = SelectedLibraryEntry;
-            if (type == null || entry == null) return;
-            SpeakerProfileMapping before = type.GetMapping();
-            type.ApplyMapping(SpeakerLibrary.Apply(entry, before));
-            OfferUndo($"{type.TypeName} now uses {entry.Name}.", "Undo", () =>
-            {
-                type.ApplyMapping(before);
-                StatusMessage = "Speaker data restored.";
-            });
-        }
-
-        /// <summary>Stores the selected type's data as a product.</summary>
-        public void SaveToLibrary()
-        {
-            if (SelectedSpeakerGroup == null) return;
-            SelectedSpeakerGroup.GetMapping();
-            SpeakerLibraryEntry entry = SpeakerLibrary.FromType(SelectedSpeakerGroup.GetGroup());
-            bool replaces = SpeakerLibraryEntries.Any(e => string.Equals(e.Name, entry.Name, StringComparison.OrdinalIgnoreCase));
-            string msg = replaces ? $"{entry.Name} updated in your library." : $"{entry.Name} saved to your library.";
-            if (entry.Model.Length > 0) msg += " New speaker types of this model get its data by themselves.";
-            ChangeLibrary(SpeakerLibrary.With(SpeakerLibraryEntries, entry), entry.Name, msg);
-        }
-
-        public void DeleteLibraryEntry()
-        {
-            if (SelectedLibraryEntry == null) return;
-            string name = SelectedLibraryEntry.Name;
-            ChangeLibrary(SpeakerLibrary.Without(SpeakerLibraryEntries, name), null, $"{name} deleted from your library.");
-        }
-
-        private void ChangeLibrary(List<SpeakerLibraryEntry> library, string select, string message)
-        {
-            var before = SpeakerLibraryEntries.ToList();
-            string selectedBefore = SelectedLibraryEntry?.Name;
-            if (!SpeakerLibraryStore.Save(library, out string error))
-            {
-                StatusMessage = $"The speaker library could not be saved: {error}";
-                return;
-            }
-            ShowLibrary(library, select);
-            OfferUndo(message, "Undo", () =>
-            {
-                bool saved = SpeakerLibraryStore.Save(before, out string undoError);
-                if (saved) ShowLibrary(before, selectedBefore);
-                StatusMessage = saved ? "Speaker library restored." : $"The speaker library could not be saved: {undoError}";
-            });
-        }
-
-        private void ShowLibrary(List<SpeakerLibraryEntry> library, string select)
-        {
-            SpeakerLibraryEntries.Clear();
-            foreach (SpeakerLibraryEntry e in library) SpeakerLibraryEntries.Add(e);
-            SelectedLibraryEntry = SpeakerLibraryEntries.FirstOrDefault(e => e.Name == select);
-            RefreshLayoutOptions();
         }
 
         /// <summary>

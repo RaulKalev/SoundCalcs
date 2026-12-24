@@ -124,5 +124,15 @@ namespace SoundCalcs.Domain
         /// cone model and coverage angles for conical and wall-mounted profiles.
         /// </summary>
         public string DirectivityFilePath { get; set; } = "";
+
+        // --- Where the data are from ---
+        /// <summary>The library speaker the type was given (<see cref="SpeakerLibrary.Apply"/>), else null. Changes no result.</summary>
+        public string Product { get; set; }
+
+        /// <summary>The source its data named: "Bosch data sheet V9, 1 July 2015".</summary>
+        public string ProductSource { get; set; }
+
+        /// <summary>Its data as they were then, to tell whether the type's were changed since.</summary>
+        public string ProductData { get; set; }
     }
 }

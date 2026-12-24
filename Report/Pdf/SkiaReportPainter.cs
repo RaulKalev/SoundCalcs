@@ -88,7 +88,7 @@ namespace SoundCalcs.Report.Pdf
         float ContentH => ContentBottom - ContentTop;
 
         /// <summary>The first installed family of a list that reads well in a report (Segoe UI on Windows).</summary>
-        static SKTypeface ResolveTypeface(SKFontStyle style)
+        internal static SKTypeface ResolveTypeface(SKFontStyle style)
         {
             foreach (string family in new[] { "Segoe UI", "Inter", "DejaVu Sans", "Arial", "Liberation Sans", "Helvetica" })
             {

@@ -42,4 +42,12 @@ namespace SoundCalcs.UI
         internal ScrollViewer OptionsScroll = null;
         public void InitializeComponent() { }
     }
+    public partial class SpeakerLibraryWindow
+    {
+        internal SkiaSharp.Views.WPF.SKElement PolarCanvas = null;
+        internal DataGrid SpeakerList = null;
+        internal TextBox SearchBox = null, DraftNameBox = null;
+        internal ScrollViewer SheetScroll = null;
+        public void InitializeComponent() { }
+    }
 }

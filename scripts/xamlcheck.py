@@ -27,7 +27,8 @@ THEMES = os.path.join(UI, 'Themes')
 STYLES = os.path.join(THEMES, 'SoundCalcsStyles.xaml')
 VIEWS = [(os.path.join(UI, 'MainWindow.xaml'), os.path.join(UI, 'MainWindow.xaml.cs')),
          (os.path.join(UI, 'AcousticViewerControl.xaml'), os.path.join(UI, 'AcousticViewerControl.xaml.cs')),
-         (os.path.join(UI, 'ReportWindow.xaml'), os.path.join(UI, 'ReportWindow.xaml.cs'))]
+         (os.path.join(UI, 'ReportWindow.xaml'), os.path.join(UI, 'ReportWindow.xaml.cs')),
+         (os.path.join(UI, 'SpeakerLibraryWindow.xaml'), os.path.join(UI, 'SpeakerLibraryWindow.xaml.cs'))]
 STUBS = os.path.join(ROOT, 'SoundCalcs.CompileCheck', 'XamlStubs.cs')
 ICONS_OUT = os.path.join(ROOT, 'SoundCalcs.CompileCheck', 'XamlIcons.g.cs')
 
