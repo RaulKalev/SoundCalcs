@@ -134,8 +134,8 @@ namespace SoundCalcs.UI
             switch (page)
             {
                 case SoundCalcsPage.Model: return "Linked model, room boundary and walls";
-                case SoundCalcsPage.Speakers: return "Speakers and their acoustic data";
-                case SoundCalcsPage.Room: return "Receiver grid, room acoustics and surfaces";
+                case SoundCalcsPage.Speakers: return "Where they are and which ones they are";
+                case SoundCalcsPage.Room: return "How the rooms sound";
                 case SoundCalcsPage.Run: return "Calculate the sound field";
                 default: return "Room results, heatmaps and the Revit view";
             }

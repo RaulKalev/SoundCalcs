@@ -113,17 +113,19 @@ namespace SoundCalcs.IO
         {
             var project = new SoundCalcsProject { ProjectKey = projectKey ?? "", ProjectName = projectName ?? "" };
             project.ProjectInfo.ProjectName = projectName ?? "";
-            var area = new AnalysisArea { Name = "Area 1" };
+            var area = new AnalysisArea { Name = "Area 1", Settings = new AnalysisSettings().ForNewArea() };
             usedLegacy = false;
             if (legacy != null)
             {
                 // The Room page values always carry over as the starting point
-                area.Settings = legacy.AnalysisSettings?.Clone() ?? new AnalysisSettings();
+                AnalysisSettings before = legacy.AnalysisSettings ?? new AnalysisSettings();
+                area.Settings = before.ForNewArea();
 
                 bool mine = Same(legacy.LayoutProjectKey, projectKey) || Same(legacy.SpeakersProjectKey, projectKey);
                 bool untagged = string.IsNullOrEmpty(legacy.LayoutProjectKey) && string.IsNullOrEmpty(legacy.SpeakersProjectKey);
                 if (legacy.HasLegacyLayout && !legacy.LegacyLayoutMigrated && (mine || untagged))
                 {
+                    area.Settings = before.Clone();   // the earlier layout keeps its results
                     area.WallGroups = (legacy.WallGroups ?? new List<WallLineGroup>()).Select(g => g.Clone()).ToList();
                     area.BoundaryRooms = (legacy.BoundaryRooms ?? new List<RoomPolygon>()).Select(r => r.Clone()).ToList();
                     area.BoundaryLineIds = new List<int>(legacy.BoundaryLineIds ?? new List<int>());

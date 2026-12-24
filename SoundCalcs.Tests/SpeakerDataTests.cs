@@ -297,7 +297,9 @@ namespace SoundCalcs.Tests
             Assert.Contains(Check(new SpeakerProfileMapping { DirectivityFilePath = "x.csv" }), i => i.Title.Contains("not used"));
             Assert.Contains(Check(new SpeakerProfileMapping { ProfileSource = ProfileSourceType.WallMounted, DirectivityFilePath = "/no/such.csv" }),
                 i => i.Title.Contains("can't be read"));
-            Assert.Empty(Check(new SpeakerProfileMapping { ProfileSource = ProfileSourceType.SimpleConical }));
+            Assert.Empty(Check(new SpeakerProfileMapping { ProfileSource = ProfileSourceType.SimpleConical, OnAxisSplDb = 96 }));
+            // The mounting alone is not a speaker's data
+            Assert.Contains(Check(new SpeakerProfileMapping { ProfileSource = ProfileSourceType.SimpleConical }), i => i.Title.Contains("no data"));
         }
     }
 }

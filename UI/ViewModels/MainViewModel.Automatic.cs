@@ -237,7 +237,7 @@ namespace SoundCalcs.UI.ViewModels
         private void RunAutomatically()
         {
             // A save on its way comes back here
-            if (_closed || !CalculatesAutomatically || _isRunning || _runQueue != null || HasErrors || _saveTimer.IsEnabled) return;
+            if (_closed || !CalculatesAutomatically || _isRunning || _runQueue != null || InvalidFieldCount > 0 || _saveTimer.IsEnabled) return;
             Document doc = _uiApp.ActiveUIDocument?.Document;
             if (doc == null || !doc.Equals(_projectDocument)) return;          // ResumeAutomatic
             AnalysisArea area = _project.ActiveArea;

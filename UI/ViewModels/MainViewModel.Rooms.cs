@@ -36,20 +36,28 @@ namespace SoundCalcs.UI.ViewModels
 
         // ---- Area noise preset ----
 
-        /// <summary>"Custom" and the NC / NR curves, for the area's noise.</summary>
+        /// <summary>The values every area starts with (<see cref="OctaveBands.DefaultBackgroundNoise"/>): up to 3 dB under the NR-35 curve.</summary>
+        private const string DefaultNoise = "Default (about NR-35)";
+
+        /// <summary>The starting values, "Custom" and the NC / NR curves, for the area's noise.</summary>
         public List<string> AreaNoiseChoices { get; } =
-            new[] { RoomRowViewModel.CustomNoise }.Concat(NoisePresets.All.Select(p => p.Name)).ToList();
+            new[] { DefaultNoise, RoomRowViewModel.CustomNoise }.Concat(NoisePresets.All.Select(p => p.Name)).ToList();
 
         private bool _settingAreaNoise;
 
         /// <summary>The curve the area's noise values are, else "Custom"; choosing a curve fills them in.</summary>
         public string AreaNoiseChoice
         {
-            get => NoisePresets.Match(GetNoiseArray())?.Name ?? RoomRowViewModel.CustomNoise;
+            get => NoisePresets.Match(GetNoiseArray())?.Name
+                ?? (GetNoiseArray().SequenceEqual(OctaveBands.DefaultBackgroundNoise) ? DefaultNoise : RoomRowViewModel.CustomNoise);
             set
             {
-                double[] n = NoisePresets.Find(value)?.Bands;
-                if (n == null) return;   // "Custom": the values stay, edit them in the table
+                double[] n = value == DefaultNoise ? OctaveBands.DefaultBackgroundNoise : NoisePresets.Find(value)?.Bands;
+                if (n == null)   // "Custom": the values stay, edit them in the table
+                {
+                    if (value != null) IsBandsOpen = true;
+                    return;
+                }
                 _settingAreaNoise = true;
                 try
                 {
@@ -59,6 +67,50 @@ namespace SoundCalcs.UI.ViewModels
                 finally { _settingAreaNoise = false; }
                 OnPropertyChanged(nameof(AreaNoiseChoice));
             }
+        }
+
+        // ---- How things stand, without opening anything ----
+
+        /// <summary>Which rooms' ceiling height is known, and what is assumed for the others.</summary>
+        public PageSummaries.Ceilings CeilingHeights =>
+            PageSummaries.CeilingHeights(RoomRows.Select(r => r.Room), Compute.SPLCalculator.DefaultCeilingHeightM);
+
+        public string RoomCountText => RoomRows.Count == 1 ? "1 room" : $"{RoomRows.Count} rooms";
+
+        public string ListeningPointsText => PageSummaries.ListeningPoints(GridSpacing, ReceiverHeight);
+
+        public string HumidityText => Humidity.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " %";
+
+        public string BandsText => PageSummaries.Bands(RT60_1k, Noise_1k, AutoRt60PerRoom);
+
+        public string ReverberationHint => AutoRt60PerRoom
+            ? "Estimated for each room from its size and surfaces"
+            : "The same for every room, set under Details";
+
+        public string BandsHint => AutoRt60PerRoom
+            ? "RT60 is estimated for each room, so the row here is not used."
+            : "These count for every room.";
+
+        // ---- Folded rows that open by themselves ----
+
+        private bool _isBandsOpen, _isPointsOpen, _isAirOpen, _isSpeakerSourceOpen;
+
+        /// <summary>The Room page's octave-band table: opens when its values are chosen to count, or one is not valid.</summary>
+        public bool IsBandsOpen { get => _isBandsOpen; set { _isBandsOpen = value; OnPropertyChanged(nameof(IsBandsOpen)); } }
+
+        public bool IsPointsOpen { get => _isPointsOpen; set { _isPointsOpen = value; OnPropertyChanged(nameof(IsPointsOpen)); } }
+
+        public bool IsAirOpen { get => _isAirOpen; set { _isAirOpen = value; OnPropertyChanged(nameof(IsAirOpen)); } }
+
+        /// <summary>The Speakers page's category and line parameter: opens when no speaker is found.</summary>
+        public bool IsSpeakerSourceOpen { get => _isSpeakerSourceOpen; set { _isSpeakerSourceOpen = value; OnPropertyChanged(nameof(IsSpeakerSourceOpen)); } }
+
+        /// <summary>A value that has to be corrected must not stay folded away.</summary>
+        private void OpenFoldWith(string property)
+        {
+            if (property.StartsWith("RT60_", StringComparison.Ordinal) || property.StartsWith("Noise_", StringComparison.Ordinal)) IsBandsOpen = true;
+            else if (property == nameof(Humidity)) IsAirOpen = true;
+            else if (property != nameof(MinSplThreshold)) IsPointsOpen = true;
         }
 
         // ---- Keeping the table in step with the walls ----
@@ -121,6 +173,7 @@ namespace SoundCalcs.UI.ViewModels
             if (settings.SequenceEqual(RoomRows.Select(r => r.Settings)))
             {
                 for (int i = 0; i < rooms.Count; i++) RoomRows[i].Update(rooms[i]);
+                OnPropertyChanged(nameof(CeilingHeights));
                 return;
             }
             RoomSettings selected = _selectedRoomRow?.Settings;
@@ -128,6 +181,8 @@ namespace SoundCalcs.UI.ViewModels
             for (int i = 0; i < rooms.Count; i++)
                 RoomRows.Add(new RoomRowViewModel(settings[i], rooms[i], GetNoiseArray, MinNoise, MaxNoise, OnRoomRowEdited));
             SelectedRoomRow = RoomRows.FirstOrDefault(r => ReferenceEquals(r.Settings, selected)) ?? RoomRows.FirstOrDefault();
+            OnPropertyChanged(nameof(CeilingHeights));
+            OnPropertyChanged(nameof(RoomCountText));
         }
 
         private void OnRoomRowEdited()

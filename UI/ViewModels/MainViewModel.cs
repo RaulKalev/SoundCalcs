@@ -123,6 +123,8 @@ namespace SoundCalcs.UI.ViewModels
                     item.PropertyChanged += OnRowChanged;
             if (sender == _speakerGroups && (SelectedSpeakerGroup == null || !_speakerGroups.Contains(SelectedSpeakerGroup)))
                 SelectedSpeakerGroup = _speakerGroups.FirstOrDefault();
+            if (sender == _speakerGroups)
+                foreach (SpeakerGroupViewModel g in _speakerGroups) g.NamesFamily = _speakerGroups.Count(o => o.TypeName == g.TypeName) > 1;
             if (sender == _wallLineGroups && (SelectedWallGroup == null || !_wallLineGroups.Contains(SelectedWallGroup)))
                 SelectedWallGroup = _wallLineGroups.FirstOrDefault();
             RefreshPreflight();
@@ -368,7 +370,7 @@ namespace SoundCalcs.UI.ViewModels
             {
                 Name = _project.NextAreaName(),
                 WallDetection = _detection.ForNewArea(),
-                Settings = BuildAreaSettings()
+                Settings = BuildAreaSettings().ForNewArea()
             };
             _project.Areas.Add(area);
             SwitchArea(area.Id);
@@ -824,7 +826,7 @@ namespace SoundCalcs.UI.ViewModels
                 SpeakersProjectKey = _speakersProjectKey,
                 SpeakersProjectName = _speakersProjectName,
                 Rooms = RoomRows.Select(r => r.Room).ToList(),
-                InvalidFieldCount = _errors.Count
+                InvalidFieldCount = InvalidFieldCount
             });
 
             PreflightItems = items;
@@ -887,6 +889,9 @@ namespace SoundCalcs.UI.ViewModels
 
         public bool HasErrors => _errors.Count > 0;
 
+        /// <summary>Invalid fields a calculation would use, all on the Room page. The level that hides quiet areas is not one.</summary>
+        private int InvalidFieldCount => _errors.Keys.Count(k => k != nameof(MinSplThreshold));
+
         public event EventHandler<DataErrorsChangedEventArgs> ErrorsChanged;
 
         public System.Collections.IEnumerable GetErrors(string propertyName)
@@ -914,6 +919,7 @@ namespace SoundCalcs.UI.ViewModels
                     "Enter a value from {0:0.##} to {1:0.##} {2}.", min, max, unit);
                 changed = !_errors.TryGetValue(property, out string old) || old != message;
                 _errors[property] = message;
+                OpenFoldWith(property);
             }
             if (changed)
             {
@@ -957,11 +963,14 @@ namespace SoundCalcs.UI.ViewModels
 
         // ========================= SPEAKERS AND BOUNDARY =========================
 
+        /// <summary>The category's name as Revit shows it.</summary>
+        public string SpeakerCategoryLabel => SpeakerCategoryOptions.FirstOrDefault(c => c.Key == SpeakerCategoryName)?.Label ?? SpeakerCategoryName;
+
         private string _speakerCategoryName = "OST_DataDevices";
         public string SpeakerCategoryName
         {
             get => _speakerCategoryName;
-            set { _speakerCategoryName = value; OnPropertyChanged(nameof(SpeakerCategoryName)); }
+            set { _speakerCategoryName = value; OnPropertyChanged(nameof(SpeakerCategoryName)); OnPropertyChanged(nameof(SpeakerCategoryLabel)); }
         }
 
         private ObservableCollection<RoomPolygon> _detectedRooms = new ObservableCollection<RoomPolygon>();
@@ -1478,10 +1487,10 @@ namespace SoundCalcs.UI.ViewModels
         {
             get
             {
-                int suggested = SpeakerGroups.Sum(g => g.GetGroup().Instances.Count(i => i.IsSuggested));
+                int picked = _pickedSpeakerIds.Count, suggested = SpeakerGroups.Sum(g => g.GetGroup().Instances.Count(i => i.IsSuggested));
                 if (suggested > 0)
-                    return (_pickedSpeakerIds.Count > 0 ? $"{_pickedSpeakerIds.Count} from the model, " : "") + $"{suggested} suggested (not in the model)";
-                return _pickedSpeakerIds.Count == 0 ? "No speakers selected" : $"{_pickedSpeakerIds.Count} speaker(s) selected";
+                    return (picked > 0 ? $"{picked} from the model, " : "") + $"{suggested} suggested (not in the model)";
+                return picked == 0 ? "" : picked == 1 ? "1 speaker" : $"{picked} speakers";
             }
         }
 
@@ -1532,7 +1541,7 @@ namespace SoundCalcs.UI.ViewModels
             string msg = $"{result.Added} speaker(s) added.";
             if (skipped > 0) msg += $" {skipped} non-speaker element(s) ignored.";
             if (gone > 0) msg += $" {gone} deleted speaker(s) removed.";
-            msg += FamilyDataNote(result) + $" {PickedSpeakerSummary}";
+            msg += FamilyDataNote(result) + $" The list has {_pickedSpeakerIds.Count}.";
             StatusMessage = msg;
         }
 
@@ -1568,11 +1577,12 @@ namespace SoundCalcs.UI.ViewModels
             FileLogger.Log($"AddSpeakersInBoundary: {found.Count} speakers in the model, {inside.Count} inside, " +
                 $"{otherLevels} inside in plan on other levels, {otherDevices} other devices");
 
-            string category = SpeakerCategoryOptions.FirstOrDefault(c => c.Key == SpeakerCategoryName)?.Label ?? SpeakerCategoryName;
+            string category = SpeakerCategoryLabel;
             if (inside.Count == 0)
             {
+                if (found.Count == 0) IsSpeakerSourceOpen = true;
                 SayProblem(found.Count == 0
-                    ? $"No speaker families found in {category}. Check the category, or pick one speaker first so its family is known."
+                    ? $"No speaker families found in {category}. Choose their category under the table, or pick one speaker first so its family is known."
                     : otherLevels > 0
                         ? $"No speakers inside the boundary on its level ({otherLevels} on other levels)."
                         : $"None of the model's {found.Count} speakers is inside the boundary.");
@@ -1776,14 +1786,14 @@ namespace SoundCalcs.UI.ViewModels
         public double GridSpacing
         {
             get => _gridSpacing;
-            set { InRange(nameof(GridSpacing), value, 0.1, 10, "m"); _gridSpacing = value; OnPropertyChanged(nameof(GridSpacing)); }
+            set { InRange(nameof(GridSpacing), value, 0.1, 10, "m"); _gridSpacing = value; OnPropertyChanged(nameof(GridSpacing)); OnPropertyChanged(nameof(ListeningPointsText)); }
         }
 
         private double _receiverHeight = 1.2;
         public double ReceiverHeight
         {
             get => _receiverHeight;
-            set { InRange(nameof(ReceiverHeight), value, 0, 10, "m"); _receiverHeight = value; OnPropertyChanged(nameof(ReceiverHeight)); }
+            set { InRange(nameof(ReceiverHeight), value, 0, 10, "m"); _receiverHeight = value; OnPropertyChanged(nameof(ReceiverHeight)); OnPropertyChanged(nameof(ListeningPointsText)); }
         }
 
         private double _boundaryOffset = 0.3;
@@ -1825,7 +1835,7 @@ namespace SoundCalcs.UI.ViewModels
         public double Humidity
         {
             get => _humidity;
-            set { InRange(nameof(Humidity), value, 0, 100, "%"); _humidity = value; OnPropertyChanged(nameof(Humidity)); }
+            set { InRange(nameof(Humidity), value, 0, 100, "%"); _humidity = value; OnPropertyChanged(nameof(Humidity)); OnPropertyChanged(nameof(HumidityText)); }
         }
 
         // --- Floor / ceiling finishes (reflections + RT60 estimate) ---
@@ -1848,7 +1858,14 @@ namespace SoundCalcs.UI.ViewModels
         public bool AutoRt60PerRoom
         {
             get => _autoRt60PerRoom;
-            set { _autoRt60PerRoom = value; OnPropertyChanged(nameof(AutoRt60PerRoom)); }
+            set
+            {
+                bool typed = !_loading && _autoRt60PerRoom && !value;
+                _autoRt60PerRoom = value;
+                OnPropertyChanged(nameof(AutoRt60PerRoom));
+                BandsChanged();
+                if (typed) IsBandsOpen = true;   // that is where the values are
+            }
         }
 
         private int _occupants;
@@ -1878,7 +1895,7 @@ namespace SoundCalcs.UI.ViewModels
         private double _rt60_500 = OctaveBands.DefaultRT60[2];
         public double RT60_500 { get => _rt60_500; set { InRange(nameof(RT60_500), value, MinRt60, MaxRt60, "s"); _rt60_500 = value; OnPropertyChanged(nameof(RT60_500)); } }
         private double _rt60_1k = OctaveBands.DefaultRT60[3];
-        public double RT60_1k { get => _rt60_1k; set { InRange(nameof(RT60_1k), value, MinRt60, MaxRt60, "s"); _rt60_1k = value; OnPropertyChanged(nameof(RT60_1k)); } }
+        public double RT60_1k { get => _rt60_1k; set { InRange(nameof(RT60_1k), value, MinRt60, MaxRt60, "s"); _rt60_1k = value; OnPropertyChanged(nameof(RT60_1k)); BandsChanged(); } }
         private double _rt60_2k = OctaveBands.DefaultRT60[4];
         public double RT60_2k { get => _rt60_2k; set { InRange(nameof(RT60_2k), value, MinRt60, MaxRt60, "s"); _rt60_2k = value; OnPropertyChanged(nameof(RT60_2k)); } }
         private double _rt60_4k = OctaveBands.DefaultRT60[5];
@@ -1894,13 +1911,21 @@ namespace SoundCalcs.UI.ViewModels
         private double _noise_500 = OctaveBands.DefaultBackgroundNoise[2];
         public double Noise_500 { get => _noise_500; set { InRange(nameof(Noise_500), value, MinNoise, MaxNoise, "dB"); _noise_500 = value; OnPropertyChanged(nameof(Noise_500)); } }
         private double _noise_1k = OctaveBands.DefaultBackgroundNoise[3];
-        public double Noise_1k { get => _noise_1k; set { InRange(nameof(Noise_1k), value, MinNoise, MaxNoise, "dB"); _noise_1k = value; OnPropertyChanged(nameof(Noise_1k)); } }
+        public double Noise_1k { get => _noise_1k; set { InRange(nameof(Noise_1k), value, MinNoise, MaxNoise, "dB"); _noise_1k = value; OnPropertyChanged(nameof(Noise_1k)); BandsChanged(); } }
         private double _noise_2k = OctaveBands.DefaultBackgroundNoise[4];
         public double Noise_2k { get => _noise_2k; set { InRange(nameof(Noise_2k), value, MinNoise, MaxNoise, "dB"); _noise_2k = value; OnPropertyChanged(nameof(Noise_2k)); } }
         private double _noise_4k = OctaveBands.DefaultBackgroundNoise[5];
         public double Noise_4k { get => _noise_4k; set { InRange(nameof(Noise_4k), value, MinNoise, MaxNoise, "dB"); _noise_4k = value; OnPropertyChanged(nameof(Noise_4k)); } }
         private double _noise_8k = OctaveBands.DefaultBackgroundNoise[6];
         public double Noise_8k { get => _noise_8k; set { InRange(nameof(Noise_8k), value, MinNoise, MaxNoise, "dB"); _noise_8k = value; OnPropertyChanged(nameof(Noise_8k)); } }
+
+        /// <summary>The texts that quote the values at 1 kHz.</summary>
+        private void BandsChanged()
+        {
+            OnPropertyChanged(nameof(BandsText));
+            OnPropertyChanged(nameof(ReverberationHint));
+            OnPropertyChanged(nameof(BandsHint));
+        }
 
         private double[] GetRT60Array() => new[] { _rt60_125, _rt60_250, _rt60_500, _rt60_1k, _rt60_2k, _rt60_4k, _rt60_8k };
         private double[] GetNoiseArray() => new[] { _noise_125, _noise_250, _noise_500, _noise_1k, _noise_2k, _noise_4k, _noise_8k };

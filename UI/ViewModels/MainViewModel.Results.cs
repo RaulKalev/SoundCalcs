@@ -92,7 +92,7 @@ namespace SoundCalcs.UI.ViewModels
 
         private static readonly ReportText EnglishTexts = new ReportText(ReportLanguage.English);
 
-        private double? SplThreshold => UseMinSplThreshold ? MinSplThreshold : (double?)null;
+        private double? SplThreshold => UseMinSplThreshold && !_errors.ContainsKey(nameof(MinSplThreshold)) ? MinSplThreshold : (double?)null;
 
         /// <summary>This area's own results, as they go into Revit.</summary>
         private PlanPicture MakePicture(ReportText text) => _selectedDisplay == PlanDisplay.Criteria && HasRoomResults

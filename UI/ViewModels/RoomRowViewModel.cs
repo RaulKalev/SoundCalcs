@@ -77,8 +77,7 @@ namespace SoundCalcs.UI.ViewModels
                     case CeilingHeightSource.ModelCeiling: return "Ceiling";
                     case CeilingHeightSource.ModelSlab: return "Slab above";
                     case CeilingHeightSource.RevitRoom: return "Revit room";
-                    case CeilingHeightSource.Speakers:
-                        return "Top speaker";
+                    case CeilingHeightSource.Speakers: return "Speakers";
                     default: return "Assumed";
                 }
             }
