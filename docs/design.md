@@ -59,6 +59,13 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   CSV, then response (dB) and datasheet coverage (°) per band, one field per band. The card scrolls inside itself so
   the table keeps a few rows. The GLL profile is only listed for types that already have it, with a warning. The category list uses Revit's
   names (*Data Devices*, …).
+- **Speaker library** (its own window; *Open…* on the Speakers page to look, *Choose…* on a type to pick one for it):
+  the list with a search and a maker filter on the left, the chosen speaker's data sheet on the right: octave table,
+  polar diagram (`Curve.*` colours; 500 Hz is `Text.Secondary`; where bands coincide they take turns along the line),
+  facts, and in `Status.Warning` what the calculation assumes where the sheet is silent. The source is always named.
+  Built-in products can't be changed; *Make your own version…* copies one, and the copy takes its place in the list.
+  The form for one's own replaces the data sheet and fills itself from pasted text. Saving, deleting and importing
+  offer Undo in a row above the list. *Use this speaker* is the one primary button, and is only there for a type.
 - The Run page opens with **Before you run**: the boundary and speakers the run will use, and warnings when they
   do not belong together (speakers outside the boundary, on another level, or picked in another project; boundary
   from another project) with a *Go to …* button. Blockers (no boundary, no speakers, invalid fields) disable Run,
