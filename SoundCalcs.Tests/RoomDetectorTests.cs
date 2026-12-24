@@ -371,5 +371,18 @@ namespace SoundCalcs.Tests
             w.Add(W(0, 7, 4, 7));    // stub off the outer wall
             Assert.Equal(new[] { 200.0 }, Areas(RoomDetector.DetectRooms(w, 0)));
         }
+
+        [Fact]
+        public void LShapedRoomAtTheNotchOfTheBuilding_IsARoomOfItsOwn()
+        {
+            // An L-shaped room beside a 6 × 6 m one: the middle of its corners lies in the notch, outside the building
+            var walls = Rect(-6, 0, 0, 6);
+            walls.AddRange(new[] { W(0, 0, 8, 0), W(8, 0, 8, 2), W(8, 2, 2, 2), W(2, 2, 2, 6), W(2, 6, 0, 6) });
+            var outline = new RoomPolygon { Vertices = JobInputBuilder.BoundaryFromWalls(walls) };
+            Assert.Equal(60, outline.Area, 1);
+            List<RoomPolygon> rooms = JobInputBuilder.BuildRooms(new[] { outline }, walls);
+            Assert.Equal(new[] { 24.0, 36.0 }, Areas(rooms));
+            Assert.DoesNotContain(rooms, r => r.Name.EndsWith("Open area"));
+        }
     }
 }

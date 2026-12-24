@@ -593,66 +593,13 @@ namespace SoundCalcs.Domain
         {
             if (rooms == null || walls == null) return;
 
-            const double perpTolerance = 0.30;  // Max perpendicular distance to count as "on edge"
-            const double overlapTolerance = 0.15; // Tolerance for endpoint overlap
-
-            double cosParallel = Math.Cos(10 * Math.PI / 180);
             foreach (var room in rooms)
             {
                 if (room.Vertices.Count < 3) { room.EnclosureRatio = 0; continue; }
 
-                double totalPerimeter = 0;
-                double coveredLength = 0;
-
-                foreach (List<Vec2> ring in room.Rings())
-                for (int i = 0; i < ring.Count; i++)
-                {
-                    Vec2 edgeStart = ring[i];
-                    Vec2 edgeEnd = ring[(i + 1) % ring.Count];
-                    double edgeLen = Vec2.Distance(edgeStart, edgeEnd);
-                    totalPerimeter += edgeLen;
-
-                    if (edgeLen < 1e-6) continue;
-
-                    Vec2 edgeDir = (edgeEnd - edgeStart).Normalized();
-
-                    // For this edge, find all wall segments that are collinear and overlapping.
-                    // Track covered intervals along the edge parameter [0, edgeLen].
-                    var intervals = new List<(double lo, double hi)>();
-
-                    foreach (var wall in walls)
-                    {
-                        // Check perpendicular distance of both wall endpoints to the edge line
-                        Vec2 edgeNormal = new Vec2(-edgeDir.Y, edgeDir.X);
-                        double perpStart = Math.Abs(Vec2.Dot(wall.Start - edgeStart, edgeNormal));
-                        double perpEnd = Math.Abs(Vec2.Dot(wall.End - edgeStart, edgeNormal));
-
-                        // The wall must run along the edge: both ends near its line, and roughly parallel
-                        // (a wall crossing the edge, or touching it with one end, doesn't close it)
-                        if (perpStart > perpTolerance || perpEnd > perpTolerance) continue;
-                        Vec2 wd = wall.End - wall.Start;
-                        if (wd.Length < 1e-9 || Math.Abs(Vec2.Dot(wd.Normalized(), edgeDir)) < cosParallel) continue;
-
-                        // Project wall endpoints onto the edge direction
-                        double tStart = Vec2.Dot(wall.Start - edgeStart, edgeDir);
-                        double tEnd = Vec2.Dot(wall.End - edgeStart, edgeDir);
-
-                        double lo = Math.Min(tStart, tEnd);
-                        double hi = Math.Max(tStart, tEnd);
-
-                        // Wall must have meaningful overlap with edge
-                        double overlapLo = Math.Max(lo, -overlapTolerance);
-                        double overlapHi = Math.Min(hi, edgeLen + overlapTolerance);
-
-                        if (overlapHi - overlapLo > overlapTolerance)
-                        {
-                            intervals.Add((Math.Max(overlapLo, 0), Math.Min(overlapHi, edgeLen)));
-                        }
-                    }
-
-                    // Merge overlapping intervals and sum covered length
-                    coveredLength += MergeAndSumIntervals(intervals);
-                }
+                List<(Vec2 Start, Vec2 End)> borders = room.Borders();
+                double totalPerimeter = borders.Sum(b => Vec2.Distance(b.Start, b.End));
+                double coveredLength = CoveredLength(borders, walls);
 
                 room.WallCoverageM = coveredLength;
                 room.EnclosureRatio = totalPerimeter > 0
@@ -675,6 +622,60 @@ namespace SoundCalcs.Domain
                 Debug.WriteLine($"[SoundCalcs] {room.Name}: perimeter={totalPerimeter:F1}m, " +
                     $"wallCoverage={coveredLength:F1}m, enclosureRatio={room.EnclosureRatio:P0}");
             }
+        }
+
+        /// <summary>How much of a room's outline (<see cref="RoomPolygon.Borders"/>) wall lines run along, in meters.</summary>
+        public static double CoveredLength(IEnumerable<(Vec2 Start, Vec2 End)> borders, List<WallSegment2D> walls)
+        {
+            const double perpTolerance = 0.30;  // Max perpendicular distance to count as "on edge"
+            const double overlapTolerance = 0.15; // Tolerance for endpoint overlap
+            double cosParallel = Math.Cos(10 * Math.PI / 180);
+
+            double coveredLength = 0;
+            foreach (var (edgeStart, edgeEnd) in borders)
+            {
+                double edgeLen = Vec2.Distance(edgeStart, edgeEnd);
+                if (edgeLen < 1e-6) continue;
+
+                Vec2 edgeDir = (edgeEnd - edgeStart).Normalized();
+                Vec2 edgeNormal = new Vec2(-edgeDir.Y, edgeDir.X);
+
+                // For this edge, find all wall segments that are collinear and overlapping.
+                // Track covered intervals along the edge parameter [0, edgeLen].
+                var intervals = new List<(double lo, double hi)>();
+                foreach (var wall in walls)
+                {
+                    // Check perpendicular distance of both wall endpoints to the edge line
+                    double perpStart = Math.Abs(Vec2.Dot(wall.Start - edgeStart, edgeNormal));
+                    double perpEnd = Math.Abs(Vec2.Dot(wall.End - edgeStart, edgeNormal));
+
+                    // The wall must run along the edge: both ends near its line, and roughly parallel
+                    // (a wall crossing the edge, or touching it with one end, doesn't close it)
+                    if (perpStart > perpTolerance || perpEnd > perpTolerance) continue;
+                    Vec2 wd = wall.End - wall.Start;
+                    if (wd.Length < 1e-9 || Math.Abs(Vec2.Dot(wd.Normalized(), edgeDir)) < cosParallel) continue;
+
+                    // Project wall endpoints onto the edge direction
+                    double tStart = Vec2.Dot(wall.Start - edgeStart, edgeDir);
+                    double tEnd = Vec2.Dot(wall.End - edgeStart, edgeDir);
+
+                    double lo = Math.Min(tStart, tEnd);
+                    double hi = Math.Max(tStart, tEnd);
+
+                    // Wall must have meaningful overlap with edge
+                    double overlapLo = Math.Max(lo, -overlapTolerance);
+                    double overlapHi = Math.Min(hi, edgeLen + overlapTolerance);
+
+                    if (overlapHi - overlapLo > overlapTolerance)
+                    {
+                        intervals.Add((Math.Max(overlapLo, 0), Math.Min(overlapHi, edgeLen)));
+                    }
+                }
+
+                // Merge overlapping intervals and sum covered length
+                coveredLength += MergeAndSumIntervals(intervals);
+            }
+            return coveredLength;
         }
 
         /// <summary>

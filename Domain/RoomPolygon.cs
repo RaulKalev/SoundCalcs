@@ -128,17 +128,38 @@ namespace SoundCalcs.Domain
         /// </summary>
         public double[] RT60ByBand { get; set; }
 
-        /// <summary>Total perimeter length in meters.</summary>
-        public double Perimeter
+        /// <summary>Total length of the outline the room lies along, in meters (<see cref="Borders"/>).</summary>
+        public double Perimeter => Borders().Sum(b => Vec2.Distance(b.Start, b.End));
+
+        /// <summary>
+        /// The stretches of the outline and the holes that the room itself lies along. All of them for a room; for the open
+        /// area left of a boundary, not where a room cut out of it stands against the boundary or against another room:
+        /// that wall faces those rooms only.
+        /// </summary>
+        public List<(Vec2 Start, Vec2 End)> Borders()
         {
-            get
+            var all = Rings().SelectMany(ring => ring.Select((v, i) => (Start: v, End: ring[(i + 1) % ring.Count]))).ToList();
+            if (Holes == null || Holes.Count == 0) return all;
+
+            const double step = 0.2, aside = 0.1;
+            var own = new List<(Vec2 Start, Vec2 End)>();
+            foreach (var (start, end) in all)
             {
-                double p = 0;
-                foreach (List<Vec2> ring in Rings())
-                    for (int i = 0; i < ring.Count; i++)
-                        p += Vec2.Distance(ring[i], ring[(i + 1) % ring.Count]);
-                return p;
+                double length = Vec2.Distance(start, end);
+                if (length < 1e-6) continue;
+                Vec2 along = (end - start) * (1.0 / length), side = new Vec2(-along.Y, along.X) * aside;
+                int n = Math.Max(1, (int)Math.Ceiling(length / step)), from = -1;
+                for (int i = 0; i <= n; i++)
+                {
+                    Vec2 middle = start + along * (length * (i + 0.5) / n);
+                    bool here = i < n && (ContainsPoint(middle + side) || ContainsPoint(middle - side));
+                    if (here && from < 0) from = i;
+                    if (here || from < 0) continue;
+                    own.Add((start + along * (length * from / n), start + along * (length * i / n)));
+                    from = -1;
+                }
             }
+            return own.Count > 0 ? own : all;   // an open area of nothing but narrow slits between rooms
         }
 
         /// <summary>
@@ -246,7 +267,8 @@ namespace SoundCalcs.Domain
             return result;
         }
 
-        private double DistanceToOutline(Vec2 p)
+        /// <summary>Metres to the nearest edge of the outline or of a hole.</summary>
+        public double DistanceToOutline(Vec2 p)
         {
             double best = double.MaxValue;
             foreach (List<Vec2> ring in Rings())

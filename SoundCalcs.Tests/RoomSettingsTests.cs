@@ -108,6 +108,39 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
+        public void Reverberation_CountsTheWallsOfRoomsInsideAsWalls()
+        {
+            List<WallSegment2D> Walls(List<Vec2> ring) =>
+                ring.Select((p, i) => new WallSegment2D { Start = p, End = ring[(i + 1) % ring.Count] }).ToList();
+            double[] hard = Enumerable.Repeat(0.02, OctaveBands.Count).ToArray();
+            double Rt500(List<RoomPolygon> rooms, List<WallSegment2D> walls, int room)
+            {
+                JobInputBuilder.EstimateRoomRt60s(rooms, new List<JobInputBuilder.WallLines>
+                    { new JobInputBuilder.WallLines { Segments = walls, Absorption = hard } }, hard, hard, 0, 20, 50);
+                return rooms[room].RT60ByBand[2];
+            }
+
+            // A hall of hard surfaces, empty and with a closet standing free in it
+            double empty = Rt500(new List<RoomPolygon> { Room() }, Walls(Rect(0, 0, 10, 8)), 0);
+            var around = Room();
+            around.Holes.Add(Rect(4, 3, 6, 5));
+            double withCloset = Rt500(new List<RoomPolygon> { around }, Walls(Rect(0, 0, 10, 8)).Concat(Walls(Rect(4, 3, 6, 5))).ToList(), 0);
+            Assert.InRange(empty, 5, 8);
+            Assert.InRange(withCloset, 0.75 * empty, empty);
+
+            // The open area left beside two rooms has only the walls it lies along: a 10 × 3 m corridor's 26 m
+            var corridor = new RoomPolygon { Vertices = Rect(0, 0, 10, 8), AreaOverrideM2 = 30 };
+            corridor.Holes.Add(Rect(0, 3, 5, 8));
+            corridor.Holes.Add(Rect(5, 3, 10, 8));
+            Assert.Equal(26, corridor.Perimeter, 1);
+            var walls = Walls(Rect(0, 0, 10, 8)).Concat(Walls(Rect(0, 3, 5, 8))).Concat(Walls(Rect(5, 3, 10, 8))).ToList();
+            RoomDetector.ComputeEnclosureRatios(new List<RoomPolygon> { corridor }, walls);
+            Assert.Equal(1.0, corridor.EnclosureRatio, 2);
+            double alone = Rt500(new List<RoomPolygon> { new RoomPolygon { Vertices = Rect(0, 0, 10, 3) } }, walls, 0);
+            Assert.Equal(alone, Rt500(new List<RoomPolygon> { corridor }, walls, 0), 1);
+        }
+
+        [Fact]
         public void NoisePresets_MatchTheStandardCurves()
         {
             Assert.Equal(new[] { 48.1, 39.9, 34.0, 30.0, 27.0, 24.7, 22.9 }, NoisePresets.NrCurve(30));
