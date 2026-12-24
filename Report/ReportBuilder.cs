@@ -484,8 +484,11 @@ namespace SoundCalcs.Report
         {
             if (m.ProfileSource == ProfileSourceType.SimpleOmni) return "360°";
             if (!string.IsNullOrEmpty(m.DirectivityFilePath)) return t.ProfilePolar;
+            // Horizontal × vertical where both are calculated with
+            if (m.ProfileSource == ProfileSourceType.WallMounted && m.HasTwoPlanes)
+                return t.Datasheet + ", 1 kHz " + m.CoverageAngleByBandDeg[3].ToString("0", Inv) + "° × " + m.VerticalAngleByBandDeg[3].ToString("0", Inv) + "°";
             if (m.CoverageAngleByBandDeg != null && m.CoverageAngleByBandDeg.Length >= 4)
-                return t.Datasheet + ", 1 kHz " + m.CoverageAngleByBandDeg[3].ToString("0", Inv) + "°";
+                return t.Datasheet + ", 1 kHz " + m.MeanCoverageDeg()[3].ToString("0", Inv) + "°";
             return Math.Min(360, 2 * m.ConeHalfAngleDeg).ToString("0", Inv) + "°";
         }
 

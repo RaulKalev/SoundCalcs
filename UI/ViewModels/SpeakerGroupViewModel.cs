@@ -26,16 +26,38 @@ namespace SoundCalcs.UI.ViewModels
                 () => new double[OctaveBands.Count]);
             Coverage = new BandFields(
                 () => _group.Mapping.CoverageAngleByBandDeg,
-                v => { _group.Mapping.CoverageAngleByBandDeg = v; OnPropertyChanged(nameof(CoverageText)); OnPropertyChanged(nameof(CoverageSummary)); },
+                v => SetAngles(v, _group.Mapping.VerticalAngleByBandDeg),
                 5, 360, "°",
-                () =>
-                {
-                    // First datasheet value entered: start every band from the cone's full angle.
-                    double full = System.Math.Min(360, 2 * _group.Mapping.ConeHalfAngleDeg);
-                    var v = new double[OctaveBands.Count];
-                    for (int i = 0; i < v.Length; i++) v[i] = full;
-                    return v;
-                });
+                // First datasheet value entered: start every band from the cone's full angle.
+                ConeAngles);
+            Vertical = new BandFields(
+                () => _group.Mapping.VerticalAngleByBandDeg,
+                v => SetAngles(_group.Mapping.CoverageAngleByBandDeg ?? ConeAngles(), v),
+                5, 360, "°",
+                () => (double[])_group.Mapping.CoverageAngleByBandDeg?.Clone() ?? ConeAngles());
+        }
+
+        private double[] ConeAngles()
+        {
+            double full = System.Math.Min(360, 2 * _group.Mapping.ConeHalfAngleDeg);
+            var v = new double[OctaveBands.Count];
+            for (int i = 0; i < v.Length; i++) v[i] = full;
+            return v;
+        }
+
+        /// <summary>New angles for the two planes; the off-axis level follows when they make the type a column.</summary>
+        private void SetAngles(double[] horizontal, double[] vertical)
+        {
+            SpeakerProfileMapping m = _group.Mapping;
+            bool wasColumn = m.IsColumn;
+            m.CoverageAngleByBandDeg = horizontal;
+            m.VerticalAngleByBandDeg = vertical;
+            m.FitOffAxisToAngles(wasColumn);
+            OnPropertyChanged(nameof(CoverageText));
+            OnPropertyChanged(nameof(CoverageSummary));
+            OnPropertyChanged(nameof(OffAxisAttenuationDb));
+            Coverage.Refresh();
+            Vertical.Refresh();
         }
 
         /// <summary>Per-band response in dB, one field per band (Speakers page detail card).</summary>
@@ -43,6 +65,9 @@ namespace SoundCalcs.UI.ViewModels
 
         /// <summary>Per-band datasheet coverage angle, one field per band; empty = cone model.</summary>
         public BandFields Coverage { get; }
+
+        /// <summary>The same in the vertical plane, when it differs (columns, line arrays); empty = as <see cref="Coverage"/>.</summary>
+        public BandFields Vertical { get; }
 
         /// <summary>Header of the detail card.</summary>
         public string DisplayName => $"{FamilyName} : {TypeName}";
@@ -69,13 +94,10 @@ namespace SoundCalcs.UI.ViewModels
         public string ConeFullAngleText => System.Math.Min(360, 2 * _group.Mapping.ConeHalfAngleDeg).ToString("0.#");
 
         /// <summary>Back to the cone model (clears the datasheet angles).</summary>
-        public void ClearCoverage()
-        {
-            _group.Mapping.CoverageAngleByBandDeg = null;
-            Coverage.Refresh();
-            OnPropertyChanged(nameof(CoverageText));
-            OnPropertyChanged(nameof(CoverageSummary));
-        }
+        public void ClearCoverage() => SetAngles(null, null);
+
+        /// <summary>Back to one angle for both planes.</summary>
+        public void ClearVertical() => SetAngles(_group.Mapping.CoverageAngleByBandDeg, null);
 
         public string TypeKey => _group.TypeKey;
         public string FamilyName => _group.FamilyName;
@@ -253,10 +275,9 @@ namespace SoundCalcs.UI.ViewModels
                 : SpeakerResponsePresets.Format(_group.Mapping.CoverageAngleByBandDeg);
             set
             {
-                if (string.IsNullOrWhiteSpace(value)) _group.Mapping.CoverageAngleByBandDeg = null;
-                else if (SpeakerResponsePresets.TryParseBands(value, 5, 360, out double[] v)) _group.Mapping.CoverageAngleByBandDeg = v;
-                else return; // ignore invalid input
-                OnPropertyChanged(nameof(CoverageText));
+                if (string.IsNullOrWhiteSpace(value)) ClearCoverage();
+                else if (SpeakerResponsePresets.TryParseBands(value, 5, 360, out double[] v)) SetAngles(v, _group.Mapping.VerticalAngleByBandDeg);
+                // Anything else is ignored
             }
         }
 
@@ -328,6 +349,7 @@ namespace SoundCalcs.UI.ViewModels
             DirectivityChanged();
             Response.Refresh();
             Coverage.Refresh();
+            Vertical.Refresh();
         }
 
         /// <summary>

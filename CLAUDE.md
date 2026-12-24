@@ -21,4 +21,5 @@ Before changing a calculation, run the harness first to get a baseline. If you f
 - Keep new job-building logic in `Domain/JobInputBuilder.cs` and rendering decisions in `HeatmapMath` or `PlanPicture` so the harness exercises them. Report content decisions go in `Report/` (builder, figures, criteria), not in the painter or the dialog.
 - The picture must not show detail that was not calculated: no value between points outside of theirs, no blending through walls, nothing far from a point (`PlanPictureTests`).
 - The products in `Domain/SpeakerCatalogue.cs` are copied from the makers' data sheets: never add or change one without the sheet's version, date and address, and leave a value out rather than guess it.
+- A speaker's opening angles are per plane: `SpeakerProfileMapping.VerticalAngleByBandDeg` is null while both are alike. Only wall-mounted types are calculated with both (`Compute/TwoPlaneProvider.cs`); where one angle is needed use `MeanCoverageDeg()`, never the horizontal one alone.
 - New per-area state must be written in `CaptureArea` and read in `ApplyArea` (and hashed in `AreaFingerprint` if it changes results).

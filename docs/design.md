@@ -62,12 +62,15 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   back to the type's; *Paste* and *Use type values* offer Undo.
 - The Speakers table shows each type's response preset and coverage model; the card under it edits the selected
   type: speaker library, sensitivity and tap power (which calculate the SPL column), tilt of wall speakers, directivity
-  CSV, then response (dB) and datasheet coverage (°) per band, one field per band. The card scrolls inside itself so
+  CSV, then response (dB) and the datasheet's horizontal and vertical opening angle (°) per band, one field per band.
+  The vertical fields show the horizontal angle as a placeholder until one is typed; *Vertical as horizontal* clears
+  them again. The card scrolls inside itself so
   the table keeps a few rows. The GLL profile is only listed for types that already have it, with a warning. The category list uses Revit's
   names (*Data Devices*, …).
 - **Speaker library** (its own window; *Open…* on the Speakers page to look, *Choose…* on a type to pick one for it):
   the list with a search and a maker filter on the left, the chosen speaker's data sheet on the right: octave table,
-  polar diagram (`Curve.*` colours; 500 Hz is `Text.Secondary`; where bands coincide they take turns along the line),
+  polar diagram (`Curve.*` colours; 500 Hz is `Text.Secondary`; where bands coincide they take turns along the line; a
+  speaker with two different planes has the horizontal one in the left half and the vertical one in the right),
   facts, and in `Status.Warning` what the calculation assumes where the sheet is silent. The source is always named.
   Built-in products can't be changed; *Make your own version…* copies one, and the copy takes its place in the list.
   The form for one's own replaces the data sheet and fills itself from pasted text. Saving, deleting and importing

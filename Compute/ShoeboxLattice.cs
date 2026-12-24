@@ -294,12 +294,14 @@ namespace SoundCalcs.Compute
         /// can radiate into (a flush-mounted source radiates into a half space: an omni gives 2π).
         /// Constant per source — compute once and pass to <see cref="Accumulate"/>.
         /// </summary>
-        public double[] RadiatedPower(Vec3 sourceWorld, Func<Vec3, int, double> gainSquared)
+        /// <param name="fineness">Times finer steps from top to bottom, for beams a few degrees high.</param>
+        public double[] RadiatedPower(Vec3 sourceWorld, Func<Vec3, int, double> gainSquared, int fineness = 1)
         {
             Vec3 s = ToLocal(sourceWorld);
             double[] L = { LengthX, LengthY, Height };
             double[] sp = { s.X, s.Y, s.Z };
-            const int nTheta = 36, nPhi = 72;
+            const int nPhi = 72;
+            int nTheta = 36 * fineness;
             int nb = OctaveBands.Count;
             var power = new double[nb];
             for (int i = 0; i < nTheta; i++)

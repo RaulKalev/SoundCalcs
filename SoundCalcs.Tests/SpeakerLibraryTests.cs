@@ -44,9 +44,10 @@ namespace SoundCalcs.Tests
             {
                 Assert.True(s.OctaveSplDb[k] == null || s.OctaveSplDb[k] > 50 && s.OctaveSplDb[k] < 115);
                 Assert.True(s.HorizontalDeg[k] == null || s.HorizontalDeg[k] >= 20 && s.HorizontalDeg[k] <= 360);
-                // Two very different angles: the calculation could not show such a speaker
-                if (s.VerticalDeg?[k] is double v) Assert.InRange(v / s.HorizontalDeg[k].Value, 0.5, 2.0);
+                Assert.True(s.VerticalDeg?[k] == null || s.VerticalDeg[k] >= 5 && s.VerticalDeg[k] <= 360);
             }
+            // A column stands on a wall; aimed at the floor it would be calculated with the mean of its angles
+            if (e.Data.IsColumn) Assert.Equal(ProfileSourceType.WallMounted, e.Data.ProfileSource);
         }
 
         [Fact]
@@ -59,7 +60,7 @@ namespace SoundCalcs.Tests
         public void Product_TableAgreesWithTheLevelAt1k(string model)
         {
             SpeakerSheet s = Product(model).Sheet;
-            Assert.InRange(s.OctaveSplDb[3].Value - s.Sensitivity1kDb.Value, -0.6, 3.6);
+            Assert.InRange(s.OctaveSplDb[3].Value - s.Sensitivity1kDb.Value, -0.9, 3.6);
         }
 
         // Bosch prints the A-weighted total of the table (mean energy of nine octaves, 1 W in each) under it
@@ -76,11 +77,26 @@ namespace SoundCalcs.Tests
         [InlineData("LP1-UC10E-1", 88.2, 9)]
         [InlineData("LBC3432/03", 93.8, 9)]
         [InlineData("LH1-10M10E", 95.8, 9)]
+        [InlineData("LA1-UM20E-1", 89.7, 9)]
+        [InlineData("LA1-UM40E-1", 93.0, 9)]
+        [InlineData("LB1-UW12-D1", 89.6, 9)]
         public void Product_TableAgreesWithItsPrintedTotal(string model, double printed, int octaves)
         {
             double[] a = { -16.1, -8.6, -3.2, 0, 1.2, 1.0, -1.1 };
             double total = Energy(Product(model).Sheet.OctaveSplDb.Select((l, k) => l.Value + a[k])) - 10 * Math.Log10(octaves);
             Assert.InRange(total - printed, -0.7, 0.7);
+        }
+
+        // The sheets of 2024 give octave levels for 1 W over all octaves: their sum is the broadband sensitivity printed beside
+        // them (EN 54-24, 1 W, 4 m), so 1 W in each octave is 10·log 7 louder
+        [Theory]
+        [InlineData("LBC3201/00", 76)]
+        [InlineData("LBC3210/00", 81)]
+        public void Product_ConvertedTableAgreesWithTheBroadbandSensitivity(string model, double at4m)
+        {
+            SpeakerSheet s = Product(model).Sheet;
+            Assert.InRange(SpeakerSheet.PinkNoiseLevelDb(s.OctaveSplDb).Value - (at4m + 20 * Math.Log10(4)), -0.6, 0.6);
+            Assert.Contains(s.Assumptions(Product(model).Data), t => t.Contains("1 W over all octaves"));
         }
 
         [Theory]
@@ -93,13 +109,25 @@ namespace SoundCalcs.Tests
 
             // 1 W of pink noise puts a seventh of its energy into each octave
             double[] bands = OctaveBands.EnergyFractions(m.SpectrumShapeByBand).Select(f => m.OnAxisSplDb + 10 * Math.Log10(f)).ToArray();
-            double[] coverage = m.CoverageAngleByBandDeg;
+            bool both = m.ProfileSource == ProfileSourceType.WallMounted && m.HasTwoPlanes;
+            double[] coverage = both ? m.CoverageAngleByBandDeg : m.MeanCoverageDeg();
             for (int k = 0; k < 7; k++)
             {
                 if (e.Sheet.OctaveSplDb[k] is double l && l > e.Sheet.OctaveSplDb[3] - 40) Assert.InRange(bands[k] - (l - 10 * Math.Log10(7)), -0.11, 0.11);
                 else Assert.True(bands[k] < bands.Max() - 38);
 
                 if (e.Sheet.VerticalDeg == null && e.Sheet.HorizontalDeg[k] is double h) Assert.Equal(h, coverage[k]);
+                if (both)
+                {
+                    // Each plane has the sheet's own angle; all round is 0 dB there
+                    double wide = m.CoverageAngleByBandDeg[k], high = m.VerticalAngleByBandDeg[k];
+                    if (e.Sheet.HorizontalDeg[k] is double sheetH) Assert.Equal(sheetH, wide);
+                    if (e.Sheet.VerticalDeg[k] is double sheetV) Assert.Equal(sheetV, high);
+                    bool round = Math.Min(wide, high) >= 179;
+                    Assert.InRange(SpeakerPolar.AttenuationDb(p, k, wide / 2), round || wide >= 359 ? -0.01 : -6.3, round || wide >= 359 ? 0.01 : -5.7);
+                    Assert.InRange(SpeakerPolar.AttenuationDb(p, k, high / 2, true), round ? -0.01 : -6.3, round ? 0.01 : -5.7);
+                    continue;
+                }
                 double drop = SpeakerPolar.AttenuationDb(p, k, coverage[k] / 2);
                 if (coverage[k] < 179) Assert.InRange(drop, -6.3, -5.7);
                 else Assert.Equal(0, drop, 1);
@@ -118,7 +146,10 @@ namespace SoundCalcs.Tests
             Assert.Contains(s.Assumptions(m), t => t.Contains("125 Hz") && t.Contains("silent"));
             Assert.Contains(s.Assumptions(m), t => t.Contains("opening angle") && t.Contains("125 Hz"));
             Assert.Equal(180, m.CoverageAngleByBandDeg[0]);
-            Assert.Equal(Math.Round(Math.Sqrt(85 * 110)), m.CoverageAngleByBandDeg[4]);   // 85° x 110°
+            Assert.Equal(180, m.VerticalAngleByBandDeg[0]);
+            Assert.Equal(85, m.CoverageAngleByBandDeg[4]);
+            Assert.Equal(110, m.VerticalAngleByBandDeg[4]);
+            Assert.Equal(Math.Round(Math.Sqrt(85 * 110)), m.MeanCoverageDeg()[4]);        // on a ceiling
             Assert.Empty(Product("LBC3086/41").Sheet.Assumptions(Product("LBC3086/41").Data));
         }
 

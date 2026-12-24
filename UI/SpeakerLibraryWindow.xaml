@@ -228,11 +228,11 @@
                                 </DataGridTextColumn.Header>
                             </DataGridTextColumn>
                             <DataGridTextColumn
-                                Width="104"
+                                Width="144"
                                 Binding="{Binding AnglesText, Mode=OneWay}"
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}">
                                 <DataGridTextColumn.Header>
-                                    <TextBlock Text="Angle" ToolTip="Opening angle (−6 dB) at 1 kHz and at 4 kHz" />
+                                    <TextBlock Text="Angle" ToolTip="Opening angle (−6 dB) at 1 kHz and at 4 kHz; horizontal × vertical where they differ" />
                                 </DataGridTextColumn.Header>
                             </DataGridTextColumn>
                             <DataGridTextColumn
