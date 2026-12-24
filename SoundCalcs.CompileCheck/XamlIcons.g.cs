@@ -35,6 +35,7 @@ namespace SoundCalcs.CompileCheck
             MaterialDesignThemes.Wpf.PackIconKind.PlaylistPlay,
             MaterialDesignThemes.Wpf.PackIconKind.Plus,
             MaterialDesignThemes.Wpf.PackIconKind.Refresh,
+            MaterialDesignThemes.Wpf.PackIconKind.SelectAll,
             MaterialDesignThemes.Wpf.PackIconKind.SpeakerMultiple,
             MaterialDesignThemes.Wpf.PackIconKind.StopCircleOutline,
             MaterialDesignThemes.Wpf.PackIconKind.TrashCanOutline,

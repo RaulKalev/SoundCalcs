@@ -51,7 +51,9 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   its label with what to enter (`FieldHint`); an octave-band table shows the first bad band on a line under it.
   The typed value stays as typed, and the Run checklist blocks until it is fixed.
 - The Speakers table shows each type's response preset and coverage model; the card under it edits the selected
-  type's response (dB) and datasheet coverage (°) per band, one field per band. The category list uses Revit's
+  type: speaker library, sensitivity and tap power (which calculate the SPL column), tilt of wall speakers, directivity
+  CSV, then response (dB) and datasheet coverage (°) per band, one field per band. The card scrolls inside itself so
+  the table keeps a few rows. The GLL profile is only listed for types that already have it, with a warning. The category list uses Revit's
   names (*Data Devices*, …).
 - The Run page opens with **Before you run**: the boundary and speakers the run will use, and warnings when they
   do not belong together (speakers outside the boundary, on another level, or picked in another project; boundary

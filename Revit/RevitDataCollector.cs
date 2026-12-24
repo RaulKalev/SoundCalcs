@@ -92,7 +92,8 @@ namespace SoundCalcs.Revit
                 LevelElevationM = levelElevM,
                 ElevationFromLevelM = posM.Z - levelElevM,
                 AbLine = abLine,
-                ModelAimDeg = SpeakerAim.HorizontalAngleDeg(facing)
+                ModelAimDeg = SpeakerAim.HorizontalAngleDeg(facing),
+                FamilyData = SpeakerFamilyData.FromParameters(ReadValues(fi).Concat(ReadValues(fi.Symbol)))
             };
 
             // Turn by any aim correction the user made in the viewer
@@ -102,6 +103,66 @@ namespace SoundCalcs.Revit
                 SpeakerAim.ApplyOffset(speaker);
             }
             return speaker;
+        }
+
+        /// <summary>
+        /// Every speaker of the category in the host model (<see cref="SpeakerFinder.IsSpeaker"/> tells speakers from
+        /// the category's other devices). <paramref name="otherDevices"/> counts the elements left out.
+        /// </summary>
+        public List<SpeakerInstance> FindSpeakers(BuiltInCategory category, ICollection<string> knownFamilies,
+            string abLineParameterName, out int otherDevices)
+        {
+            otherDevices = 0;
+            var isSpeaker = new Dictionary<int, bool>();
+            var ids = new List<int>();
+            using (var collector = new FilteredElementCollector(_doc))
+            {
+                foreach (FamilyInstance fi in collector.OfCategory(category).OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>())
+                {
+                    if (fi.Symbol == null || (fi.DesignOption != null && !fi.DesignOption.IsPrimary)) continue;
+                    // A part nested in another device is not a speaker of its own
+                    if (fi.SuperComponent?.Category != null && fi.SuperComponent.Category.Id == fi.Category?.Id) continue;
+
+                    int typeId = RevitCompat.GetIdValue(fi.Symbol.Id);
+                    if (!isSpeaker.TryGetValue(typeId, out bool yes))
+                    {
+                        string ifcType = fi.Symbol.get_Parameter(BuiltInParameter.IFC_EXPORT_PREDEFINEDTYPE_TYPE)?.AsString();
+                        isSpeaker[typeId] = yes = SpeakerFinder.IsSpeaker(fi.Symbol.Family?.Name, fi.Symbol.Name, ifcType, knownFamilies);
+                    }
+                    if (yes) ids.Add(RevitCompat.GetIdValue(fi.Id));
+                    else otherDevices++;
+                }
+            }
+            return CollectSpeakersById(ids, abLineParameterName);
+        }
+
+        /// <summary>
+        /// The element's text and number parameters for <see cref="SpeakerFamilyData"/>: powers in W, angles in degrees,
+        /// plain numbers as they are. Other quantities, Yes/No and empty parameters are left out.
+        /// </summary>
+        private static List<FamilyParameterValue> ReadValues(Element elem)
+        {
+            var values = new List<FamilyParameterValue>();
+            if (elem == null) return values;
+            foreach (Parameter p in elem.Parameters)
+            {
+                if (p?.Definition == null || !p.HasValue) continue;
+                var v = new FamilyParameterValue { Name = p.Definition.Name };
+                if (p.StorageType == StorageType.String) v.Text = p.AsString();
+                else if (p.StorageType == StorageType.Double)
+                {
+                    ForgeTypeId spec = p.Definition.GetDataType();
+                    if (spec == SpecTypeId.Angle)
+                        v.Number = UnitUtils.ConvertFromInternalUnits(p.AsDouble(), UnitTypeId.Degrees);
+                    else if (spec == SpecTypeId.ElectricalPower || spec == SpecTypeId.Wattage || spec == SpecTypeId.ApparentPower)
+                        v.Number = UnitUtils.ConvertFromInternalUnits(p.AsDouble(), UnitTypeId.Watts);
+                    else if (spec == SpecTypeId.Number) v.Number = p.AsDouble();
+                }
+                else if (p.StorageType == StorageType.Integer && p.Definition.GetDataType() == SpecTypeId.Int.Integer)
+                    v.Number = p.AsInteger();
+                if (!string.IsNullOrEmpty(v.Text) || v.Number != null) values.Add(v);
+            }
+            return values;
         }
 
         /// <summary>

@@ -39,6 +39,9 @@ namespace SoundCalcs.Domain
         /// </summary>
         public int SampleElementId => Instances.Count > 0 ? Instances[0].ElementId : -1;
 
+        /// <summary>What the Revit family said when the speakers were last read; null = nothing useful.</summary>
+        public SpeakerFamilyData FamilyData { get; set; }
+
         /// <summary>
         /// Profile mapping for this speaker type.
         /// </summary>

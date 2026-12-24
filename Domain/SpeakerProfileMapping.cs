@@ -1,8 +1,14 @@
+using System;
+
 namespace SoundCalcs.Domain
 {
     /// <summary>
     /// How the speaker directivity profile is sourced.
     /// </summary>
+    /// <remarks>
+    /// GllFile is only kept for projects made before it was withdrawn: GLL files can't be read, so it calculates a
+    /// generic 140° cone. The UI no longer offers it.
+    /// </remarks>
     public enum ProfileSourceType
     {
         SimpleOmni,
@@ -46,6 +52,28 @@ namespace SoundCalcs.Domain
         /// </summary>
         public double OnAxisSplDb { get; set; } = 90.0;
 
+        /// <summary>Datasheet sensitivity: dB at 1 m with 1 W. Null = <see cref="OnAxisSplDb"/> was typed.</summary>
+        public double? SensitivityDb { get; set; }
+
+        /// <summary>Power the speaker is tapped at, W. Null = unknown.</summary>
+        public double? TapPowerW { get; set; }
+
+        /// <summary>Whether <see cref="OnAxisSplDb"/> is calculated from the sensitivity and the tap power.</summary>
+        public bool LevelIsCalculated => SensitivityDb != null && TapPowerW > 0;
+
+        /// <summary>Recalculates <see cref="OnAxisSplDb"/> when both values are there: sensitivity + 10·log₁₀(W).</summary>
+        public void UpdateLevel()
+        {
+            if (LevelIsCalculated)
+                OnAxisSplDb = Math.Round(SensitivityDb.Value + 10 * Math.Log10(TapPowerW.Value), 1);
+        }
+
+        /// <summary>
+        /// Degrees a wall-mounted speaker of this type is tilted down from horizontal (negative = up). Other profiles
+        /// aim straight down and ignore it.
+        /// </summary>
+        public double TiltDownDeg { get; set; }
+
         // --- Simple Conical ---
         /// <summary>
         /// Half-angle of the coverage cone in degrees.
@@ -58,6 +86,21 @@ namespace SoundCalcs.Domain
         /// Negative value (e.g., -12 dB). Only used when ProfileSource == SimpleConical.
         /// </summary>
         public double OffAxisAttenuationDb { get; set; } = -12.0;
+
+        /// <summary>
+        /// Whether nothing acoustic was ever set for the type (the tap power and tilt say nothing about the product).
+        /// </summary>
+        public bool IsDefault
+        {
+            get
+            {
+                var d = new SpeakerProfileMapping();
+                return ProfileSource == d.ProfileSource && OnAxisSplDb == d.OnAxisSplDb && SensitivityDb == null
+                    && ConeHalfAngleDeg == d.ConeHalfAngleDeg && OffAxisAttenuationDb == d.OffAxisAttenuationDb
+                    && (SpectrumShapeByBand == null || Array.TrueForAll(SpectrumShapeByBand, v => v == 0))
+                    && CoverageAngleByBandDeg == null && string.IsNullOrEmpty(DirectivityFilePath) && string.IsNullOrEmpty(GllFilePath);
+            }
+        }
 
         // --- Per-band spectrum shape ---
         /// <summary>

@@ -126,13 +126,14 @@ namespace SoundCalcs.Report
             ProfileOmni = et ? "Ümarsuunaline" : "Omnidirectional";
             ProfileCone = et ? "Laekõlar (koonus)" : "Ceiling (cone)";
             ProfileWall = et ? "Seinakõlar" : "Wall-mounted";
-            ProfileGll = et ? "GLL fail" : "GLL file";
+            ProfileGll = et ? "Üldine koonus (GLL faili ei loeta)" : "Generic cone (GLL file not read)";
             ProfilePolar = et ? "polaartabel" : "polar table";
             Datasheet = et ? "andmeleht" : "datasheet";
             Id = "ID";
             Type = et ? "Tüüp" : "Type";
             Aim = et ? "Suund" : "Aim";
             Down = et ? "alla" : "down";
+            Up = et ? "üles" : "up";
             Line = et ? "Liin" : "Line";
             SpeakerTableNote = et
                 ? "X ja Y on projekti koordinaadid meetrites; kõrgus on korruse kohal. Suund 0° = +X, vastupäeva."
@@ -223,7 +224,7 @@ namespace SoundCalcs.Report
             Band, BackgroundNoise, Rt60, BandsCaption;
         public readonly string Walls, LineStyle, WallType, Stc, Surface, Height, Segments, Length, FullHeight, Obstacle, NoWalls;
         public readonly string SpeakerTypes, SpeakerPositions, FamilyType, Count, Profile, OnAxisLevel, Coverage, Response,
-            ProfileOmni, ProfileCone, ProfileWall, ProfileGll, ProfilePolar, Datasheet, Id, Type, Aim, Down, Line,
+            ProfileOmni, ProfileCone, ProfileWall, ProfileGll, ProfilePolar, Datasheet, Id, Type, Aim, Down, Up, Line,
             SpeakerTableNote, NoSpeakers;
         public readonly string RoomResults, Ceiling, Enclosure, Rt60Used, Estimated, Entered, Quantity, StiDistribution,
             CriteriaHeading, Criterion, Target, Value, ValueChart, ValueChartCaption, ValueChartCaptionAll, Contributions,

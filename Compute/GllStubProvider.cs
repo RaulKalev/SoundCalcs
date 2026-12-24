@@ -4,8 +4,8 @@ using SoundCalcs.Domain;
 namespace SoundCalcs.Compute
 {
     /// <summary>
-    /// Stub GLL provider. Returns approximate directivity until real GLL parsing
-    /// is implemented. Behaves like a wide conical pattern for MVP.
+    /// Stands in for GLL files, which can't be read: a generic 140° cone. Only projects that still have the
+    /// withdrawn GLL profile get here, and the run checklist warns about it.
     /// </summary>
     public class GllStubProvider : ISpeakerDirectivityProvider
     {

@@ -24,6 +24,7 @@ namespace SoundCalcs.UI
         internal Grid RootGrid = null, SpeakersPage = null;
         internal ColumnDefinition SidebarColumn = null, PageColumn = null;
         internal TextBlock DocumentTitleText = null, ThemeText = null, PageTitleText = null, PageSubtitleText = null;
+        internal Border SpeakerCard = null;
         internal PackIcon ThemeIcon = null, MaximizeIcon = null;
         internal Button ThemeButton = null, MaximizeButton = null;
         internal RadioButton NavModel = null, NavSpeakers = null, NavRoom = null, NavRun = null, NavResults = null;

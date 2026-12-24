@@ -70,6 +70,12 @@ namespace SoundCalcs.Domain
 
         /// <summary>Speakers that keep an aim correction made in the viewer.</summary>
         public int AimsKept { get; set; }
+
+        /// <summary>Types whose settings changed because their family's data did.</summary>
+        public int FamilyUpdates { get; set; }
+
+        /// <summary>New types that got their data from the speaker library.</summary>
+        public int FromLibrary { get; set; }
     }
 
     /// <summary>
@@ -83,14 +89,15 @@ namespace SoundCalcs.Domain
 
         /// <summary>
         /// Rebuilds the speaker groups from <paramref name="fresh"/> (the speakers as read from the model now).
-        /// Each type keeps the settings of its current group, else of <paramref name="savedMappings"/>, else
-        /// defaults. A speaker the model has no aim correction for keeps the one it had in the list, and so do the
+        /// Each type keeps the settings of its current group, else of <paramref name="savedMappings"/>; a type without
+        /// (or with only default) settings starts from <paramref name="library"/> or its family's data. A speaker the model has no aim correction for keeps the one it had in the list, and so do the
         /// speakers in <paramref name="listAimWins"/> (aimed since the model was last written).
         /// <paramref name="wantedIds"/> are the speakers that should be there; those not in
         /// <paramref name="fresh"/> are reported missing.
         /// </summary>
         public static SpeakerSyncResult MergeSpeakers(IEnumerable<SpeakerTypeGroup> current, IEnumerable<SpeakerInstance> fresh,
-            IEnumerable<int> wantedIds, IEnumerable<SpeakerProfileMapping> savedMappings, ICollection<int> listAimWins = null)
+            IEnumerable<int> wantedIds, IEnumerable<SpeakerProfileMapping> savedMappings, ICollection<int> listAimWins = null,
+            IEnumerable<SpeakerLibraryEntry> library = null)
         {
             var currentGroups = (current ?? Enumerable.Empty<SpeakerTypeGroup>()).ToList();
             var oldById = new Dictionary<int, SpeakerInstance>();
@@ -134,10 +141,29 @@ namespace SoundCalcs.Domain
                     result.MissingIds.Add(id);
 
             var mappings = (savedMappings ?? Enumerable.Empty<SpeakerProfileMapping>()).ToList();
-            result.Groups = GroupByType(instances, typeKey =>
-                currentGroups.FirstOrDefault(g => g.TypeKey == typeKey)?.Mapping
-                ?? mappings.FirstOrDefault(m => m.TypeKey == typeKey)
-                ?? new SpeakerProfileMapping { TypeKey = typeKey });
+            result.Groups = GroupByType(instances, typeKey => null);
+            foreach (SpeakerTypeGroup g in result.Groups)
+            {
+                SpeakerTypeGroup old = currentGroups.FirstOrDefault(c => c.TypeKey == g.TypeKey);
+                SpeakerProfileMapping known = old?.Mapping ?? mappings.FirstOrDefault(m => m.TypeKey == g.TypeKey);
+                if (known == null || known.IsDefault)
+                {
+                    SpeakerProfileMapping start = SpeakerFamilyData.StartMapping(g.TypeKey, g.FamilyData, library, out SpeakerLibraryEntry used);
+                    start.TiltDownDeg = known?.TiltDownDeg ?? 0;
+                    if (known?.TapPowerW != null && known.TapPowerW != old?.FamilyData?.PowerW)
+                    {
+                        start.TapPowerW = known.TapPowerW;   // entered by the user
+                        start.UpdateLevel();
+                    }
+                    g.Mapping = start;
+                    if (used != null) result.FromLibrary++;
+                }
+                else
+                {
+                    g.Mapping = SpeakerFamilyData.Follow(known, old?.FamilyData, g.FamilyData);
+                    if (g.Mapping != known) result.FamilyUpdates++;
+                }
+            }
             return result;
         }
 
@@ -151,8 +177,11 @@ namespace SoundCalcs.Domain
                 .Select(g =>
                 {
                     string[] parts = g.Key.Split(new[] { " : " }, StringSplitOptions.None);
+                    SpeakerFamilyData family = SpeakerFamilyData.Combine(g.Select(s => s.FamilyData));
+                    foreach (SpeakerInstance s in g) s.FamilyData = null;
                     return new SpeakerTypeGroup
                     {
+                        FamilyData = family,
                         TypeKey = g.Key,
                         FamilyName = parts.Length > 0 ? parts[0] : g.Key,
                         TypeName = parts.Length > 1 ? parts[1] : "",
