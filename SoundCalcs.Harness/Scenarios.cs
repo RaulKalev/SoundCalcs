@@ -120,6 +120,7 @@ namespace SoundCalcs.Harness
                 ScreenDiffraction(),
                 TwoRooms(),
                 SelectedRoom(),
+                OpenOutline(),
                 DirectivityData(),
                 ReverberantRoom(),
                 RoomShape(),
@@ -936,6 +937,52 @@ namespace SoundCalcs.Harness
                     });
                     ctx.Assert("the Run checklist says one room is calculated", pre.Any(i => i.IsOk && i.Title == "Calculating one room"),
                         string.Join("; ", pre.Select(i => i.Title)));
+                }
+            };
+        }
+
+        // -----------------------------------------------------------------
+        // 5e3. A building whose outer wall lines don't close
+        // -----------------------------------------------------------------
+        static Scenario OpenOutline()
+        {
+            WallSpec Wall(double x1, double y1, double x2, double y2) =>
+                new WallSpec { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, WallType = "concrete_200" };
+            var spec = new ScenarioSpec
+            {
+                Name = "open_outline",
+                Description = "L-shaped 192 m² building whose outer wall lines don't close, as walls detected from an " +
+                              "IFC link: two wall layers ending 0.4 m apart side by side, a 3 m glass front that wasn't " +
+                              "detected and a 1.5 m wing wall. The boundary must still follow the building: no listener " +
+                              "points in the notch outside it, and the bridged gaps add no walls.",
+                Walls =
+                {
+                    Wall(0, 0, 4, 0), Wall(7, 0, 16, 0), Wall(16, 0, 16, 8), Wall(16, 8, 8, 8), Wall(8, 8, 8, 16),
+                    Wall(8, 16, 4, 16), Wall(4, 15.6, 0, 15.6), Wall(0, 16, 0, 0), Wall(16, 4, 17.5, 4)
+                },
+                Speakers =
+                {
+                    new SpeakerSpec { X = 4, Y = 4, HeightM = 3.0, Profile = ScenarioSpec.Cone(90, 60, -12) },
+                    new SpeakerSpec { X = 12, Y = 4, HeightM = 3.0, Profile = ScenarioSpec.Cone(90, 60, -12) },
+                    new SpeakerSpec { X = 4, Y = 12, HeightM = 3.0, Profile = ScenarioSpec.Cone(90, 60, -12) }
+                }
+            };
+
+            return new Scenario
+            {
+                Spec = spec,
+                Checks = (run, ctx) =>
+                {
+                    ctx.Near("the boundary is the building, not the convex hull (224 m²)",
+                        run.Input.Rooms.Sum(r => r.EffectiveAreaM2), 192, 3, " m²");
+                    var pts = run.Input.Receivers;
+                    int outside = pts.Count(r => r.Position.X > 8 && r.Position.Y > 8);
+                    ctx.Assert("no listener points in the notch outside the building", outside == 0 && pts.Count > 0,
+                        $"{outside} of {pts.Count} points outside");
+                    ctx.Assert("points right behind the undetected glass front",
+                        pts.Any(r => r.Position.X > 4 && r.Position.X < 7 && r.Position.Y < 1), "");
+                    ctx.Assert("bridged gaps add no walls", run.Input.Walls.Count == run.Spec.Walls.Count,
+                        $"{run.Input.Walls.Count} walls, {run.Spec.Walls.Count} drawn");
                 }
             };
         }

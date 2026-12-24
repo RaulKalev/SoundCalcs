@@ -166,6 +166,55 @@ namespace SoundCalcs.Tests
             Assert.Equal(80, new RoomPolygon { Vertices = JobInputBuilder.BoundaryFromWalls(w) }.Area, 6);
         }
 
+        /// <summary>
+        /// The 192 m² L-shaped building with its outer wall in pieces whose lines don't meet: the top wall in two
+        /// layers 0.4 m apart, and an opening of <paramref name="gapM"/> in the bottom wall.
+        /// </summary>
+        static List<WallSegment2D> OpenLShape(double gapM) => new List<WallSegment2D>
+        {
+            W(0, 0, 4, 0), W(4 + gapM, 0, 16, 0), W(16, 0, 16, 8), W(16, 8, 8, 8), W(8, 8, 8, 16),
+            W(8, 16, 4, 16), W(4, 15.6, 0, 15.6), W(0, 16, 0, 0)
+        };
+
+        [Theory]
+        [InlineData(0.0)]    // only the wall layers side by side
+        [InlineData(0.9)]    // a door
+        [InlineData(3.0)]    // a glass front that wasn't detected
+        public void Boundary_OfABuildingWithGapsInItsOuterWall_IsStillItsOutline(double gapM)
+        {
+            foreach (double angle in new[] { 0, 0.6 })
+            {
+                var walls = Transform(OpenLShape(gapM), angle, 500, -300);
+                var b = new RoomPolygon { Vertices = JobInputBuilder.BoundaryFromWalls(walls) };
+                Assert.InRange(b.Area, 189, 193);
+                Assert.False(b.ContainsPoint(Rot(new Vec2(12, 12), angle, 500, -300)));   // the notch is outside
+                Assert.True(b.ContainsPoint(Rot(new Vec2(5, 0.5), angle, 500, -300)));    // behind the opening
+            }
+        }
+
+        [Fact]
+        public void Boundary_BridgedGaps_StayOpenForTheRooms()
+        {
+            Assert.Empty(RoomDetector.DetectRooms(OpenLShape(3), 0));
+        }
+
+        [Fact]
+        public void Boundary_IgnoresShortWallsStickingOut()
+        {
+            var w = OpenLShape(0);
+            w.Add(W(16, 4, 17.5, 4));   // a 1.5 m wing wall
+            var b = new RoomPolygon { Vertices = JobInputBuilder.BoundaryFromWalls(w) };
+            Assert.InRange(b.Area, 189, 194);
+            Assert.False(b.ContainsPoint(new Vec2(12, 12)));
+        }
+
+        [Fact]
+        public void Boundary_WithAWideOpening_IsTheHull()
+        {
+            var w = OpenLShape(6);
+            Assert.Equal(224, new RoomPolygon { Vertices = JobInputBuilder.BoundaryFromWalls(w) }.Area, 6);
+        }
+
         [Fact]
         public void BoundaryFromWallGroups_IsTheWallsOutline_OnTheirFloor_IgnoringOpenings()
         {
