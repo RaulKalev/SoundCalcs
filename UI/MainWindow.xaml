@@ -2713,7 +2713,7 @@
                                                 Click="VisualizeInOwnView_Click"
                                                 IsEnabled="{Binding HasResults}"
                                                 Style="{StaticResource Button.Plain}"
-                                                ToolTip="Copy the active plan into a view only for this result, without a view template, and draw it there. The next time the same view is used again.">
+                                                ToolTip="Copy the active plan with its details into a view only for this result, without a view template, and draw it there. The next time the same view is used again.">
                                                 Draw in new view
                                             </Button>
                                             <Button

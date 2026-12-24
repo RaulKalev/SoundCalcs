@@ -120,19 +120,22 @@ namespace SoundCalcs.Visualization
             using (var both = new TransactionGroup(doc, "SoundCalcs: Render Heatmap in a New View"))
             {
                 both.Start();
-                view = OwnView(doc, from, name);
+                view = OwnView(doc, from, name, out string missing);
                 string note = Render(doc, view, drawing);
                 both.Assimilate();
-                return note;
+                return missing ?? note;
             }   // rolls back when it was not assimilated
         }
 
         /// <summary>
         /// The view of its own for a result: a copy of a plan without its view template, so pictures can be shown and the
-        /// original stays as it is. Made once for a level and used again by its name.
+        /// original stays as it is. What was placed in that plan only comes along: often the building's drawing is a DWG there, and
+        /// without it nobody could tell the rooms apart. Made once for a level and used again by its name.
+        /// <paramref name="missing"/> says what could not be copied, else it is null.
         /// </summary>
-        private static ViewPlan OwnView(Document doc, View from, string name)
+        private static ViewPlan OwnView(Document doc, View from, string name, out string missing)
         {
+            missing = null;
             if (!(from is ViewPlan))
                 throw new InvalidOperationException("Open the floor or ceiling plan to copy and try again.");
             name = string.Join(" ", name.Split(new[] { '\\', ':', '{', '}', '[', ']', '|', ';', '<', '>', '?', '`', '~' }, StringSplitOptions.RemoveEmptyEntries)).Trim();
@@ -147,12 +150,15 @@ namespace SoundCalcs.Visualization
                 if (same.FirstOrDefault(v => v is ViewPlan && !v.IsTemplate && v.ViewType == from.ViewType && Equals(v.GenLevel?.Id, from.GenLevel?.Id)) is ViewPlan old) return old;
                 free = $"{name} ({n})";
             }
-            if (!from.CanViewBeDuplicated(ViewDuplicateOption.Duplicate))
+            ViewDuplicateOption how = from.CanViewBeDuplicated(ViewDuplicateOption.WithDetailing) ? ViewDuplicateOption.WithDetailing : ViewDuplicateOption.Duplicate;
+            if (!from.CanViewBeDuplicated(how))
                 throw new InvalidOperationException("Revit cannot copy this view. Open another floor or ceiling plan and try again.");
             using (Transaction tx = new Transaction(doc, "SoundCalcs: Result View"))
             {
                 tx.Start();
-                var view = (ViewPlan)doc.GetElement(from.Duplicate(ViewDuplicateOption.Duplicate));
+                var view = (ViewPlan)doc.GetElement(from.Duplicate(how));
+                ClearOldRegions(doc, view);   // a result drawn in the plan came along too
+                missing = CopyDrawings(doc, from, view);
                 view.ViewTemplateId = ElementId.InvalidElementId;
                 view.Name = free;
                 if (view.AreModelCategoriesHidden) view.AreModelCategoriesHidden = false;
@@ -160,6 +166,36 @@ namespace SoundCalcs.Visualization
                 if (view.GetCategoryHidden(pictures) && view.CanCategoryBeHidden(pictures)) view.SetCategoryHidden(pictures, false);
                 tx.Commit();
                 return view;
+            }
+        }
+
+        /// <summary>
+        /// Makes sure that the CAD drawings placed in one view only are in its copy too. Returns a note for the user when some are not.
+        /// </summary>
+        private static string CopyDrawings(Document doc, View from, View to)
+        {
+            List<Element> In(View view)
+            {
+                using (var coll = new FilteredElementCollector(doc).OwnedByView(view.Id).OfClass(typeof(ImportInstance))) return coll.ToList();
+            }
+            var copied = new HashSet<ElementId>(In(to).Select(d => d.GetTypeId()));
+            List<ElementId> left = In(from).Where(d => !copied.Contains(d.GetTypeId())).Select(d => d.Id).ToList();
+            if (left.Count == 0) return null;
+            using (var step = new SubTransaction(doc))
+            {
+                try
+                {
+                    step.Start();
+                    ElementTransformUtils.CopyElements(from, left, to, Transform.Identity, new CopyPasteOptions());
+                    step.Commit();
+                    return null;
+                }
+                catch (Exception ex)
+                {
+                    if (step.GetStatus() == TransactionStatus.Started) step.RollBack();
+                    IO.FileLogger.Log($"{left.Count} CAD drawing(s) of view '{from.Name}' not copied: {ex.Message}");
+                    return $"The new view does not show the CAD drawing of '{from.Name}': copy it there with Paste > Aligned to Selected Views";
+                }
             }
         }
 

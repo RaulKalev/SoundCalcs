@@ -127,7 +127,8 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
     grey with a mark, a word and what it misses; strong red where points are below a limit). Rooms carry their name and
     range or verdict when they fit.
   - In Revit the plan and its legend are two pictures. *Draw in new view* copies the active plan into a view only for the
-    result, without a view template, because templates often hide pictures; the same view is used the next time.
+    result, without a view template, because templates often hide pictures; the same view is used the next time. The copy
+    takes along what was placed in that plan only (tags, text, a DWG of the building): without it nobody could tell the rooms.
 - The plan viewer follows the appearance (canvas, walls, legend and text colours come from the `Viewer.*` keys).
   Its tools (Fit, Probe, Clear pins, and after a separator the four displays) are icon buttons on one floating bar, top
   left, clear of the legend; Probe and the chosen display show the accent fill. *Fit* leaves room for the legend.
