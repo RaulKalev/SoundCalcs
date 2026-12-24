@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using Autodesk.Revit.UI;
 using SoundCalcs.UI.Shortcuts;
 using SoundCalcs.UI.ViewModels;
@@ -407,7 +408,7 @@ namespace SoundCalcs.UI
 
         private void RefreshLayout_Click(object sender, RoutedEventArgs e)
         {
-            WhileBusy("Reading the walls again", "Revit waits meanwhile.", _vm.RefreshLayoutFromModel);
+            WhileBusy("Reading the walls again", "The first time can take a minute. Revit waits meanwhile.", _vm.RefreshLayoutFromModel);
         }
 
         /// <summary>
@@ -416,20 +417,55 @@ namespace SoundCalcs.UI
         /// </summary>
         private void WhileBusy(string what, string hint, Action work)
         {
+            if (_busy) return;   // the wait below lets keys through
+            _busy = true;
             BusyText.Text = what;
             BusyHint.Text = hint;
             BusyCover.Visibility = Visibility.Visible;
             Mouse.OverrideCursor = Cursors.Wait;
             try
             {
-                // Everything more urgent than this is done first: layout and drawing, but no clicks
-                Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+                WaitUntilDrawn();
                 work();
             }
             finally
             {
                 BusyCover.Visibility = Visibility.Collapsed;
                 Mouse.OverrideCursor = null;
+                _busy = false;
+            }
+        }
+
+        private bool _busy;
+
+        /// <summary>
+        /// Returns once what was just changed is on the screen. An empty Dispatcher.Invoke is not enough: while something
+        /// is animated, such as the button under the mouse, WPF puts the next frame off and the invoke comes back first.
+        /// </summary>
+        private static void WaitUntilDrawn()
+        {
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            var limit = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Send)
+                { Interval = TimeSpan.FromMilliseconds(300) };
+            limit.Tick += (s, e) => frame.Continue = false;
+            TimeSpan last = TimeSpan.MinValue;
+            int frames = 0;
+            EventHandler rendering = (s, e) =>
+            {
+                TimeSpan time = ((RenderingEventArgs)e).RenderingTime;   // can be raised more than once for a frame
+                if (time != last && ++frames > 2) frame.Continue = false;
+                last = time;
+            };
+            CompositionTarget.Rendering += rendering;
+            limit.Start();
+            try
+            {
+                System.Windows.Threading.Dispatcher.PushFrame(frame);
+            }
+            finally
+            {
+                limit.Stop();
+                CompositionTarget.Rendering -= rendering;
             }
         }
 
