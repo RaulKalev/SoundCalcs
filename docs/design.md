@@ -60,6 +60,15 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   it holds the selected walls' R (dB) per octave band: the type's typical values until one is typed or *Paste* reads
   them from the clipboard (octaves, or 1/3 octaves that are combined). *Use type values* and choosing a wall type go
   back to the type's; *Paste* and *Use type values* offer Undo.
+- **Update automatically** (Speakers page, first row of the card) and **Calculate automatically** (Run page, under the
+  progress bar) are the user's choices for every project on the computer and start off. The first follows the listed speakers of
+  the model: moved, turned, given another type, deleted, and back again after Undo. New speakers are still added with *Pick* or
+  *All in boundary*. The rows stay in place, so an edit going on and the plan's zoom are not disturbed. The second runs the
+  shown area in Full quality after a quiet moment whenever its results no longer match its inputs. It never asks and never
+  blocks: a new change, another area or the user's own action ends it, and one the user cancels does not start again until
+  something changes. Its messages don't take an Undo away. Logic: `MainViewModel.Automatic.cs`, `Domain/AutomaticRuns.cs`,
+  `ModelSync.SameSpeakers` (unit tested), `Revit/ModelWatcher.cs`.
+- A field that waits for the end of typing is written when it loses the focus, on Enter, and when the window is left for Revit.
 - The Speakers table shows each type's response preset and coverage model; the card under it edits the selected
   type: speaker library, sensitivity and tap power (which calculate the SPL column), tilt of wall speakers, directivity
   CSV, then response (dB) and datasheet coverage (°) per band, one field per band. The card scrolls inside itself so

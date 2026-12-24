@@ -55,6 +55,16 @@ namespace SoundCalcs.Tests
         static void AssertLeft(params string[] ids) => Assert.Equal(ids.OrderBy(i => i, StringComparer.Ordinal), Left());
 
         [Fact]
+        public void DeletingOneRun_LeavesTheOthers()
+        {
+            string first = Run(2, null), second = Run(1, null);
+            JobSerializer.Delete(first);
+            JobSerializer.Delete(first);     // already gone
+            JobSerializer.Delete(null);
+            AssertLeft(second);
+        }
+
+        [Fact]
         public void DeletesOldRunsThatALaterRunReplaced()
         {
             var area = new AnalysisArea();

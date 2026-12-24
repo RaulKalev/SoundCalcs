@@ -193,8 +193,8 @@ namespace SoundCalcs.UI.ViewModels
 
         private void ApplyModelRooms(List<RoomRowViewModel> rows, List<ModelRoomInfo> found, string areaId, bool quiet)
         {
-            // Another area was opened, or a calculation started with the old values, in the meantime
-            if (_project?.ActiveArea?.Id != areaId || _isRunning)
+            // Another area was opened, or the user started a calculation with the old values, in the meantime
+            if (_project?.ActiveArea?.Id != areaId || IsUserRun)
             {
                 if (!quiet) StatusMessage = "The ceiling heights were not taken over: the area changed or a calculation is running. Read them again.";
                 return;

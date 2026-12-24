@@ -48,6 +48,12 @@ namespace SoundCalcs.IO
         /// </summary>
         public bool LegacyLayoutMigrated { get; set; }
 
+        /// <summary>The speaker list follows the model by itself.</summary>
+        public bool FollowSpeakers { get; set; }
+
+        /// <summary>The shown area is calculated again by itself after a change.</summary>
+        public bool CalculateAutomatically { get; set; }
+
         /// <summary>Whether the layout fields hold anything (a boundary, walls or speakers).</summary>
         [JsonIgnore]
         public bool HasLegacyLayout =>

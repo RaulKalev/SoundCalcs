@@ -81,6 +81,10 @@ namespace SoundCalcs.UI.ViewModels
         public string FamilyName => _group.FamilyName;
         public string TypeName => _group.TypeName;
         public int Count => _group.Count;
+
+        /// <summary>The type's speakers. The plan is drawn again when they change.</summary>
+        public IReadOnlyList<SpeakerInstance> Instances => _group.Instances;
+
         public int SampleElementId => _group.SampleElementId;
 
         public string LevelName
@@ -300,6 +304,19 @@ namespace SoundCalcs.UI.ViewModels
         {
             _group.Mapping.TypeKey = _group.TypeKey;
             return _group.Mapping;
+        }
+
+        /// <summary>
+        /// Takes over the type's speakers and family data as they were read from the model again. The row stays, and so does a
+        /// value being typed in it; its settings are replaced only when the family's data changed them.
+        /// </summary>
+        public void Update(SpeakerTypeGroup fresh)
+        {
+            _group.Instances = fresh.Instances;
+            _group.FamilyData = fresh.FamilyData;
+            if (!ReferenceEquals(fresh.Mapping, _group.Mapping)) ApplyMapping(fresh.Mapping);
+            foreach (string name in new[] { nameof(Count), nameof(SampleElementId), nameof(LevelName), nameof(FamilyDataText), nameof(Instances) })
+                OnPropertyChanged(name);
         }
 
         /// <summary>
