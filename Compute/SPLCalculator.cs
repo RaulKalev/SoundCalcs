@@ -58,6 +58,15 @@ namespace SoundCalcs.Compute
         /// <summary>Speakers within this distance of the ceiling are flush-mounted: no ceiling image.</summary>
         private const double FlushMountToleranceM = 0.10;
 
+        /// <summary>Receivers are handled in square tiles of this size; each tile first lists the reflections that can reach it.</summary>
+        private const double TileSizeM = 2.0;
+
+        /// <summary>
+        /// Tests only: check every reflection at every receiver against every wall. The results are the same either
+        /// way; the shortcuts only leave out reflections and walls that these checks would rule out one by one.
+        /// </summary>
+        internal bool CheckEverything { get; set; }
+
         /// <summary>D50 and C80 early/late split times in seconds.</summary>
         private const double Split50S = 0.050;
         private const double Split80S = 0.080;
@@ -101,6 +110,7 @@ namespace SoundCalcs.Compute
             // Collinear pieces of one wall overlap at their joints (each end is extended): a ray through a joint
             // would pay the wall's TL twice
             var walls = JobInputBuilder.RemoveCollinearOverlaps(input.Walls ?? new List<ComputeWall>());
+            var wallTree = CheckEverything ? new WallTree(walls, int.MaxValue) : new WallTree(walls);
             int numBands = OctaveBands.Count;
             int numSources = input.Sources.Count;
             double[] modFreqs = OctaveBands.ModulationFrequencies;
@@ -277,6 +287,7 @@ namespace SoundCalcs.Compute
 
             bool isDraft = input.Quality == CalculationQuality.Draft;
             var imageSources = new List<ImageSource>();
+            var litRegions = new List<LitRegion>();   // where each image's reflection can be heard, same order
             for (int s = 0; s < numSources; s++)
             {
                 Vec2 srcXY = new Vec2(input.Sources[s].Position.X, input.Sources[s].Position.Y);
@@ -298,6 +309,7 @@ namespace SoundCalcs.Compute
                         FirstWallIndex = -1,
                         ReflectionCoeffByBand = coeffs
                     });
+                    litRegions.Add(CheckEverything ? LitRegion.Everywhere : LitRegion.Through(mirrored, walls[w]));
                 }
             }
 
@@ -307,7 +319,9 @@ namespace SoundCalcs.Compute
                 int firstOrderCount = imageSources.Count;
                 for (int i = 0; i < firstOrderCount; i++)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     ImageSource img1 = imageSources[i];
+                    LitRegion lit1 = litRegions[i];
                     ComputeWall w1 = walls[img1.WallIndex];
                     Vec2 d1 = w1.End - w1.Start;
                     double imageSide = Vec2.Cross(d1, img1.ImagePos - w1.Start);
@@ -319,6 +333,9 @@ namespace SoundCalcs.Compute
                         // would reject every receiver anyway)
                         if (Vec2.Cross(d1, walls[w].Start - w1.Start) * imageSide > 1e-9 &&
                             Vec2.Cross(d1, walls[w].End - w1.Start) * imageSide > 1e-9) continue;
+                        // Only the part of the second wall that the first bounce reaches can reflect it on (most
+                        // pairs of walls on a large floor don't see each other at all)
+                        if (!lit1.TryClip(walls[w], out double litFrom, out double litTo)) continue;
 
                         Vec2 mirrored2 = ReflectPointAcrossSegment(img1.ImagePos, walls[w].Start, walls[w].End);
                         if (double.IsNaN(mirrored2.X)) continue;
@@ -336,10 +353,12 @@ namespace SoundCalcs.Compute
                             FirstImagePos = img1.ImagePos,
                             ReflectionCoeffByBand = coeffs2
                         });
+                        litRegions.Add(CheckEverything ? LitRegion.Everywhere : LitRegion.Through(mirrored2, walls[w], litFrom, litTo));
                     }
                 }
             }
             var imageSourceArray = imageSources.ToArray();
+            var litRegionArray = litRegions.ToArray();
 
             // --- Ceiling and floor image sources (Full quality) ---
             var horizImages = new List<HorizontalImageSource>();
@@ -450,11 +469,12 @@ namespace SoundCalcs.Compute
                 ThreadPool.SetMinThreads(cpuCount, prevIO);
 
             Parallel.ForEach(
-                Partitioner.Create(0, totalReceivers, Math.Max(1, totalReceivers / (cpuCount * 4))),
+                Partitioner.Create(ReceiverTiles(input.Receivers), EnumerablePartitionerOptions.NoBuffering),
                 new ParallelOptions { CancellationToken = cancellationToken, MaxDegreeOfParallelism = -1 },
-                range =>
+                tile =>
             {
-                for (int ri = range.Item1; ri < range.Item2; ri++)
+                int[] reachingImages = ImagesReaching(tile, input.Receivers, litRegionArray);
+                foreach (int ri in tile)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     ReceiverPoint receiver = input.Receivers[ri];
@@ -495,7 +515,7 @@ namespace SoundCalcs.Compute
                         Vec2 srcXY0 = srcPlan[s];
                         var hits = new List<int>(2);
                         directTl[s] = new double[numBands];
-                        double stc = SumWallStc(srcXY0, recvXY, source.Position.Z, recvPos.Z, walls, -1, -1, hits, directTl[s]);
+                        double stc = SumWallStc(srcXY0, recvXY, source.Position.Z, recvPos.Z, wallTree, -1, -1, hits, directTl[s]);
                         if (stc > 0) Interlocked.Increment(ref wallHitReceivers);
 
                         // Unobstructed paths passing just clear of an edge (a free wall end or the top
@@ -553,8 +573,8 @@ namespace SoundCalcs.Compute
                                     pathLen = Math.Sqrt(planLen * planLen + dzv * dzv);
                                     double zEdge = source.Position.Z + dzv * legA / planLen;
                                     // The legs must not be blocked by other walls
-                                    if (SumWallStc(srcXY0, e2, source.Position.Z, zEdge, walls, wi, -1, null) > 0 ||
-                                        SumWallStc(e2, recvXY, zEdge, recvPos.Z, walls, wi, -1, null) > 0)
+                                    if (SumWallStc(srcXY0, e2, source.Position.Z, zEdge, wallTree, wi, -1, null) > 0 ||
+                                        SumWallStc(e2, recvXY, zEdge, recvPos.Z, wallTree, wi, -1, null) > 0)
                                         continue;
                                     toEdge = new Vec3(e2.X - srcXY0.X, e2.Y - srcXY0.Y, zEdge - source.Position.Z);
                                 }
@@ -587,9 +607,9 @@ namespace SoundCalcs.Compute
                     }
 
                     // --- Wall reflections (image sources) ---
-                    for (int r = 0; r < imageSourceArray.Length; r++)
+                    foreach (int r in reachingImages)
                     {
-                        ImageSource img = imageSourceArray[r];
+                        ref ImageSource img = ref imageSourceArray[r];
                         if (useLattice[img.SourceIndex]) continue;
                         ComputeSource source = input.Sources[img.SourceIndex];
                         Vec2 srcXY = srcPlan[img.SourceIndex];
@@ -602,8 +622,6 @@ namespace SoundCalcs.Compute
                         double tLast = SegmentIntersectT(img.ImagePos, imgToRecv, walls[img.WallIndex].Start, walls[img.WallIndex].End);
                         if (tLast <= 0.0 || tLast >= 1.0) continue;
                         Vec2 lastPt = img.ImagePos + imgToRecv * tLast;
-                        // A bounce inside another wall (where a partition meets the reflecting wall) is no reflection
-                        if (InsideOtherWall(lastPt, walls, img.WallIndex, img.FirstWallIndex)) continue;
 
                         // Heights along the unfolded path: linear in plan distance from the source
                         double dz = recvPos.Z - source.Position.Z;
@@ -623,22 +641,25 @@ namespace SoundCalcs.Compute
                                 walls[img.FirstWallIndex].Start, walls[img.FirstWallIndex].End);
                             if (tFirst <= 0.0 || tFirst >= 1.0) continue;
                             firstPt = img.FirstImagePos + d1 * tFirst;
-                            if (InsideOtherWall(firstPt, walls, img.WallIndex, img.FirstWallIndex)) continue;
+                            // A bounce inside another wall (where a partition meets the reflecting wall) is no reflection
+                            if (InsideOtherWall(lastPt, wallTree, img.WallIndex, img.FirstWallIndex)) continue;
+                            if (InsideOtherWall(firstPt, wallTree, img.WallIndex, img.FirstWallIndex)) continue;
                             double zFirst = ZAt(Vec2.Distance(srcXY, firstPt));
                             if (!BelowTop(walls[img.FirstWallIndex], zFirst)) continue;
 
                             // Bounce points lie on the reflecting walls (excluded by index), so the
                             // legs aren't trimmed there: a wall right next to a bounce point still blocks.
                             Array.Clear(imageTl, 0, numBands);
-                            otherStc = SumWallStc(srcXY, firstPt, zSrc, zFirst, walls, img.FirstWallIndex, img.WallIndex, null, imageTl, true, false)
-                                     + SumWallStc(firstPt, lastPt, zFirst, zLast, walls, img.FirstWallIndex, img.WallIndex, null, imageTl, false, false)
-                                     + SumWallStc(lastPt, recvXY, zLast, recvPos.Z, walls, img.FirstWallIndex, img.WallIndex, null, imageTl, false, true);
+                            otherStc = SumWallStc(srcXY, firstPt, zSrc, zFirst, wallTree, img.FirstWallIndex, img.WallIndex, null, imageTl, true, false)
+                                     + SumWallStc(firstPt, lastPt, zFirst, zLast, wallTree, img.FirstWallIndex, img.WallIndex, null, imageTl, false, false)
+                                     + SumWallStc(lastPt, recvXY, zLast, recvPos.Z, wallTree, img.FirstWallIndex, img.WallIndex, null, imageTl, false, true);
                         }
                         else
                         {
+                            if (InsideOtherWall(lastPt, wallTree, img.WallIndex, img.FirstWallIndex)) continue;
                             Array.Clear(imageTl, 0, numBands);
-                            otherStc = SumWallStc(srcXY, lastPt, zSrc, zLast, walls, img.WallIndex, -1, null, imageTl, true, false)
-                                     + SumWallStc(lastPt, recvXY, zLast, recvPos.Z, walls, img.WallIndex, -1, null, imageTl, false, true);
+                            otherStc = SumWallStc(srcXY, lastPt, zSrc, zLast, wallTree, img.WallIndex, -1, null, imageTl, true, false)
+                                     + SumWallStc(lastPt, recvXY, zLast, recvPos.Z, wallTree, img.WallIndex, -1, null, imageTl, false, true);
                         }
 
                         // Unfolded path length in 3D: plan length plus the height difference
@@ -926,6 +947,30 @@ namespace SoundCalcs.Compute
             return bd;
         }
 
+        /// <summary>The receivers (as indices) grouped into square tiles of <see cref="TileSizeM"/>.</summary>
+        private static List<int[]> ReceiverTiles(List<ReceiverPoint> receivers) =>
+            Enumerable.Range(0, receivers.Count)
+                .GroupBy(i => (Math.Floor(receivers[i].Position.X / TileSizeM), Math.Floor(receivers[i].Position.Y / TileSizeM)))
+                .Select(g => g.ToArray())
+                .ToList();
+
+        /// <summary>The images whose reflection can reach some receiver of the tile, in order.</summary>
+        private static int[] ImagesReaching(int[] tile, List<ReceiverPoint> receivers, LitRegion[] litRegions)
+        {
+            double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+            foreach (int i in tile)
+            {
+                Vec3 p = receivers[i].Position;
+                minX = Math.Min(minX, p.X); maxX = Math.Max(maxX, p.X);
+                minY = Math.Min(minY, p.Y); maxY = Math.Max(maxY, p.Y);
+            }
+            Vec2 min = new Vec2(minX, minY), max = new Vec2(maxX, maxY);
+            var reaching = new List<int>();
+            for (int i = 0; i < litRegions.Length; i++)
+                if (litRegions[i].Touches(min, max)) reaching.Add(i);
+            return reaching.ToArray();
+        }
+
         // --- Propagation helpers ---
 
         /// <summary>
@@ -978,20 +1023,20 @@ namespace SoundCalcs.Compute
         /// per-band TL is added to <paramref name="tlByBand"/> when given (walls in series add in dB, each
         /// on its own contour).
         /// </summary>
-        private static double SumWallStc(Vec2 p, Vec2 q, double zp, double zq, List<ComputeWall> walls,
+        private static double SumWallStc(Vec2 p, Vec2 q, double zp, double zq, WallTree walls,
             int exclude1, int exclude2, List<int> hits, double[] tlByBand = null, bool trimStart = true, bool trimEnd = true)
         {
-            if (walls.Count == 0) return 0;
-
             Vec2 d = q - p;
-            if (d.Length < 1e-9) return 0;
+            double length = d.Length;
+            if (length < 1e-9) return 0;
 
             double total = 0;
-            double trim = EndTrim(d.Length);
-            for (int i = 0; i < walls.Count; i++)
+            double trim = EndTrim(length);
+            WallTree.Query near = walls.Along(p, d);
+            while (near.MoveNext())
             {
+                int i = near.Wall;
                 ComputeWall w = walls[i];
-                if (w.StcRating <= 0) continue;
                 double t;
                 if (i == exclude1 || i == exclude2)
                 {
@@ -1116,13 +1161,14 @@ namespace SoundCalcs.Compute
         /// Whether a bounce point lies inside a wall other than the reflecting ones (within its half thickness of
         /// its centreline): where a partition meets the reflecting wall, the bounce would be in the partition.
         /// </summary>
-        private static bool InsideOtherWall(Vec2 p, List<ComputeWall> walls, int reflecting1, int reflecting2)
+        private static bool InsideOtherWall(Vec2 p, WallTree walls, int reflecting1, int reflecting2)
         {
-            for (int i = 0; i < walls.Count; i++)
+            WallTree.Query near = walls.Near(p);
+            while (near.MoveNext())
             {
+                int i = near.Wall;
                 if (i == reflecting1 || i == reflecting2) continue;
                 ComputeWall w = walls[i];
-                if (w.StcRating <= 0) continue;
                 if (PointSegmentDistance(p, w.Start, w.End) < w.HalfThicknessM) return true;
             }
             return false;

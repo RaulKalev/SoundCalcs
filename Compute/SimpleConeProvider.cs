@@ -19,6 +19,8 @@ namespace SoundCalcs.Compute
         private readonly double _offAxisLinearGain;
         private readonly double _offAxisDb;
         private readonly double _n;
+        /// <summary>Rear floor per band (linear gain): shallower below 1 kHz.</summary>
+        private readonly double[] _floorByBand = new double[OctaveBands.Count];
 
         // Reference frequency for directivity scaling (cone angle specified at 1 kHz)
         private const double RefFreqHz = 1000.0;
@@ -58,6 +60,8 @@ namespace SoundCalcs.Compute
             _coneHalfAngleRad = Math.Max(coneHalfAngleDeg, 1.0) * Math.PI / 180.0;
             _offAxisDb = Math.Min(0.0, offAxisAttenuationDb);
             _offAxisLinearGain = Math.Pow(10.0, _offAxisDb / 20.0);
+            for (int k = 0; k < OctaveBands.Count; k++)
+                _floorByBand[k] = Math.Pow(10.0, _offAxisDb * Math.Min(1.0, OctaveBands.CenterFrequencies[k] / RefFreqHz) / 20.0);
 
             double cosHalf = Math.Cos(_coneHalfAngleRad);
             _n = (cosHalf > 0.0001 && cosHalf < 0.9999)
@@ -81,9 +85,7 @@ namespace SoundCalcs.Compute
             // frequency ratio (higher frequencies beam more narrowly → faster rolloff).
             double nBand = _nByBand != null ? _nByBand[bandIndex] : _n * freqRatio;
             // Rear floor: as entered when coverage comes from data; otherwise shallower below 1 kHz
-            double floor = _nByBand != null
-                ? _offAxisLinearGain
-                : Math.Pow(10.0, _offAxisDb * Math.Min(1.0, freqRatio) / 20.0);
+            double floor = _nByBand != null ? _offAxisLinearGain : _floorByBand[bandIndex];
             return ComputeGain(facingDirection, toReceiver, nBand, floor);
         }
 

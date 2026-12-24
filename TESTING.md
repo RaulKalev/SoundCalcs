@@ -63,6 +63,8 @@ Built-in physics scenarios (`--list`):
 
 `PhysicsRegressionTests.cs` in the unit tests pins each model bug the harness found (spurious wall blocking near walls, 2D reflection distances, missing / double-counted reverberant field, C80 split, directivity step behind speakers), and those found in review: walls behind a wall-mounted speaker not blocking distant listeners, reflected paths crossing a partition they also reflect off without its TL, one broadband Q for the reverberant field of every band, the contour applied once to the sum of several walls' ratings, a speaker on a partition line radiating through it, reflections bouncing inside a junction, wall pieces overlapping at joints, and the Barron remainder tail starting at the direct sound (C80/STI too optimistic).
 
+`CalculationShortcutTests.cs` guards the speed-ups for large floors. The calculator skips reflections that cannot reach a receiver (`Compute/LitRegion.cs`) and walls that are nowhere near a path (`Compute/WallTree.cs`). Both may only leave out what the plain checks reject anyway: on turned and moved floors with doors, screens, columns and openings, the results must be the same numbers, unrounded, as with `SPLCalculator.CheckEverything`, which does every check. If you add a rule for when a wall blocks or reflects, keep it inside what those two let through, and add the case to that floor.
+
 ### Your own scenes
 
 ```bash
