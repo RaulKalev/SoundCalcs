@@ -185,7 +185,7 @@ namespace SoundCalcs.Report
     }
 
     /// <summary>
-    /// A plan drawing: heatmap, walls, rooms, speakers, contour lines or grid values and a legend, in world metres.
+    /// A plan drawing: the result, walls, rooms, speakers and a legend, in world metres.
     /// Everything here is decided by <see cref="PlanFigureBuilder"/>; the painter only scales and draws it.
     /// </summary>
     public class PlanFigure
@@ -201,42 +201,24 @@ namespace SoundCalcs.Report
         public double MaxX { get; set; }
         public double MaxY { get; set; }
 
-        /// <summary>The whole job's grid (values for contours and value charts).</summary>
-        public HeatmapGrid Grid { get; set; }
+        /// <summary>The result as the plan viewer and the Revit view draw it.</summary>
+        public PlanPicture Picture { get; set; }
 
-        /// <summary>
-        /// What the heatmap is drawn from: one layer per room (its own cells, grown to the walls, clipped to its
-        /// outline), or the whole grid unclipped when the job has no rooms.
-        /// </summary>
-        public List<HeatmapLayer> Layers { get; set; } = new List<HeatmapLayer>();
+        /// <summary>Colours with isolines, or the values as numbers (value charts).</summary>
+        public PlanDisplay Display { get; set; } = PlanDisplay.Colours;
 
-        /// <summary>Heatmap opacity (value charts show the colours faintly under the numbers).</summary>
-        public double HeatmapOpacity { get; set; } = 1.0;
-
+        /// <summary>Whether isolines are drawn over the colours.</summary>
+        public bool ShowsIsolines { get; set; }
 
         public List<FigureWall> Walls { get; set; } = new List<FigureWall>();
         public List<FigureRoom> Rooms { get; set; } = new List<FigureRoom>();
         public List<FigureSpeaker> Speakers { get; set; } = new List<FigureSpeaker>();
-        public List<FigureIsoline> Isolines { get; set; } = new List<FigureIsoline>();
-        public List<FigureValue> Values { get; set; } = new List<FigureValue>();
 
         /// <summary>Legend swatches, highest value first.</summary>
         public List<LegendEntry> Legend { get; set; } = new List<LegendEntry>();
 
-        /// <summary>Range the colours span (the viewer's P2–P98 range).</summary>
-        public double MinVal { get; set; }
-        public double MaxVal { get; set; }
-
         public double WidthM => MaxX - MinX;
         public double HeightM => MaxY - MinY;
-    }
-
-    public class HeatmapLayer
-    {
-        public HeatmapGrid Grid { get; set; }
-
-        /// <summary>Rings the layer is clipped to (even-odd: outline and holes); null = not clipped.</summary>
-        public List<List<Vec2>> ClipRings { get; set; }
     }
 
     public class FigureWall
@@ -253,6 +235,8 @@ namespace SoundCalcs.Report
     {
         public List<List<Vec2>> Rings { get; set; } = new List<List<Vec2>>();
         public string Label { get; set; } = "";
+
+        /// <summary>Where the name of a room without results goes (the picture names the others).</summary>
         public Vec2 LabelAt { get; set; }
 
         /// <summary>The room a room figure is about (drawn stronger; other rooms are context).</summary>
@@ -273,12 +257,17 @@ namespace SoundCalcs.Report
     {
         public double Level { get; set; }
         public string Label { get; set; } = "";
+        /// <summary>One of the STI category limits.</summary>
+        public bool IsStrong { get; set; }
+        /// <summary>The line runs beside a colour on which black cannot be read.</summary>
+        public bool IsOnDark { get; set; }
         public List<List<Vec2>> Lines { get; set; } = new List<List<Vec2>>();
     }
 
     public class FigureValue
     {
         public Vec2 Position { get; set; }
+        public double Value { get; set; }
         public string Text { get; set; } = "";
 
         /// <summary>Grid cell of the value, so the painter can thin out values that would overlap.</summary>
@@ -294,5 +283,7 @@ namespace SoundCalcs.Report
     {
         public Rgba Color { get; set; }
         public string Label { get; set; } = "";
+        /// <summary>What the value means ("Fair"); empty when it has no name.</summary>
+        public string Note { get; set; } = "";
     }
 }

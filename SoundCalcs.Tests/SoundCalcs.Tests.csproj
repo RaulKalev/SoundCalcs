@@ -67,6 +67,11 @@
     <!-- Heatmap colour mapping / grid geometry shared by the viewer and Revit renderer -->
     <Compile Include="../Visualization/HeatmapMath.cs" />
     <Compile Include="../Visualization/VisualizationMode.cs" />
+    <Compile Include="../Visualization/ColourBands.cs" />
+    <Compile Include="../Visualization/PlanDisplay.cs" />
+    <Compile Include="../Visualization/PlanPicture.cs" />
+    <Compile Include="../Visualization/PlanRefiner.cs" />
+    <Compile Include="../Visualization/StrokeFont.cs" />
 
     <!-- Report content (statistics, builder, criteria); the Skia painter in Report/Pdf is not included here -->
     <Compile Include="../Report/*.cs" />

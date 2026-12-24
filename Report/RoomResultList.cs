@@ -54,6 +54,9 @@ namespace SoundCalcs.Report
 
         public List<RoomResultRow> Rows { get; private set; } = new List<RoomResultRow>();
 
+        /// <summary>The rooms as they were judged, for the plan.</summary>
+        public List<RoomAssessment> Assessments { get; private set; } = new List<RoomAssessment>();
+
         /// <summary>Said once above the rooms when some of the speakers are suggested ones; else empty.</summary>
         public string SuggestionLine { get; private set; } = "";
 
@@ -83,6 +86,7 @@ namespace SoundCalcs.Report
             {
                 Headline = HeadlineText(passed, failed, rooms.Count - passed - failed),
                 CriteriaLine = CriteriaText(c, t),
+                Assessments = rooms,
                 Rows = rooms.OrderBy(r => r.Outcome == RoomOutcome.Fail ? 0 : r.Outcome == RoomOutcome.Pass ? 1 : 2)
                     .Select(r => rowOf[r]).ToList(),
                 SuggestionLine = suggestedCount == 0 ? "" : suggestedCount == 1 ? "1 speaker is suggested and is not in the Revit model."

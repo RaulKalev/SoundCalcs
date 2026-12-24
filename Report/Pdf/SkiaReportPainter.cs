@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using SkiaSharp;
 using SoundCalcs.Domain;
 using SoundCalcs.UI.ViewModels;
@@ -65,8 +64,8 @@ namespace SoundCalcs.Report.Pdf
         {
             _doc = doc;
             (_pageW, _pageH) = ReportOptions.PageSizePt(doc.PageFormat);
-            _regular = ResolveTypeface(SKFontStyle.Normal);
-            _bold = ResolveTypeface(SKFontStyle.Bold);
+            _regular = PlanFonts.Regular;
+            _bold = PlanFonts.Bold;
         }
 
         public float PageWidth => _pageW;
@@ -87,23 +86,8 @@ namespace SoundCalcs.Report.Pdf
         float ContentBottom => _pageH - ContentBottomGap;
         float ContentH => ContentBottom - ContentTop;
 
-        /// <summary>The first installed family of a list that reads well in a report (Segoe UI on Windows).</summary>
-        internal static SKTypeface ResolveTypeface(SKFontStyle style)
-        {
-            foreach (string family in new[] { "Segoe UI", "Inter", "DejaVu Sans", "Arial", "Liberation Sans", "Helvetica" })
-            {
-                SKTypeface tf = SKTypeface.FromFamilyName(family, style);
-                if (tf != null && string.Equals(tf.FamilyName, family, StringComparison.OrdinalIgnoreCase)) return tf;
-                tf?.Dispose();
-            }
-            return SKTypeface.FromFamilyName(null, style) ?? SKTypeface.Default;
-        }
-
-        public void Dispose()
-        {
-            _regular?.Dispose();
-            _bold?.Dispose();
-        }
+        /// <summary>The fonts belong to <see cref="PlanFonts"/> and are shared: nothing to free.</summary>
+        public void Dispose() { }
 
         // ------------------------------------------------------------------ painting
 
@@ -705,31 +689,25 @@ namespace SoundCalcs.Report.Pdf
             scale = (float)Math.Min(maxW / wm, maxH / hm);
             planW = (float)(wm * scale);
             planH = (float)(hm * scale);
-            float legendH = 16 + fig.Legend.Count * 14 + 6;
+            float legendH = LegendHeight(fig);
             string text = f.Caption;
-            if (!string.IsNullOrEmpty(f.CaptionWhenThinned) && fig.Values.Count > 0)
+            if (!string.IsNullOrEmpty(f.CaptionWhenThinned) && fig.Display == PlanDisplay.Values && fig.Picture.Surfaces.Count > 0)
             {
-                int step = ValueStep(fig, scale);
+                float zoom = scale;
+                int step = fig.Picture.Surfaces.Max(s => PlanPainter.ValueStep(s, zoom, FigurePixel));
                 if (step > 1) text = string.Format(Inv, f.CaptionWhenThinned, step);
             }
             using (SKPaint p = Text(_regular, CaptionSize, Muted)) caption = Wrap(text, p, ContentW);
             return Math.Max(planH, legendH) + ScaleBarH + caption.Count * CaptionSize * 1.38f + 8;
         }
 
-        /// <summary>Every how many grid points a value is printed so the numbers do not overlap.</summary>
-        int ValueStep(PlanFigure fig, float scale)
-        {
-            if (fig.Grid == null || fig.Values.Count == 0) return 1;
-            float cell = (float)(fig.Grid.Spacing * scale);
-            using (SKPaint p = Text(_regular, ValueTextSize, Ink))
-            {
-                float needW = fig.Values.Max(v => p.MeasureText(v.Text)) + 3f;
-                float needH = ValueTextSize * 1.25f;
-                return Math.Max(1, (int)Math.Ceiling(Math.Max(needW / cell, needH / cell) - 1e-3));
-            }
-        }
+        /// <summary>The size on paper, in points, of what the plan viewer draws one pixel large.</summary>
+        const float FigurePixel = 0.62f;
 
-        const float ValueTextSize = 6.2f;
+        /// <summary>Whether a legend entry begins a group of its own (the next STI category).</summary>
+        static bool BeginsGroup(List<LegendEntry> legend, int i) => legend[i].Note.Length > 0 && (i == 0 || legend[i - 1].Note != legend[i].Note);
+
+        static float LegendHeight(PlanFigure fig) => 16 + fig.Legend.Count * 11 + Enumerable.Range(0, fig.Legend.Count).Count(i => i > 0 && BeginsGroup(fig.Legend, i)) * 4 + 6;
 
         void LayoutFigure(FigureBlock f)
         {
@@ -738,14 +716,14 @@ namespace SoundCalcs.Report.Pdf
             _y += CurrentPage().Empty ? 0 : 6;
             EnsureSpace(h);
             float y0 = _y;
-            int step = ValueStep(f.Figure, scale);
-            Emit(c => PaintFigure(c, f.Figure, Margin, y0, planW, planH, scale, step, caption));
+            Emit(c => PaintFigure(c, f.Figure, Margin, y0, planW, planH, scale, caption));
             _y += h;
         }
 
-        void PaintFigure(SKCanvas c, PlanFigure fig, float x0, float y0, float planW, float planH, float s, int step, List<string> caption)
+        void PaintFigure(SKCanvas c, PlanFigure fig, float x0, float y0, float planW, float planH, float s, List<string> caption)
         {
-            SKPoint P(Vec2 v) => new SKPoint(x0 + (float)((v.X - fig.MinX) * s), y0 + (float)((fig.MaxY - v.Y) * s));
+            var view = new PlanOnCanvas(s, x0 - fig.MinX * s, y0 + fig.MaxY * s);
+            SKPoint P(Vec2 v) => view.At(v);
             var planRect = SKRect.Create(x0, y0, planW, planH);
 
             using (var frame = new SKPaint { Color = new SKColor(0xFA, 0xFB, 0xFC) })
@@ -754,31 +732,9 @@ namespace SoundCalcs.Report.Pdf
             c.Save();
             c.ClipRect(planRect);
 
-            // Heatmap: one layer per room, each clipped to its outline
-            using (var paint = new SKPaint { FilterQuality = SKFilterQuality.Medium, Color = SKColors.White.WithAlpha((byte)Math.Round(255 * Math.Max(0, Math.Min(1, fig.HeatmapOpacity)))) })
-            {
-                foreach (HeatmapLayer layer in fig.Layers)
-                {
-                    HeatmapGrid g = layer.Grid;
-                    if (g == null) continue;
-                    SKPoint tl = P(new Vec2(g.WorldLeft, g.WorldTop));
-                    SKPoint br = P(new Vec2(g.WorldRight, g.WorldBottom));
-                    var dest = new SKRect(tl.X, tl.Y, br.X, br.Y);
-                    // About 3 pixels per point (≈ 216 dpi), never more than 2400 across
-                    int pw = (int)Math.Max(2, Math.Min(2400, Math.Round(dest.Width * 3)));
-                    int ph = (int)Math.Max(2, Math.Min(2400, Math.Round(dest.Height * 3)));
-                    Rgba[] px = HeatmapMath.ResampleBilinear(g, pw, ph);
-                    using (SKBitmap bmp = ToBitmap(px, pw, ph))
-                    {
-                        c.Save();
-                        if (layer.ClipRings != null && layer.ClipRings.Count > 0)
-                            using (SKPath clip = RingsPath(layer.ClipRings, P))
-                                c.ClipPath(clip, SKClipOperation.Intersect, true);
-                        c.DrawBitmap(bmp, dest, paint);
-                        c.Restore();
-                    }
-                }
-            }
+            // The result, as in the plan viewer and the Revit view
+            var painter = new PlanPainter(fig.Picture) { ShowsLines = fig.ShowsIsolines };
+            painter.DrawSurfaces(c, view, fig.Display, FigurePixel);
 
             // Room outlines
             using (var outline = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 0.6f, Color = Muted.WithAlpha(150), IsAntialias = true })
@@ -792,113 +748,6 @@ namespace SoundCalcs.Report.Pdf
             using (var dash = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 0.8f, Color = Faint, IsAntialias = true, PathEffect = SKPathEffect.CreateDash(new[] { 3f, 2f }, 0) })
                 foreach (FigureWall w in fig.Walls)
                     c.DrawLine(P(w.A), P(w.B), w.IsOpening ? dash : wall);
-
-            // Places labels must keep clear of: speakers and room names (contour labels go around them)
-            var occupied = new List<SKRect>();
-            bool singleRoom = fig.Rooms.Any(r => r.Highlight);
-            foreach (FigureSpeaker sp in fig.Speakers)
-            {
-                SKPoint at = P(sp.Position);
-                occupied.Add(new SKRect(at.X - 5, at.Y - 10, at.X + 16, at.Y + 5));
-            }
-            if (fig.Values.Count == 0)
-                using (SKPaint p = Text(_bold, 7f, Ink))
-                    foreach (FigureRoom r in fig.Rooms)
-                    {
-                        if (singleRoom && !r.Highlight) continue;
-                        SKPoint at = P(r.LabelAt);
-                        float tw = p.MeasureText(Fit(r.Label, p, Math.Max(40, planW * 0.4f)));
-                        occupied.Add(new SKRect(at.X - tw / 2 - 2, at.Y - 8, at.X + tw / 2 + 2, at.Y + 3));
-                    }
-
-            // Contour lines and their labels
-            if (fig.Isolines.Count > 0)
-            {
-                using (var line = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 0.7f, Color = new SKColor(0x10, 0x10, 0x10, 170), IsAntialias = true })
-                using (SKPaint label = Text(_bold, 6.4f, Ink))
-                using (SKPaint halo = Text(_bold, 6.4f, SKColors.White))
-                {
-                    halo.Style = SKPaintStyle.Stroke;
-                    halo.StrokeWidth = 2.2f;
-                    foreach (FigureIsoline iso in fig.Isolines)
-                    {
-                        foreach (List<Vec2> pl in iso.Lines)
-                        {
-                            if (pl.Count < 2) continue;
-                            using (var path = new SKPath())
-                            {
-                                path.MoveTo(P(pl[0]));
-                                for (int i = 1; i < pl.Count; i++) path.LineTo(P(pl[i]));
-                                c.DrawPath(path, line);
-                            }
-                        }
-                        // Label on the longest line, at the first spot along it that is inside the plan and free
-                        List<Vec2> longest = iso.Lines.OrderByDescending(PolylineLength).FirstOrDefault();
-                        if (longest != null && PolylineLength(longest) * s > 40)
-                        {
-                            float tw = label.MeasureText(iso.Label);
-                            foreach (double t in new[] { 0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9 })
-                            {
-                                SKPoint at = P(PointAlong(longest, t));
-                                var rect = new SKRect(at.X - tw / 2 - 1.5f, at.Y - 4.5f, at.X + tw / 2 + 1.5f, at.Y + 4f);
-                                if (!planRect.Contains(rect) || occupied.Any(o => o.IntersectsWith(rect))) continue;
-                                occupied.Add(rect);
-                                c.DrawText(iso.Label, at.X - tw / 2, at.Y + 2.2f, halo);
-                                c.DrawText(iso.Label, at.X - tw / 2, at.Y + 2.2f, label);
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Grid values (value charts)
-            if (fig.Values.Count > 0)
-            {
-                int c0 = fig.Values.Min(v => v.Col), r0 = fig.Values.Min(v => v.Row);
-                using (SKPaint p = Text(_regular, ValueTextSize, Ink))
-                using (SKPaint b = Text(_bold, ValueTextSize, Ink))
-                using (var box = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 0.6f, Color = Ink, IsAntialias = true })
-                using (var back = new SKPaint { Color = SKColors.White.WithAlpha(220) })
-                {
-                    foreach (FigureValue v in fig.Values)
-                    {
-                        bool marked = v.IsMin || v.IsMax;
-                        if (!marked && ((v.Col - c0) % step != 0 || (v.Row - r0) % step != 0)) continue;
-                        SKPoint at = P(v.Position);
-                        SKPaint tp = marked ? b : p;
-                        float tw = tp.MeasureText(v.Text);
-                        if (marked)
-                        {
-                            var r = SKRect.Create(at.X - tw / 2 - 1.5f, at.Y - ValueTextSize * 0.55f - 1.5f, tw + 3, ValueTextSize * 1.1f + 3);
-                            c.DrawRect(r, back);
-                            c.DrawRect(r, box);
-                        }
-                        c.DrawText(v.Text, at.X - tw / 2, at.Y + ValueTextSize * 0.36f, tp);
-                    }
-                }
-            }
-
-            // Room names (figures of a single room show only that room's name)
-            bool single = singleRoom;
-            if (fig.Values.Count == 0)
-            {
-                using (SKPaint p = Text(_bold, 7f, Ink))
-                using (SKPaint halo = Text(_bold, 7f, SKColors.White))
-                {
-                    halo.Style = SKPaintStyle.Stroke;
-                    halo.StrokeWidth = 2.4f;
-                    foreach (FigureRoom r in fig.Rooms)
-                    {
-                        if (single && !r.Highlight) continue;
-                        SKPoint at = P(r.LabelAt);
-                        string text = Fit(r.Label, p, Math.Max(40, planW * 0.4f));
-                        float tw = p.MeasureText(text);
-                        c.DrawText(text, at.X - tw / 2, at.Y, halo);
-                        c.DrawText(text, at.X - tw / 2, at.Y, p);
-                    }
-                }
-            }
 
             // Speakers
             bool labels = fig.Speakers.Count <= 60;
@@ -924,6 +773,19 @@ namespace SoundCalcs.Report.Pdf
                     }
                 }
             }
+
+            // Values on the lines or at the points, and room names, clear of the speakers
+            painter.DrawTexts(c, view, fig.Display, FigurePixel, fig.Speakers.Select(sp => new KeepClear { At = view.World(P(sp.Position).X + (labels ? 5 : 0), P(sp.Position).Y - 2), HalfWidth = labels ? 11 : 5, HalfHeight = 7 }));
+            painter.Dispose();
+
+            // The names of rooms without results; a figure of one room names only that
+            if (fig.Rooms.All(r => !r.Highlight))
+                using (SKPaint p = Text(_regular, 7f, Muted))
+                    foreach (FigureRoom r in fig.Rooms.Where(r => fig.Picture.Surfaces.All(x => x.Name != r.Label)))
+                    {
+                        string text = Fit(r.Label, p, Math.Max(40, planW * 0.4f));
+                        c.DrawText(text, P(r.LabelAt).X - p.MeasureText(text) / 2, P(r.LabelAt).Y, p);
+                    }
             c.Restore();
 
             using (var border = new SKPaint { Color = RuleStrong, Style = SKPaintStyle.Stroke, StrokeWidth = 0.8f })
@@ -934,17 +796,25 @@ namespace SoundCalcs.Report.Pdf
             using (SKPaint head = Text(_bold, 8f, Ink))
                 c.DrawText(fig.LegendTitle, lx, ly + 8, head);
             using (SKPaint p = Text(_regular, 7.2f, Ink))
+            using (SKPaint note = Text(_regular, 7.2f, Muted))
             using (var sw = new SKPaint())
-            using (var swb = new SKPaint { Color = Rule, Style = SKPaintStyle.Stroke, StrokeWidth = 0.4f })
             {
-                float sy = ly + 16;
-                foreach (LegendEntry e in fig.Legend)
+                float sy = ly + 16, noteX = lx + 15 + fig.Legend.Select(e => p.MeasureText(e.Label)).DefaultIfEmpty(0).Max() + 6;
+                for (int i = 0; i < fig.Legend.Count; i++)
                 {
+                    LegendEntry e = fig.Legend[i];
+                    if (i > 0 && BeginsGroup(fig.Legend, i)) sy += 4;
                     sw.Color = Sk(e.Color);
+                    if (fig.Display == PlanDisplay.Values)
+                    {
+                        sw.Color = Sk(ColourBands.Paper);
+                        c.DrawRect(lx, sy, 11, 11, sw);
+                        sw.Color = Sk(e.Color).WithAlpha(PlanPainter.TintAlpha);
+                    }
                     c.DrawRect(lx, sy, 11, 11, sw);
-                    c.DrawRect(lx, sy, 11, 11, swb);
-                    c.DrawText(Fit(e.Label, p, LegendW - 16), lx + 15, sy + 8.4f, p);
-                    sy += 14;
+                    c.DrawText(Fit(e.Label, p, LegendW - 16), lx + 15, sy + 8.2f, p);
+                    if (BeginsGroup(fig.Legend, i)) c.DrawText(Fit(e.Note, note, lx + LegendW - noteX), noteX, sy + 8.2f, note);
+                    sy += 11;
                 }
             }
 
@@ -969,36 +839,13 @@ namespace SoundCalcs.Report.Pdf
             // Caption
             using (SKPaint p = Text(_regular, CaptionSize, Muted))
             {
-                float cy = y0 + Math.Max(planH, 16 + fig.Legend.Count * 14 + 6) + ScaleBarH;
+                float cy = y0 + Math.Max(planH, LegendHeight(fig)) + ScaleBarH;
                 foreach (string line in caption)
                 {
                     cy += CaptionSize * 1.38f;
                     c.DrawText(line, x0, cy - CaptionSize * 0.35f, p);
                 }
             }
-        }
-
-        static double PolylineLength(List<Vec2> pl)
-        {
-            double l = 0;
-            for (int i = 1; i < pl.Count; i++) l += Vec2.Distance(pl[i - 1], pl[i]);
-            return l;
-        }
-
-        static Vec2 PointAlong(List<Vec2> pl, double t)
-        {
-            double target = PolylineLength(pl) * t, acc = 0;
-            for (int i = 1; i < pl.Count; i++)
-            {
-                double d = Vec2.Distance(pl[i - 1], pl[i]);
-                if (acc + d >= target && d > 0)
-                {
-                    double f = (target - acc) / d;
-                    return new Vec2(pl[i - 1].X + (pl[i].X - pl[i - 1].X) * f, pl[i - 1].Y + (pl[i].Y - pl[i - 1].Y) * f);
-                }
-                acc += d;
-            }
-            return pl[pl.Count - 1];
         }
 
         static SKPath RingsPath(List<List<Vec2>> rings, Func<Vec2, SKPoint> P)
@@ -1012,22 +859,6 @@ namespace SoundCalcs.Report.Pdf
                 path.Close();
             }
             return path;
-        }
-
-        static SKBitmap ToBitmap(Rgba[] px, int w, int h)
-        {
-            var bmp = new SKBitmap(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul));
-            var bytes = new byte[w * h * 4];
-            for (int i = 0; i < px.Length; i++)
-            {
-                bytes[i * 4] = px[i].R;
-                bytes[i * 4 + 1] = px[i].G;
-                bytes[i * 4 + 2] = px[i].B;
-                bytes[i * 4 + 3] = px[i].A;
-            }
-            Marshal.Copy(bytes, 0, bmp.GetPixels(), bytes.Length);
-            bmp.NotifyPixelsChanged();
-            return bmp;
         }
 
         // ------------------------------------------------------------------ text helpers

@@ -4,6 +4,7 @@ using System.Linq;
 using SoundCalcs.Domain;
 using SoundCalcs.Report;
 using SoundCalcs.UI.ViewModels;
+using SoundCalcs.Visualization;
 using Xunit;
 
 namespace SoundCalcs.Tests
@@ -195,22 +196,21 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
-        public void Figures_RoomLayersAndValuesStayInTheirRoom()
+        public void Figures_RoomFigureShowsOnlyThatRoomInTheColoursOfTheArea()
         {
             ReportAreaData area = Area("1");
             var stats = RoomStatisticsCalculator.Compute(area.Input, area.Output);
-            var fig = PlanFigureBuilder.ForRoom(area.Input, area.Output, stats[0], VisualizationMode.STI, (0.2, 0.7), true, false);
-            Assert.Single(fig.Layers);
-            Assert.NotNull(fig.Layers[0].ClipRings);
-            Assert.Equal(16, fig.Values.Count);
-            Assert.All(fig.Values, v => Assert.True(v.Position.X < 4));
-            Assert.Equal(1, fig.Values.Count(v => v.IsMin));
-            Assert.Equal(1, fig.Values.Count(v => v.IsMax));
+            var fig = PlanFigureBuilder.ForRoom(area.Input, area.Output, stats[0], VisualizationMode.SPL, true, false);
+            PlanSurface room = Assert.Single(fig.Picture.Surfaces);
+            Assert.Equal(16, room.Values.Count);
+            Assert.All(room.Values, v => Assert.True(v.Position.X < 4));
+            Assert.Equal(1, room.Values.Count(v => v.IsMin));
+            Assert.Equal(1, room.Values.Count(v => v.IsMax));
 
             var whole = PlanFigureBuilder.ForArea(area.Input, area.Output, VisualizationMode.SPL, true);
-            Assert.Equal(2, whole.Layers.Count);
+            Assert.Equal(2, whole.Picture.Surfaces.Count);
+            Assert.Equal(whole.Picture.Colours.Limits, fig.Picture.Colours.Limits);
             Assert.Equal("S1", whole.Speakers.Single().Label);
-            Assert.Equal(8, whole.Legend.Count);
             Assert.Equal("A", whole.Rooms[0].Label);
         }
     }

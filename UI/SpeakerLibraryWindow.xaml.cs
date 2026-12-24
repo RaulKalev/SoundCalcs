@@ -9,6 +9,7 @@ using SkiaSharp;
 using SkiaSharp.Views.Desktop;
 using SoundCalcs.Report.Pdf;
 using SoundCalcs.UI.ViewModels;
+using SoundCalcs.Visualization;
 
 namespace SoundCalcs.UI
 {
@@ -23,7 +24,7 @@ namespace SoundCalcs.UI
         /// <summary>The diagram is no wider than this, or it would push the values out of sight.</summary>
         private const double PolarWidth = 300;
 
-        private static readonly SKTypeface Font = SkiaReportPainter.ResolveTypeface(SKFontStyle.Normal);
+        private static readonly SKTypeface Font = PlanFonts.Regular;
 
         private readonly SpeakerLibraryViewModel _vm;
 

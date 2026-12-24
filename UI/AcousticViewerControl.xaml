@@ -7,7 +7,7 @@
     <!--  Styles and palette come from the window (SoundCalcsStyles + the active theme).  -->
     <Grid Background="{DynamicResource Viewer.CanvasBrush}">
 
-        <!-- GPU-composited Skia surface: heatmap + walls + speakers -->
+        <!--  Skia surface: the result, walls and speakers  -->
         <skia:SKElement x:Name="SkCanvas"
                         AutomationProperties.Name="Plan viewer"
                         PaintSurface="OnPaintSurface"
@@ -42,14 +42,6 @@
                         ToolTip="Probe: click the plan to pin a reading">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="CrosshairsGps" />
                 </Button>
-                <Button x:Name="ContoursBtn"
-                        AutomationProperties.Name="Contour lines"
-                        Click="ContoursBtn_Click"
-                        Cursor="Arrow"
-                        Style="{DynamicResource ViewerTool}"
-                        ToolTip="Contour lines: show lines of equal level on the heatmap">
-                    <materialDesign:PackIcon Width="16" Height="16" Kind="Waves" />
-                </Button>
                 <Button x:Name="ClearPinsBtn"
                         AutomationProperties.Name="Clear probe pins"
                         Click="ClearPinsBtn_Click"
@@ -58,6 +50,42 @@
                         ToolTip="Remove all probe pins"
                         Visibility="Collapsed">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="PinOffOutline" />
+                </Button>
+                <!--  How the result is shown: one of the four is on  -->
+                <Rectangle Width="1"
+                           Margin="4,5"
+                           Fill="{DynamicResource Separator}" />
+                <Button x:Name="ColoursBtn"
+                        AutomationProperties.Name="Colours with isolines"
+                        Click="DisplayBtn_Click"
+                        Cursor="Arrow"
+                        Style="{DynamicResource ViewerTool}"
+                        ToolTip="Colours with isolines">
+                    <materialDesign:PackIcon Width="16" Height="16" Kind="PaletteOutline" />
+                </Button>
+                <Button x:Name="IsolinesBtn"
+                        AutomationProperties.Name="Isolines"
+                        Click="DisplayBtn_Click"
+                        Cursor="Arrow"
+                        Style="{DynamicResource ViewerTool}"
+                        ToolTip="Isolines: lines of equal value">
+                    <materialDesign:PackIcon Width="16" Height="16" Kind="Waves" />
+                </Button>
+                <Button x:Name="ValuesBtn"
+                        AutomationProperties.Name="Values"
+                        Click="DisplayBtn_Click"
+                        Cursor="Arrow"
+                        Style="{DynamicResource ViewerTool}"
+                        ToolTip="Values: the number at every calculated point, as many as fit">
+                    <materialDesign:PackIcon Width="16" Height="16" Kind="Numeric" />
+                </Button>
+                <Button x:Name="CriteriaBtn"
+                        AutomationProperties.Name="Criteria"
+                        Click="DisplayBtn_Click"
+                        Cursor="Arrow"
+                        Style="{DynamicResource ViewerTool}"
+                        ToolTip="Criteria: which rooms meet the project's criteria, and where they do not">
+                    <materialDesign:PackIcon Width="16" Height="16" Kind="ShieldCheckOutline" />
                 </Button>
             </StackPanel>
         </Border>

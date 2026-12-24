@@ -4,6 +4,7 @@ using SkiaSharp;
 using SoundCalcs.Domain;
 using SoundCalcs.Report;
 using SoundCalcs.Report.Pdf;
+using SoundCalcs.Visualization;
 
 namespace SoundCalcs.Harness
 {
@@ -26,8 +27,7 @@ namespace SoundCalcs.Harness
             };
             var info = new SKImageInfo((int)((columns * (width + gap) + gap) * scale), (int)((rows * (height + gap) + gap) * scale));
             using (SKSurface surface = SKSurface.Create(info))
-            using (SKTypeface font = SkiaReportPainter.ResolveTypeface(SKFontStyle.Normal))
-            using (var name = new SKPaint { Typeface = font, TextSize = 9, Color = colours.Legend, IsAntialias = true })
+            using (var name = new SKPaint { Typeface = PlanFonts.Regular, TextSize = 9, Color = colours.Legend, IsAntialias = true })
             {
                 SKCanvas c = surface.Canvas;
                 c.Clear(SKColors.White);
@@ -37,7 +37,7 @@ namespace SoundCalcs.Harness
                     SpeakerLibraryEntry e = SpeakerCatalogue.All[i];
                     float x = gap + i % columns * (width + gap), y = gap + i / columns * (height + gap);
                     c.DrawText(e.Name, x, y + 7, name);
-                    SpeakerPolarPainter.Paint(c, SpeakerPolar.Of(e.Data), SKRect.Create(x, y + title, width, height - title), colours, font);
+                    SpeakerPolarPainter.Paint(c, SpeakerPolar.Of(e.Data), SKRect.Create(x, y + title, width, height - title), colours, PlanFonts.Regular);
                 }
                 using (SKImage image = surface.Snapshot())
                 using (SKData data = image.Encode(SKEncodedImageFormat.Png, 100))

@@ -15,14 +15,14 @@ scripts/selftest.sh              # all four layers below; output in harness-outp
 
 ## The harness
 
-`SoundCalcs.Harness` compiles the Revit-free plugin sources directly (`Domain/`, `Compute/`, `Visualization/HeatmapMath.cs`). Nothing is re-implemented, so a test result is a statement about plugin code.
+`SoundCalcs.Harness` compiles the Revit-free plugin sources directly (`Domain/`, `Compute/`, and `Visualization/` except the two Revit renderers). Nothing is re-implemented, so a test result is a statement about plugin code.
 
 For every scenario it writes, under `harness-output/`:
 
 - `report.md` has a summary table plus per-scenario checks (✅ pass, ⚠️ warn, ❌ fail) and the images inline. `summary.json` has the same data in machine-readable form.
-- `<scenario>/viewer_<MODE>.png` shows what the in-panel viewer draws. It uses the same P2–P98 colour range, one-pixel-per-cell bitmap, gradient, bilinear upscaling, wall/speaker symbols and legend.
-- `<scenario>/revit_<MODE>.png` shows what `FilledRegionRenderer` creates in the plan view: the heatmap picture, with the panel legend.
-- `compare_layouts/compare_side_by_side_<MODE>.png` and `compare_difference_<MODE>.png` show the viewer's two views of a comparison (with `before_input.json` and `before_output.json`).
+- `<scenario>/viewer_<MODE>.png` shows what the in-panel viewer draws, painted by the plugin's own `PlanPainter` and `LegendPainter`; `_isolines` and `_values` are the other displays (first mode only) and `viewer_criteria.png` the one of the criteria.
+- `<scenario>/revit_<MODE>.png` and `revit_criteria.png` show the pictures `FilledRegionRenderer` places in a 1:100 plan view (`PlanSheet`): the plan and its legend.
+- `compare_layouts/compare_side_by_side_<MODE>.png` and `compare_difference_<MODE>.png` show the viewer's two views of a comparison, painted by the same `PlanPainter` (with `before_input.json` and `before_output.json`).
 - `speaker_library.png` shows the polar diagram of every speaker that comes with the library, as its window draws it.
 - `<scenario>/input.json` and `output.json` hold the exact job input and results.
 - `compute.log` is the calculator's diagnostic log. Normally it goes to `Documents\SoundCalcs_Debug.log`.
@@ -35,8 +35,8 @@ The exit code is 0 when there are no failures. Warnings are allowed.
 Generic checks run on every scenario, and on every one of the 11 visualization modes where relevant:
 
 - One finite result per receiver, in order. STI and D50 are within [0, 1]. Broadband dB and dBA equal the energy sums of the bands.
-- **Viewer:** every receiver gets its own bitmap pixel with no collisions or out-of-bounds, and each pixel has exactly the gradient colour of its value. The largest value is drawn green and the smallest red.
-- **Revit:** filled-region strips tile every receiver cell exactly once (the total area equals N·spacing²), and each strip has the band of the receivers under it. Legend bands are contiguous, highest first, and span the rendered min/max.
+- **Picture** (viewer, Revit view and report): every receiver is on a surface that has the value and the colour of its result there, no place has a value outside of the range calculated in its room, no other colour shows at a room's edge, colours change at round steps (STI: at the category limits too), and the legend lists every colour with its range.
+- **Revit, where a view hides pictures:** filled-region strips tile every receiver cell exactly once (the total area equals N·spacing²), and each strip has the band of the receivers under it.
 
 Built-in physics scenarios (`--list`):
 
@@ -114,12 +114,14 @@ The `measurement_comparison` built-in scenario tests this tool itself. `docs/exa
 With `--report`, every scenario also checks its report:
 
 - each result carries its receiver's room, and the room statistics count every receiver once (these two run without `--report` too);
-- the plan figures use the viewer's colour range (P2–P98);
+- the plan figures show the viewer's picture (the same colours and values);
 - there is a value chart per room and quantity, listing every point of the room with one min and one max;
 - each speaker's contribution at a room's centre point, rerun on its own, adds up (in energy) to the job's level there (±0.5 dB): a check of the model's additivity over speakers as much as of the report;
 - every heading is placed on a page, in order; the file is a PDF; and (when `pdftotext` is installed) its text holds every room name, so the text is real text.
 
-`RoomResultListTests.cs` covers the Results page's list of rooms (the same results as the report, failed rooms first, what a failed criterion needs, the headline). `AreaComparisonTests.cs` covers the comparison of two areas: reading the other layout at the same point or between its points but never through a wall, what counts as better, worse or no real change, what was changed in the inputs, the difference colours and legend, and how the plans share the view. `ReportBuilderTests.cs`, `RoomStatisticsTests.cs`, `HeatmapContourTests.cs` and `ProjectStoreTests.cs` cover the same code in unit tests: criteria with point coverage and rooms without speakers, area and room selection, sections and languages, CSV in the locale's separators, room layers and value charts, contour lines (straight, closed, stopping at grid gaps), the bilinear page bitmap, project files (round trip, file names, migration of the old single layout, unreadable files), the area fingerprint and result status. `SettingsStoreTests.cs` pins the wall-type round trip.
+`RoomResultListTests.cs` covers the Results page's list of rooms (the same results as the report, failed rooms first, what a failed criterion needs, the headline). `AreaComparisonTests.cs` covers the comparison of two areas: reading the other layout at the same point or between its points but never through a wall, what counts as better, worse or no real change, what was changed in the inputs, the difference colours and legend, and how the plans share the view. `ReportBuilderTests.cs`, `RoomStatisticsTests.cs`, `HeatmapContourTests.cs` and `ProjectStoreTests.cs` cover the same code in unit tests: criteria with point coverage and rooms without speakers, area and room selection, sections and languages, CSV in the locale's separators, room layers and value charts, contour lines (straight, closed, stopping at grid gaps), project files (round trip, file names, migration of the old single layout, unreadable files), the area fingerprint and result status. `SettingsStoreTests.cs` pins the wall-type round trip.
+
+`PlanPictureTests.cs` covers the picture of a result: colours at round values, the legend, region type names, isolines at their value up to the walls, no highs or lows between points that were not calculated, jumps at walls, nothing drawn far from a point, and the picture of the criteria.
 
 `SpeakerLayoutTests.cs` covers where suggested speakers can stand (half a spacing to the walls, L-shaped and turned rooms, columns, free-standing and slanted walls, wall speakers in front of the wall's face), `LayoutSuggesterTests.cs` the suggestion as a whole on two small rooms, and `LayoutOptionsTests.cs` the card on the Run page.
 
@@ -131,4 +133,4 @@ Add a method to `SoundCalcs.Harness/Scenarios.cs` that returns a `Scenario` with
 
 ## Shared code
 
-The viewer (`UI/AcousticViewerControl.xaml.cs`), `Visualization/FilledRegionRenderer.cs` and the report's plan figures (`Report/PlanFigureBuilder.cs`) take their colour range, band assignment, grid placement, band outlines and contour lines from `Visualization/HeatmapMath.cs`. The report dialog's preview, the PDF and the harness PNGs are painted by the same `Report/Pdf/SkiaReportPainter.cs`. `MainViewModel` builds jobs through `Domain/JobInputBuilder.cs`. Keep new rendering or job-building logic in those Revit-free classes so the harness keeps covering it.
+The viewer (`UI/AcousticViewerControl.xaml.cs`), `Visualization/FilledRegionRenderer.cs` and the report's plan figures (`Report/PlanFigureBuilder.cs`) draw the same picture: `Visualization/PlanPicture.cs` makes it (colours in `ColourBands.cs`, the values between points in `PlanRefiner.cs`, grid and contour maths in `HeatmapMath.cs`), `PlanPainter.cs`, `LegendPainter.cs` and `PlanSheet.cs` draw it with SkiaSharp. The report dialog's preview, the PDF and the harness PNGs are painted by the same `Report/Pdf/SkiaReportPainter.cs`. `MainViewModel` builds jobs through `Domain/JobInputBuilder.cs`. Keep new rendering or job-building logic in those Revit-free classes so the harness keeps covering it.

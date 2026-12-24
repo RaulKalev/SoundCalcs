@@ -39,55 +39,6 @@ namespace SoundCalcs.Tests
         }
 
         // ---------------------------------------------------------------------------
-        // Viewer gradient
-        // ---------------------------------------------------------------------------
-
-        [Fact]
-        public void SampleGradient_EndsAreRedAndGreen_AndClamped()
-        {
-            Rgba lo = HeatmapMath.SampleGradient(0), hi = HeatmapMath.SampleGradient(1);
-            Assert.Equal((0xCC, 0x00, 0x00), (lo.R, lo.G, lo.B));
-            Assert.Equal((0x00, 0xAA, 0x00), (hi.R, hi.G, hi.B));
-            Assert.Equal(lo.ToString(), HeatmapMath.SampleGradient(-5).ToString());
-            Assert.Equal(hi.ToString(), HeatmapMath.SampleGradient(7).ToString());
-            Assert.Equal(HeatmapMath.ViewerHeatAlpha, HeatmapMath.SampleGradient(0.3).A);
-        }
-
-        [Fact]
-        public void SampleGradient_RedFallsAndGreenRisesMonotonically()
-        {
-            // Red channel never increases past the yellow midpoint; green never decreases before it.
-            Rgba prev = HeatmapMath.SampleGradient(0);
-            for (int i = 1; i <= 100; i++)
-            {
-                double t = i / 100.0;
-                Rgba c = HeatmapMath.SampleGradient(t);
-                if (t <= 0.5) Assert.True(c.G >= prev.G, $"green dropped at t={t}");
-                else Assert.True(c.R <= prev.R, $"red rose at t={t}");
-                prev = c;
-            }
-        }
-
-        [Fact]
-        public void ViewerLegendColors_AreEightOpaqueSamplesLowToHigh()
-        {
-            Rgba[] colors = HeatmapMath.ViewerLegendColors();
-            Assert.Equal(8, colors.Length);
-            Assert.All(colors, c => Assert.Equal(255, c.A));
-            Assert.Equal(0xCC, colors[0].R);
-            Assert.Equal(0xAA, colors[7].G);
-        }
-
-        [Fact]
-        public void ViewerLegendLabel_NarrowBandsGetADecimal()
-        {
-            Assert.Equal("60 \u2013 65 dB", HeatmapMath.ViewerLegendLabel(60, 65, VisualizationMode.SPL));
-            Assert.Equal("85.5 \u2013 86.0 dB", HeatmapMath.ViewerLegendLabel(85.5, 86.0, VisualizationMode.SPL));
-            Assert.Equal("70 \u2013 75 dBA", HeatmapMath.ViewerLegendLabel(70, 75, VisualizationMode.SPL_A));
-            Assert.Equal("0.40 \u2013 0.45", HeatmapMath.ViewerLegendLabel(0.4, 0.45, VisualizationMode.STI));
-        }
-
-        // ---------------------------------------------------------------------------
         // Viewer range and grid
         // ---------------------------------------------------------------------------
 
@@ -113,32 +64,27 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
-        public void BuildViewerGrid_OnePixelPerReceiver_RowZeroIsLowestY()
+        public void BuildGrid_OneCellPerReceiver_RowZeroIsLowestY()
         {
             var results = Grid(6, 4, 0.5, (c, r) => 60 + r * 10, x0: -1.0, y0: 2.0);
             double[] vals = results.Select(r => r.SplDb).ToArray();
-            HeatmapGrid g = HeatmapMath.BuildViewerGrid(results, vals, 60, 30, 0.5);
+            vals[0] = double.NaN;                                      // column 0, row 0
+            HeatmapGrid g = HeatmapMath.BuildGrid(results, vals, 0.5);
 
-            Assert.Equal(6, g.Cols);
-            Assert.Equal(4, g.Rows);
-            Assert.Equal(0, g.Collisions);
-            Assert.Equal(0, g.OutOfBounds);
-            Assert.Equal(results.Count, g.Filled.Count(f => f));
-            Assert.Equal(0xCC, g.Pixels[0].R);                         // row 0 = y 2.0 = quietest
-            Assert.Equal(0xAA, g.Pixels[3 * g.Cols].G);                // row 3 = loudest
-            Assert.Equal(-1.25, g.WorldLeft, 9);
-            Assert.Equal(1.75, g.WorldBottom, 9);
-            Assert.Equal(1.75, g.WorldRight, 9);
-            Assert.Equal(3.75, g.WorldTop, 9);
+            Assert.Equal((6, 4, 0), (g.Cols, g.Rows, g.Collisions));
+            Assert.Equal((-1.0, 2.0, 1.5, 3.5), (g.XMin, g.YMin, g.XMax, g.YMax));
+            Assert.All(g.Filled, Assert.True);
+            Assert.Equal(new[] { true, false }, g.Hidden.Take(2));
+            Assert.True(double.IsNaN(g.Values[0]));
+            Assert.Equal(60, g.Values[1]);
+            Assert.Equal(90, g.Values[3 * g.Cols]);
         }
 
         [Fact]
-        public void BuildViewerGrid_WithCoarserSpacingThanResults_ReportsCollisions()
+        public void BuildGrid_WithCoarserSpacingThanResults_ReportsCollisions()
         {
             var results = Grid(10, 10, 0.5, (c, r) => 60 + c);
-            double[] vals = results.Select(r => r.SplDb).ToArray();
-            HeatmapGrid g = HeatmapMath.BuildViewerGrid(results, vals, 60, 10, 1.0);
-            Assert.True(g.Collisions > 0);
+            Assert.True(HeatmapMath.BuildGrid(results, results.Select(r => r.SplDb).ToArray(), 1.0).Collisions > 0);
         }
 
         // ---------------------------------------------------------------------------
@@ -153,8 +99,8 @@ namespace SoundCalcs.Tests
 
             Assert.NotNull(plan);
             Assert.Equal(0.5, plan.GridSpacingM, 9);
-            Assert.Equal(results.Min(r => r.SplDb), plan.MinVal);
-            Assert.Equal(results.Max(r => r.SplDb), plan.MaxVal);
+            for (int i = 0; i < plan.Results.Count; i++)
+                Assert.Equal(plan.Colours.BandOf(plan.Results[i].SplDb), plan.BandIndex[i]);
 
             var strips = plan.Strips.SelectMany(kv => kv.Value.Select(s => (Band: kv.Key, S: s))).ToList();
             double area = strips.Sum(x => (x.S.x1 - x.S.x0) * (x.S.y1 - x.S.y0));
@@ -168,23 +114,6 @@ namespace SoundCalcs.Tests
                 Assert.Single(hits);
                 Assert.Equal(plan.BandIndex[i], hits[0].Band);
             }
-        }
-
-        [Fact]
-        public void BandImage_CoversTheCellsAndLeavesGapsTransparent()
-        {
-            var results = Grid(3, 2, 0.5, (c, r) => 60 + 10 * r);
-            results.RemoveAt(results.FindIndex(r => r.Position.X > results[0].Position.X + 0.9 && r.SplDb == 70));   // top right cell
-            BandImage img = HeatmapMath.BuildBandImage(HeatmapMath.PlanFilledRegions(results, VisualizationMode.SPL, null));
-            Assert.Equal((48, 32), (img.Width, img.Height));
-            Assert.Equal(1.5, img.X1 - img.X0, 9);
-            Assert.Equal(1.0, img.Y1 - img.Y0, 9);
-            Assert.Equal(results.Min(r => r.Position.X) - 0.25, img.X0, 9);
-            var (_, _, topGreen, _) = HeatmapMath.RevitBandColors[7];
-            Assert.Equal(topGreen, img.Pixels[0].G);             // loud row at the top
-            Assert.Equal(HeatmapMath.BandImageAlpha, img.Pixels[0].A);
-            Assert.Equal(0, img.Pixels[47].A);                   // removed cell
-            Assert.Equal(210, img.Pixels[31 * 48 + 47].R);       // quiet row at the bottom
         }
 
         // Rows from the top: '#' loud, '.' quiet
@@ -235,12 +164,12 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
-        public void PlanFilledRegions_SplThresholdDropsQuietReceiversAndSetsMin()
+        public void PlanFilledRegions_SplThresholdDropsQuietReceiversAndKeepsTheColours()
         {
             var results = Grid(10, 1, 1.0, (c, r) => 50 + c * 5);
             FilledRegionPlan plan = HeatmapMath.PlanFilledRegions(results, VisualizationMode.SPL, 65);
             Assert.Equal(7, plan.Results.Count);
-            Assert.Equal(65, plan.MinVal);
+            Assert.Equal(HeatmapMath.PlanFilledRegions(results, VisualizationMode.SPL, null).Colours.Limits, plan.Colours.Limits);
             Assert.Null(HeatmapMath.PlanFilledRegions(results, VisualizationMode.SPL, 1000));
         }
 
@@ -250,41 +179,8 @@ namespace SoundCalcs.Tests
             var results = Grid(4, 4, 1.0, (c, r) => 60);
             for (int i = 0; i < results.Count; i++) results[i].SplDbByBand[5] = i;
             FilledRegionPlan plan = HeatmapMath.PlanFilledRegions(results, VisualizationMode.SPL_4k, null);
-            Assert.Equal(5, plan.OctaveBandIndex);
-            Assert.Equal(0, plan.MinVal);
-            Assert.Equal(results.Count - 1, plan.MaxVal);
-        }
-
-        [Theory]
-        [InlineData(0.0, 0)]
-        [InlineData(12.4, 0)]
-        [InlineData(12.5, 1)]
-        [InlineData(99.9, 7)]
-        [InlineData(100.0, 7)]
-        [InlineData(150.0, 7)]
-        [InlineData(-5.0, 0)]
-        public void ValueToBand_EightEqualBinsClamped(double v, int band)
-        {
-            Assert.Equal(band, HeatmapMath.ValueToBand(v, 0, 100, 8));
-        }
-
-        [Fact]
-        public void LegendBands_HighestFirst_ContiguousAndSpanRange()
-        {
-            var bands = HeatmapMath.GetLegendBands(40, 80);
-            Assert.Equal(8, bands.Count);
-            Assert.Equal(7, bands[0].Band);
-            Assert.Equal("75.0 – 80.0 dB", bands[0].Label);
-            Assert.Equal("40.0 – 45.0 dB", bands[7].Label);
-            Assert.Equal("#D20000", bands[7].ColorHex);
-
-            // Categories follow the STI value (IEC 60268-16), not the colour position
-            var sti = HeatmapMath.GetStiLegendBands(0.2, 0.6);
-            Assert.EndsWith("(Fair)", sti[0].Label);      // 0.55–0.60
-            Assert.EndsWith("(Bad)", sti[7].Label);       // 0.20–0.25
-            var high = HeatmapMath.GetStiLegendBands(0.74, 0.83);
-            Assert.All(high.Take(7), b => Assert.EndsWith("(Excellent)", b.Label));
-            Assert.EndsWith("(Good)", high[7].Label);     // 0.740–0.751
+            Assert.All(Enumerable.Range(0, results.Count), i => Assert.Equal(plan.Colours.BandOf(i), plan.BandIndex[i]));
+            Assert.True(plan.BandIndex.Distinct().Count() > 3);
         }
 
         [Fact]

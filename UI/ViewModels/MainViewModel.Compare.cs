@@ -43,6 +43,7 @@ namespace SoundCalcs.UI.ViewModels
                 // Picking an area asks what changed, so the plan answers it; the segments lead back
                 _planView = _comparison == null ? PlanView.ThisArea : _comparison.HasCommonPoints ? PlanView.Difference : PlanView.SideBySide;
                 NotifyPlanView();
+                ShowPicture();
                 ScheduleSave();
             }
         }
@@ -92,6 +93,7 @@ namespace SoundCalcs.UI.ViewModels
             if (_planView == view) return;
             _planView = view;
             NotifyPlanView();
+            ShowPicture();
         }
 
         private void NotifyPlanView()
@@ -128,16 +130,18 @@ namespace SoundCalcs.UI.ViewModels
         /// or deleted. Compares again only when something it depends on changed.
         /// </summary>
         /// <param name="criteriaChanged">Judge the rooms again although the results are the same.</param>
-        private void RefreshComparison(bool criteriaChanged = false)
+        /// <returns>Whether it compared again; what the plan shows can be another picture then (<see cref="ShowPicture"/>).</returns>
+        private bool RefreshComparison(bool criteriaChanged = false)
         {
-            if (_project == null) return;
+            if (_project == null) return false;
             AnalysisArea active = _project.ActiveArea;
             List<AnalysisArea> others = _project.Areas.Where(a => a.Id != active.Id && JobSerializer.Exists(a.LastJobId)).ToList();
             UpdateCompareOptions(others);
 
             AnalysisArea other = others.FirstOrDefault(a => a.Id == _compareAreaId);
             var wanted = (_lastOutput, other?.LastJobId, active.Name, other?.Name);
-            if (criteriaChanged || !wanted.Equals(_comparedFor))
+            bool again = criteriaChanged || !wanted.Equals(_comparedFor), compared = _comparison != null;
+            if (again)
             {
                 _comparedFor = wanted;
                 _comparison = null;
@@ -169,6 +173,7 @@ namespace SoundCalcs.UI.ViewModels
                 CompareNotes = notes;
                 OnPropertyChanged(nameof(CompareNotes));
             }
+            return again && (compared || _comparison != null);
         }
 
         private void NotifyDifference()

@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SkiaSharp;
 using SoundCalcs.Domain;
+using SoundCalcs.Report;
 using SoundCalcs.UI.ViewModels;
 using SoundCalcs.Visualization;
 
@@ -9,9 +11,9 @@ namespace SoundCalcs.Harness
 {
     /// <summary>
     /// Invariants every job must satisfy, independent of the scenario:
-    /// result bookkeeping, finite values, and that both heatmap pipelines
-    /// (viewer bitmap and Revit filled regions) show every receiver exactly once
-    /// in the colour its value maps to.
+    /// result bookkeeping, finite values, and that both ways to draw a result
+    /// (the picture of the viewer, the Revit view and the report, and Revit's filled regions)
+    /// show every receiver exactly once in the colour its value maps to.
     /// </summary>
     public static class VisualChecks
     {
@@ -19,7 +21,7 @@ namespace SoundCalcs.Harness
             (VisualizationMode[])Enum.GetValues(typeof(VisualizationMode));
 
         public static void Run(AcousticJobInput input, AcousticJobOutput output,
-            double viewerGridSpacing, CheckContext ctx)
+            CheckContext ctx)
         {
             var results = output.Results;
 
@@ -75,66 +77,116 @@ namespace SoundCalcs.Harness
                 spikes.Count == 0, $"{spikes.Count}: " + string.Join("; ", spikes.Take(4)));
 
             // ---- Per-mode heatmap checks ---------------------------------------------
-            var viewerFailures = new List<string>();
+            var pictureFailures = new List<string>();
             var revitFailures = new List<string>();
             var legendFailures = new List<string>();
 
             foreach (VisualizationMode mode in AllModes)
             {
                 double[] vals = results.Select(r => HeatmapMath.GetValue(r, mode)).ToArray();
-                CheckViewer(results, vals, mode, viewerGridSpacing, viewerFailures);
-                CheckRevit(results, vals, mode, revitFailures, legendFailures);
+                CheckPicture(input, output, vals, mode, pictureFailures, legendFailures);
+                CheckRevit(results, vals, mode, revitFailures);
             }
 
-            ctx.Assert("viewer: every receiver gets its own pixel in its gradient colour (all modes)",
-                viewerFailures.Count == 0, string.Join("; ", viewerFailures.Take(6)));
+            ctx.Assert("picture: every receiver is shown once, in the colour and with the value it was calculated with (all modes)",
+                pictureFailures.Count == 0, string.Join("; ", pictureFailures.Take(6)));
             ctx.Assert("revit: filled-region strips tile every receiver cell exactly once in its band (all modes)",
                 revitFailures.Count == 0, string.Join("; ", revitFailures.Take(6)));
-            ctx.Assert("revit: legend bands contiguous, span the rendered range, STI categories per IEC (all modes)",
+            ctx.Assert("legend: round limits without gaps, a colour for every value, STI categories per IEC (all modes)",
                 legendFailures.Count == 0, string.Join("; ", legendFailures.Take(6)));
+            var (edge, wrong) = EdgeColours(input, output);
+            ctx.Assert("picture: no other colour shows at a room's edge", wrong <= edge * 0.1, $"{wrong} of {edge} edge pixels");
         }
 
-        static void CheckViewer(List<ReceiverResult> results, double[] vals, VisualizationMode mode,
-            double spacing, List<string> failures)
+        /// <summary>
+        /// Rooms are painted colour over colour, so the lower ones must not show at the smoothed edge. Returns how many edge pixels
+        /// were looked at and how many are not a mix of the paper and the one colour beside them.
+        /// </summary>
+        static (int Edge, int Wrong) EdgeColours(AcousticJobInput input, AcousticJobOutput output)
         {
-            var (min, max) = HeatmapMath.ComputeViewerRange(vals, mode);
-            if (!(max > min)) { failures.Add($"{mode}: empty range"); return; }
-
-            HeatmapGrid grid = HeatmapMath.BuildViewerGrid(results, vals, min, max - min, spacing);
-            int filled = grid.Filled.Count(f => f);
-            if (grid.Collisions > 0 || grid.OutOfBounds > 0 || filled != results.Count)
-                failures.Add($"{mode}: {grid.Collisions} collisions, {grid.OutOfBounds} out of bounds, " +
-                             $"{filled}/{results.Count} pixels filled at spacing {spacing}");
-
-            // Each receiver's pixel carries exactly the gradient colour of its value
-            int wrong = 0;
-            for (int i = 0; i < results.Count; i++)
+            const int size = 420;
+            PlanPicture picture = PlanPicture.Of(input, output, VisualizationMode.SPL);
+            var pure = new HashSet<SKColor>(picture.Colours.Colours.Select(PlanPainter.Sk));
+            using (var bitmap = new SKBitmap(size, size))
+            using (var painter = new PlanPainter(picture) { ShowsLines = false })
             {
-                int col = (int)Math.Round((results[i].Position.X - grid.XMin) / grid.Spacing);
-                int row = (int)Math.Round((results[i].Position.Y - grid.YMin) / grid.Spacing);
-                Rgba expect = HeatmapMath.SampleGradient((vals[i] - min) / (max - min));
-                Rgba got = grid.Pixels[row * grid.Cols + col];
-                if (got.R != expect.R || got.G != expect.G || got.B != expect.B) wrong++;
+                using (var canvas = new SKCanvas(bitmap))
+                {
+                    canvas.Clear(SKColors.White);
+                    // Points this close to each other are not dots yet
+                    painter.DrawSurfaces(canvas, Pictures.Fit(Pictures.ContentPoints(input, output), new SKRect(20.3f, 20.3f, size - 20.3f, size - 20.3f)), PlanDisplay.Colours, 100);
+                }
+                SKColor[] px = bitmap.Pixels;
+                int edge = 0, wrong = 0;
+                for (int y = 1; y < size - 1; y++)
+                    for (int x = 1; x < size - 1; x++)
+                    {
+                        SKColor c = px[y * size + x];
+                        if (c == SKColors.White || pure.Contains(c)) continue;
+                        var around = new HashSet<SKColor>();
+                        for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) if (dx != 0 || dy != 0) around.Add(px[(y + dy) * size + x + dx]);
+                        List<SKColor> beside = around.Where(pure.Contains).ToList();
+                        if (!around.Contains(SKColors.White) || beside.Count != 1) continue;
+                        edge++;
+                        // As much of the colour in each channel
+                        SKColor b = beside[0];
+                        double t = (765.0 - c.Red - c.Green - c.Blue) / (765.0 - b.Red - b.Green - b.Blue);
+                        double Off(byte has, byte full) => Math.Abs(255 - (255 - full) * t - has);
+                        if (new[] { Off(c.Red, b.Red), Off(c.Green, b.Green), Off(c.Blue, b.Blue) }.Max() > 8) wrong++;
+                    }
+                return (edge, wrong);
             }
-            if (wrong > 0 && grid.Collisions == 0)
-                failures.Add($"{mode}: {wrong} pixels in the wrong colour");
+        }
 
-            // Loudest (largest) value is drawn at the green end, smallest at the red end
-            int iMax = Array.IndexOf(vals, vals.Max()), iMin = Array.IndexOf(vals, vals.Min());
-            Rgba top = HeatmapMath.ViewerGradientStops[HeatmapMath.ViewerGradientStops.Length - 1];
-            Rgba bottom = HeatmapMath.ViewerGradientStops[0];
-            Rgba cMax = HeatmapMath.SampleGradient((vals[iMax] - min) / (max - min));
-            Rgba cMin = HeatmapMath.SampleGradient((vals[iMin] - min) / (max - min));
-            // Only when the extremes lie outside the displayed range (the usual case; not when
-            // a near-flat field was widened around its midpoint)
-            if (vals[iMax] >= max && (cMax.G != top.G || cMax.R != top.R))
-                failures.Add($"{mode}: largest value not drawn at the green end");
-            if (vals[iMin] <= min && (cMin.R != bottom.R || cMin.G != bottom.G))
-                failures.Add($"{mode}: smallest value not drawn at the red end");
+        static void CheckPicture(AcousticJobInput input, AcousticJobOutput output, double[] vals, VisualizationMode mode, List<string> failures, List<string> legendFailures)
+        {
+            List<ReceiverResult> results = output.Results;
+            PlanPicture p = PlanPicture.Of(input, output, mode);
+            int points = p.Surfaces.Sum(s => s.Values.Count), outside = 0, wrongColour = 0, wrongValue = 0, beyond = 0, unlisted = 0;
+            var listed = new HashSet<(byte, byte, byte)>(p.Legend.Select(e => (e.Color.R, e.Color.G, e.Color.B)));
+            foreach (PlanSurface s in p.Surfaces)
+            {
+                foreach (FigureValue v in s.Values)
+                {
+                    if (!s.Contains(v.Position)) { outside++; continue; }
+                    // Lines are drawn to within 0.4 % of the grid step: a value that close to a limit may fall on either side
+                    double slope = 0.02 * Math.Max(1e-3, s.Max - s.Min);
+                    if (Math.Abs(s.ValueAt(v.Position) - v.Value) > slope) wrongValue++;
+                    Rgba c = s.ColourAt(v.Position);
+                    var near = new[] { v.Value, v.Value - slope, v.Value + slope }.Select(p.Colours.ColourOf);
+                    if (!near.Any(n => n.R == c.R && n.G == c.G && n.B == c.B)) wrongColour++;
+                    Rgba own = p.Colours.ColourOf(v.Value);
+                    if (!listed.Contains((own.R, own.G, own.B))) unlisted++;
+                }
+                // No loud or quiet spot that was not calculated
+                beyond += s.Fine.Values.Count(v => v < s.Min - 1e-9 || v > s.Max + 1e-9);
+            }
+            if (points != results.Count || outside + wrongColour + wrongValue + beyond > 0)
+                failures.Add($"{mode}: {points} of {results.Count} points, {outside} outside their room, {wrongColour} in another colour, {wrongValue} with another value, {beyond} places beyond the calculated range");
+
+            ColourBands b = p.Colours;
+            bool ok = b.Colours.Length == b.Limits.Length + 1 && unlisted == 0 && p.Legend.Count > 0;
+            for (int i = 0; i < b.Limits.Length; i++)
+            {
+                double inSteps = b.Limits[i] / b.Step;
+                ok &= Math.Abs(inSteps - Math.Round(inSteps)) < 1e-6 && (i == 0 || Math.Abs(b.Limits[i] - b.Limits[i - 1] - b.Step) < 1e-9);
+            }
+            ok &= p.Surfaces.SelectMany(s => s.Lines).All(l => l.Lines.All(x => x.Count > 1) && l.Label.Length > 0);
+            if (mode == VisualizationMode.STI)
+            {
+                ok &= b.Limits.First() == 0.3 && b.Limits.Last() == 0.75;
+                for (int i = 0; i < b.Colours.Length; i++)
+                {
+                    double middle = i == 0 ? 0.2 : i == b.Limits.Length ? 0.9 : (b.Limits[i - 1] + b.Limits[i]) / 2;
+                    LegendEntry e = p.Legend.FirstOrDefault(x => x.Label == b.Label(i));
+                    ok &= e == null || e.Note == new ReportText(ReportLanguage.English).StiCategory(middle);
+                }
+            }
+            if (!ok) legendFailures.Add($"{mode}: [{string.Join(" | ", p.Legend.Select(l => l.Label + " " + l.Note))}] for {vals.Min():F2}..{vals.Max():F2}, {unlisted} values without an entry");
         }
 
         static void CheckRevit(List<ReceiverResult> results, double[] vals, VisualizationMode mode,
-            List<string> failures, List<string> legendFailures)
+            List<string> failures)
         {
             FilledRegionPlan plan = HeatmapMath.PlanFilledRegions(results, mode, null);
             if (plan == null) { failures.Add($"{mode}: nothing planned"); return; }
@@ -161,59 +213,13 @@ namespace SoundCalcs.Harness
                 else if (hits > 1) multi++;
                 else if (band != plan.BandIndex[i]) wrongBand++;
 
-                int expectBand = HeatmapMath.ValueToBand(vals[i], plan.MinVal, plan.MaxVal, plan.NumBands);
+                int expectBand = plan.Colours.BandOf(vals[i]);
                 if (expectBand != plan.BandIndex[i]) wrongBand++;
             }
             if (uncovered + multi + wrongBand > 0)
                 failures.Add($"{mode}: {uncovered} receivers uncovered, {multi} covered twice, {wrongBand} in wrong band");
 
             CheckOutlines(plan, mode, failures);
-            CheckPicture(plan, mode, failures);
-
-            // Legend: highest band first, contiguous, spanning [min, max]
-            var legend = mode == VisualizationMode.STI
-                ? HeatmapMath.GetStiLegendBands(plan.MinVal, plan.MaxVal)
-                : HeatmapMath.GetLegendBands(plan.MinVal, plan.MaxVal);
-            var ranges = legend.Select(l => ParseRange(l.Label)).ToList();
-            bool ok = legend.Count == plan.NumBands &&
-                      legend.Select(l => l.Band).SequenceEqual(Enumerable.Range(0, plan.NumBands).Reverse());
-            string fmt = mode == VisualizationMode.STI ? "F2" : "F1";
-            ok &= ranges[0].Hi.ToString(fmt) == plan.MaxVal.ToString(fmt);
-            ok &= ranges[ranges.Count - 1].Lo.ToString(fmt) == plan.MinVal.ToString(fmt);
-            for (int i = 0; i + 1 < ranges.Count; i++)
-                ok &= Math.Abs(ranges[i].Lo - ranges[i + 1].Hi) < 1e-9;
-            if (mode == VisualizationMode.STI)
-            {
-                double step = (plan.MaxVal - plan.MinVal) / plan.NumBands;
-                foreach (var l in legend)
-                {
-                    // exact band edges (the label text is rounded)
-                    double lo = plan.MinVal + l.Band * step;
-                    double hi = l.Band == plan.NumBands - 1 ? plan.MaxVal : plan.MinVal + (l.Band + 1) * step;
-                    ok &= l.Label.EndsWith($"({HeatmapMath.StiQuality((lo + hi) / 2)})");
-                }
-            }
-            if (!ok)
-                legendFailures.Add($"{mode}: [{string.Join(" | ", legend.Select(l => l.Label))}] for range {plan.MinVal:F2}..{plan.MaxVal:F2}");
-        }
-
-        /// <summary>The picture Revit gets has every point's cell in its band's colour and nothing else.</summary>
-        static void CheckPicture(FilledRegionPlan plan, VisualizationMode mode, List<string> failures)
-        {
-            BandImage img = HeatmapMath.BuildBandImage(plan);
-            int wrong = 0;
-            for (int i = 0; i < plan.Results.Count; i++)
-            {
-                int x = (int)((plan.Results[i].Position.X - img.X0) / (img.X1 - img.X0) * img.Width);
-                int y = (int)((img.Y1 - plan.Results[i].Position.Y) / (img.Y1 - img.Y0) * img.Height);
-                Rgba p = img.Pixels[y * img.Width + x];
-                var (_, r, g, b) = HeatmapMath.RevitBandColors[plan.BandIndex[i]];
-                if (p.R != r || p.G != g || p.B != b || p.A != HeatmapMath.BandImageAlpha) wrong++;
-            }
-            double cellPx = plan.GridSpacingM * plan.GridSpacingM * img.Width * img.Height / ((img.X1 - img.X0) * (img.Y1 - img.Y0));
-            double cells = img.Pixels.Count(p => p.A > 0) / cellPx;
-            if (wrong > 0 || Math.Abs(cells - plan.Results.Count) > 0.01)
-                failures.Add($"{mode}: picture: {wrong} points in the wrong colour, {cells:F2} cells painted for {plan.Results.Count} points");
         }
 
         /// <summary>The outlines Revit gets cover the same cells as the bands, and none of a band touch each other.</summary>
@@ -240,16 +246,6 @@ namespace SoundCalcs.Harness
                 loops.SelectMany(l => l).Select(p => (Math.Round(p.X, 5), Math.Round(p.Y, 5))).Distinct().Count());
             if (wrong + touching > 0)
                 failures.Add($"{mode}: band outlines: {wrong} receivers on the wrong side, {touching} touching corners");
-        }
-
-        static (double Lo, double Hi) ParseRange(string label)
-        {
-            // "12.3 – 45.6 dB" / "0.40 – 0.52 (Fair)"
-            string[] parts = label.Split('–');
-            double lo = double.Parse(parts[0].Trim(), System.Globalization.CultureInfo.CurrentCulture);
-            string hiTxt = new string(parts[1].Trim().TakeWhile(c => char.IsDigit(c) || c == '.' || c == ',' || c == '-').ToArray());
-            double hi = double.Parse(hiTxt, System.Globalization.CultureInfo.CurrentCulture);
-            return (lo, hi);
         }
 
         static bool IsFinite(double v) => !double.IsNaN(v) && !double.IsInfinity(v);

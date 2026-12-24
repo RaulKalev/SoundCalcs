@@ -77,8 +77,7 @@ namespace SoundCalcs.Report
                 : "Note: this area's inputs or the calculation method changed after it was calculated. The results may be out of date; run the area again.";
             NotCalculated = et ? "Ala pole arvutatud." : "This area has not been calculated.";
             Notes = et ? "Märkused" : "Notes";
-            PlanCaption = et ? "{0} kuulaja kõrgusel {1:0.0#} m. Värviskaala P2–P98." : "{0} at listener height {1:0.0#} m. Colour range P2–P98.";
-            IsolinesCaption = et ? " Samajooned: {0}." : " Contour lines: {0}.";
+            PlanCaption = et ? "{0} kuulaja kõrgusel {1:0.0#} m. Arvutuspunktid iga {2:0.##} m järel." : "{0} at listener height {1:0.0#} m. Calculated points every {2:0.##} m.";
 
             Inputs = et ? "Lähteandmed" : "Inputs";
             GridSpacing = et ? "Arvutusvõrgu samm" : "Grid spacing";
@@ -227,6 +226,15 @@ namespace SoundCalcs.Report
             StiGood = et ? "Hea" : "Good";
             StiExcellent = et ? "Väga hea" : "Excellent";
             OutsideRooms = et ? "Väljaspool ruume" : "Outside rooms";
+
+            CriteriaPicture = et ? "Kriteeriumid" : "Criteria";
+            NeedsFormat = et ? "{0} {1}, vaja {2}" : "{0} {1}, needs {2}";
+            LegendPass = et ? "Vastab kriteeriumidele" : "Meets the criteria";
+            LegendAllowedMiss = et ? "Alla piiri, lubatud osa" : "Below a limit, allowed share";
+            LegendFail = et ? "Ei vasta kriteeriumidele" : "Does not meet the criteria";
+            LegendMiss = et ? "Alla piiri" : "Below a limit";
+            LegendNotAssessed = et ? "Hindamata" : "Not assessed";
+            PointsEvery = et ? "Punktid iga {0:0.##} m järel" : "Points every {0:0.##} m";
         }
 
         public readonly string ReportTitle, ReportSubtitle, Contents, PageOf, Project, ProjectNumber, Client, Company, Author,
@@ -234,7 +242,7 @@ namespace SoundCalcs.Report
         public readonly string Summary, SummaryIntro, Area, Room, FloorArea, Volume, Speakers, Points, Mean, Min, Max, Spread,
             P10, P90, Result, Pass, Fail, NotAssessed, NoCriteria, StiClass, Rt60At500, AreaSummaryLine, AreaSummaryLineOne;
         public readonly string AreaHeading, Level, Calculated, Quality, QualityDraft, QualityFull, Receivers, RoomsCount,
-            SpeakerLine, LineBoth, Outdated, NotCalculated, Notes, PlanCaption, IsolinesCaption;
+            SpeakerLine, LineBoth, Outdated, NotCalculated, Notes, PlanCaption;
         public readonly string Inputs, GridSpacing, ReceiverHeight, BoundaryOffset, Temperature, Humidity, Occupants, FloorFinish,
             CeilingFinish, Rt60Mode, Rt60PerRoom, Rt60Global, SpeechSpectrum, SpeechMale, RoomShapeModel, On, Off,
             Band, BackgroundNoise, Rt60, BandsCaption;
@@ -250,6 +258,8 @@ namespace SoundCalcs.Report
         public readonly string Method;
         public readonly string[] MethodParagraphs;
         public readonly string StiBad, StiPoor, StiFair, StiGood, StiExcellent, OutsideRooms;
+        /// <summary>The plan that shows whether rooms meet the criteria, and the legends of all plans.</summary>
+        public readonly string CriteriaPicture, NeedsFormat, LegendPass, LegendAllowedMiss, LegendFail, LegendMiss, LegendNotAssessed, PointsEvery;
 
         /// <summary>IEC 60268-16 category name of an STI value.</summary>
         public string StiCategory(double sti) => StiCategoryName(Report.RoomStatisticsCalculator.StiCategory(sti));

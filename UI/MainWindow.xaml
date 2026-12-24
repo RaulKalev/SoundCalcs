@@ -2647,13 +2647,30 @@
                                         </StackPanel>
                                     </DockPanel>
                                     <Rectangle Style="{StaticResource Hairline}" />
+                                    <DockPanel Style="{StaticResource SettingRow}">
+                                        <ComboBox
+                                            Width="220"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.Name="How the plan shows the results"
+                                            DisplayMemberPath="Value"
+                                            DockPanel.Dock="Right"
+                                            ItemsSource="{Binding AvailableDisplays}"
+                                            SelectedValue="{Binding SelectedDisplay}"
+                                            SelectedValuePath="Key"
+                                            Style="{StaticResource Input.Combo}" />
+                                        <StackPanel Style="{StaticResource SettingText}">
+                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="As" />
+                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Criteria shows which rooms meet them and where they do not" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <Rectangle Style="{StaticResource Hairline}" />
                                     <DockPanel Margin="14,10,8,10">
                                         <Button
                                             Height="28"
                                             Click="ClearVisualization_Click"
                                             DockPanel.Dock="Right"
                                             Style="{StaticResource Button.Plain.Destructive}"
-                                            ToolTip="Delete the heatmap regions from the active Revit view">
+                                            ToolTip="Delete the heatmap and its legend from the active Revit view">
                                             Remove from view
                                         </Button>
                                         <WrapPanel>
@@ -2662,8 +2679,16 @@
                                                 Click="Visualize_Click"
                                                 IsEnabled="{Binding HasResults}"
                                                 Style="{StaticResource Button.Primary}"
-                                                ToolTip="Draw the heatmap in the active Revit plan view. For PDF, choose Raster processing so the walls show through.">
-                                                Draw in Revit view
+                                                ToolTip="Draw this result and its legend in the active Revit plan view. For PDF, choose Raster processing so the walls show through.">
+                                                Draw in Revit
+                                            </Button>
+                                            <Button
+                                                Margin="0,0,8,0"
+                                                Click="VisualizeInOwnView_Click"
+                                                IsEnabled="{Binding HasResults}"
+                                                Style="{StaticResource Button.Plain}"
+                                                ToolTip="Copy the active plan with its details into a view only for this result, without a view template, and draw it there. The next time the same view is used again.">
+                                                Draw in new view
                                             </Button>
                                             <Button
                                                 Click="ImportResults_Click"
@@ -2815,11 +2840,13 @@
                     Style="{StaticResource Surface}">
                     <ui:AcousticViewerControl
                         x:Name="AcousticViewer"
+                        CanShowCriteria="{Binding CanShowCriteria}"
                         CompareView="{Binding CompareView}"
                         Comparison="{Binding Comparison}"
-                        GridSpacing="{Binding GridSpacing}"
+                        Display="{Binding SelectedDisplay, Mode=TwoWay}"
                         JobOutput="{Binding LastOutput}"
-                        Mode="{Binding SelectedVisualizationMode}"
+                        OtherPicture="{Binding OtherPicture}"
+                        Picture="{Binding Picture}"
                         SpeakerGroupsSource="{Binding SpeakerGroups}"
                         WallGroupsSource="{Binding WallLineGroups}">
                         <ui:AcousticViewerControl.Clip>

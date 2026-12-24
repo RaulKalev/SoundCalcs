@@ -321,36 +321,76 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
-        public void DifferenceColors_GreyInTheMiddle_FullAtTheEnds()
+        public void DifferenceColours_GreyBelowOneStep_StrongerWithEveryStep()
         {
-            Assert.Equal(new Rgba(0x9A, 0x9A, 0xA0, 70).ToString(), HeatmapMath.DifferenceColor(0, 2).ToString());
-            Assert.Equal(new Rgba(0x0E, 0x9F, 0x9A, 210).ToString(), HeatmapMath.DifferenceColor(8, 2).ToString());
-            Assert.Equal(new Rgba(0xE8, 0x71, 0x0A, 210).ToString(), HeatmapMath.DifferenceColor(-50, 2).ToString());
-            // The same strength on both sides
-            Assert.Equal(HeatmapMath.DifferenceColor(3, 2).A, HeatmapMath.DifferenceColor(-3, 2).A);
+            ColourBands c = ColourBands.OfDifference(VisualizationMode.SPL, new[] { -7.0, 7.0 });
+            Assert.Equal(2, c.Step);
+            Assert.Equal(new[] { -8.0, -6, -4, -2, 2, 4, 6, 8 }, c.Limits);
+            Rgba none = c.ColourOf(0), lower = c.ColourOf(-50), higher = c.ColourOf(8);
+            Assert.Equal(none.ToString(), c.ColourOf(1.9).ToString());
+            Assert.Equal(none.ToString(), c.ColourOf(-1.9).ToString());
+            Assert.True(lower.R > lower.B + 100 && higher.B > higher.R + 100, lower + " " + higher);
+            for (int i = 0; i < 4; i++)
+            {
+                // Paler towards the middle, and as pale on both sides
+                Assert.True(c.Colours[4 + i].R > c.Colours[5 + i].R && c.Colours[4 - i].B > c.Colours[3 - i].B);
+            }
         }
 
         [Fact]
         public void DifferenceLegend_IsSymmetricAndSigned()
         {
-            var legend = HeatmapMath.DifferenceLegend(2, VisualizationMode.SPL_A);
-            Assert.Equal(new[] { "≥ +8 dB", "+6 dB", "+4 dB", "+2 dB", "no change", "−2 dB", "−4 dB", "−6 dB", "≤ −8 dB" }, legend.Select(l => l.Label));
-            Assert.Equal("≥ +0.12", HeatmapMath.DifferenceLegend(0.03, VisualizationMode.STI)[0].Label);
+            ColourBands c = ColourBands.OfDifference(VisualizationMode.SPL_A, new[] { -7.0, 7.0 });
+            Assert.Equal(new[] { "≥ +8 dB", "+6 to +8 dB", "+4 to +6 dB", "+2 to +4 dB", "under 2 dB", "−2 to −4 dB", "−4 to −6 dB", "−6 to −8 dB", "≤ −8 dB" },
+                c.Legend(new[] { -9.0, 9.0 }).Select(l => l.Label));
+            Assert.Equal("≥ +0.12", ColourBands.OfDifference(VisualizationMode.STI, new double[0]).Label(8));
             Assert.Equal("−0.3 dB", HeatmapMath.SignedLabel(-0.31, VisualizationMode.SPL));
             Assert.Equal("0.0 dB", HeatmapMath.SignedLabel(-0.04, VisualizationMode.SPL));
         }
 
         [Fact]
-        public void DifferenceGrid_LeavesPointsWithoutAPairEmpty_AndContoursPerRoom()
+        public void DifferencePicture_IsEmptyWithoutAPair_AndHasLinesOfEqualChange()
         {
+            // The other layout has the first room only; there this one is −3 … +3 dB from left to right
+            var before = Job(0.5, new R());
             var now = Job(0.5, new R(), new R());
-            double[] d = now.Out.Results.Select(r => r.Position.X > 4 ? double.NaN : r.Position.X * 2 - 4).ToArray();   // -3 … +3 in room 1
-            HeatmapGrid grid = HeatmapMath.BuildViewerGrid(now.Out.Results, d, v => HeatmapMath.DifferenceColor(v, 1), 0.5);
-            Assert.Equal(d.Count(v => !double.IsNaN(v)), grid.Filled.Count(f => f));
-            Assert.Equal(new[] { -2.0, -1.0, 1.0, 2.0 }, HeatmapMath.DifferenceLevels(d, 1));
-            List<FigureIsoline> lines = PlanFigureBuilder.DifferenceIsolines(grid, now.Out, VisualizationMode.SPL, HeatmapMath.DifferenceLevels(d, 1));
-            Assert.Equal(new[] { "−2", "−1", "+1", "+2" }, lines.Select(l => l.Label));
-            Assert.All(lines.Single(l => l.Level == 1).Lines.Single(), p => Assert.Equal(2.5, p.X, 6));
+            foreach (ReceiverResult r in now.Out.Results) r.SplDb = 70 + (r.Position.X < 4 ? r.Position.X * 2 - 4 : 0);
+            foreach (ReceiverResult r in before.Out.Results) r.SplDb = 70;
+            AreaComparison c = AreaComparison.Build("B", now.In, now.Out, "A", before.In, before.Out, null);
+            PlanPicture p = PlanPicture.OfDifference(now.In, c, VisualizationMode.SPL);
+
+            PlanSurface room = Assert.Single(p.Surfaces);
+            Assert.Equal("Change, SPL dB", p.Title);
+            Assert.Equal(new[] { "−2", "−1", "+1", "+2" }, p.Isolines().Select(l => l.Label));      // none at no change
+            Assert.All(p.Isolines().Single(l => l.Level == 1).Lines.Single(), q => Assert.Equal(2.5, q.X, 2));
+            Assert.Equal("−3.0 to +3.0 dB", room.Notes.Single());
+            Assert.Contains("under 1 dB", p.Legend.Select(l => l.Label));
+        }
+
+        [Fact]
+        public void SideBySide_BothLayoutsHaveTheSameColoursAndOneLegend()
+        {
+            var before = Job(0.5, new R());
+            var now = Job(0.5, new R());
+            for (int i = 0; i < now.Out.Results.Count; i++)
+            {
+                before.Out.Results[i].SplDb = 60 + i % 5;
+                now.Out.Results[i].SplDb = 80 + i % 5;
+            }
+            AreaComparison c = AreaComparison.Build("B", now.In, now.Out, "A", before.In, before.Out, null);
+            var (here, there) = PlanPicture.SideBySide(now.In, c, VisualizationMode.SPL);
+            Assert.Equal(here.Colours.ColourOf(70).ToString(), there.Colours.ColourOf(70).ToString());
+            Assert.Same(here.Legend, there.Legend);
+            Assert.InRange(here.Legend.Count, 5, 9);
+            Assert.Equal(60, there.Surfaces.Single().Min);
+            Assert.Equal(84, here.Surfaces.Single().Max);
+
+            var criteria = new ReportCriteria();
+            var rooms = CriteriaEvaluator.AssessRooms(now.In, now.Out, criteria, new ReportText(ReportLanguage.English));
+            var (judged, judgedThere) = PlanPicture.CriteriaSideBySide(now.In, c, rooms, criteria);
+            Assert.True(judged.IsCriteria && judgedThere.IsCriteria);
+            Assert.Same(judged.Legend, judgedThere.Legend);
+            Assert.Equal(rooms.Single().Outcome, judged.Surfaces.Single().Outcome);
         }
 
         [Theory]
@@ -367,15 +407,15 @@ namespace SoundCalcs.Tests
         [Fact]
         public void SideBySide_ThePlansStayClearOfTheLegend()
         {
-            // Room enough: centred
-            Assert.Equal((23.6, 500.0, 150.0), HeatmapMath.FitClearOfLegend(20, 10, 1000, 300, 32, 122, 180));
+            // Room enough: in the middle
+            Assert.Equal((23.6, 500.0, 150.0), HeatmapMath.FitClearOfLegend(20, 10, 1000, 300, 32, 32, 32, 122, 180));
 
             foreach (var (w, h, vw, vh) in new[] { (20.0, 10.0, 577.0, 427.0), (20, 10, 400, 900), (10, 20, 300, 700), (40, 25, 640, 480), (20, 20, 800, 800) })
             {
-                var f = HeatmapMath.FitClearOfLegend(w, h, vw, vh, 32, 122, 192);
+                var f = HeatmapMath.FitClearOfLegend(w, h, vw, vh, 28, 60, 44, 122, 192);
                 double left = f.X - w * f.Scale / 2, right = f.X + w * f.Scale / 2, top = f.Y - h * f.Scale / 2, bottom = f.Y + h * f.Scale / 2;
                 Assert.True(right <= vw - 122 || top >= 192, $"{w}x{h} in {vw}x{vh} is under the legend");
-                Assert.True(left >= 0 && top >= 0 && right <= vw && bottom <= vh, $"{w}x{h} in {vw}x{vh} is cut off");
+                Assert.True(left >= 27.99 && top >= 59.99 && right <= vw - 27.99 && bottom <= vh - 43.99, $"{w}x{h} in {vw}x{vh} is cut off");
                 Assert.True(w * f.Scale > vw / 3 || h * f.Scale > vh / 3, "too small");
             }
         }

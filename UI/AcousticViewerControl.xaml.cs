@@ -6,7 +6,6 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
 using SkiaSharp;
 using SkiaSharp.Views.Desktop;
 using SkiaSharp.Views.WPF;
@@ -20,12 +19,8 @@ namespace SoundCalcs.UI
     /// <summary>
     /// Real-time 2D acoustic results viewer.
     ///
-    /// Renders boundary walls, speaker symbols and a SPL/STI heatmap onto a
-    /// SkiaSharp surface that WPF GPU-composites via DirectX.
-    ///
-    /// LOD progression: when new results arrive the heatmap is first drawn at
-    /// 4× block size (coarse, instant), then sharpened to 2× after ~350 ms,
-    /// and to native grid resolution after ~700 ms — giving a "focus-in" feel.
+    /// Draws the result (<see cref="Picture"/>, with the <see cref="PlanPainter"/> that also draws the Revit view and the report),
+    /// the walls and the speakers onto a SkiaSharp surface.
     ///
     /// Pan: left-drag (glides on after a flick)   Zoom: scroll wheel (smoothed, anchored at the cursor)
     /// Fit: Fit button (animates to the fitted view). Every motion starts from the current view and stops the
@@ -40,13 +35,9 @@ namespace SoundCalcs.UI
     /// </summary>
     public partial class AcousticViewerControl : System.Windows.Controls.UserControl
     {
-        // ── Heatmap colours: red (low/quiet) → green (high/loud) ──
-        // Gradient stops and interpolation live in HeatmapMath so the headless
-        // harness renders exactly the same colours.
-
-        static readonly SKColor SpeakerFill    = new SKColor(0x40, 0x90, 0xFF);
-        static readonly SKColor SpeakerRing    = new SKColor(0x80, 0xB8, 0xFF);
-        static readonly SKColor DirColor       = new SKColor(0xFF, 0xFF, 0x60, 200);
+        // ── Speakers: seen on every colour of the result and on both canvases ──
+        static readonly SKColor SpeakerFill    = new SKColor(0x1F, 0x6F, 0xE5);
+        static readonly SKColor SpeakerRing    = SKColors.White;
 
         // ── Canvas colours: follow the window's appearance (Viewer.* keys in the palettes) ──
         SKColor BgColor      = new SKColor(0x1A, 0x1A, 0x1C);
@@ -123,12 +114,8 @@ namespace SoundCalcs.UI
         /// </summary>
         public Action<int, double> OnSpeakerRotated { get; set; }
 
-        // ── LOD state ──────────────────────────────────────────────────────
-        // lodStep = 4 → sample every 4th receiver, draw 4× blocks (coarse)
-        // lodStep = 2 → every 2nd receiver, 2× blocks
-        // lodStep = 1 → all receivers, exact grid spacing (full HD)
-        int             _lodStep = 1;
-        DispatcherTimer _lodTimer;
+        PlanPainter _painter, _otherPainter;   // draw Picture and OtherPicture; null without one
+        SKSize _legendSize;                 // of the panel at the top right, device pixels
 
         // ── Flattened geometry caches ──────────────────────────────────────
         readonly List<WallSegment2D>   _walls    = new List<WallSegment2D>();
@@ -147,28 +134,6 @@ namespace SoundCalcs.UI
         bool    _split;
         SKPoint _thisPane, _otherPane;       // their top left corners on the surface
         bool    _mouseInOther;               // pane of the last mouse position; kept while the mouse is captured
-
-        // ── Heatmap cache ──────────────────────────────────────────────────
-        /// <summary>A coloured grid and, once they are asked for, its contour lines.</summary>
-        class HeatLayer : IDisposable
-        {
-            public SKBitmap Bitmap;
-            public SKRect WorldRect;
-            public HeatmapGrid Grid;
-            public AcousticJobOutput Output;   // whose points the grid holds (for the rooms contour lines stay in)
-            public List<FigureIsoline> Contours;
-            public void Dispose() => Bitmap?.Dispose();
-        }
-
-        HeatLayer         _heat;             // this area, or the difference
-        HeatLayer         _otherHeat;        // the other layout, side by side only
-        AcousticJobOutput _heatSource;
-        AreaComparison    _heatComparison;
-        PlanView          _heatView;
-        VisualizationMode _heatMode;
-        double            _heatMinVal, _heatMaxVal;
-        double            _diffStep;         // legend step of the difference map
-        double[]          _diffVals;
 
         struct ProbePin
         {
@@ -189,7 +154,7 @@ namespace SoundCalcs.UI
                     c._fitPending = true;
                     c._animateNextFit = true;
                     c.RefreshPinValues();
-                    c.StartLodProgression();
+                    c.Refresh();
                 }));
 
         public static readonly DependencyProperty WallGroupsSourceProperty =
@@ -222,17 +187,40 @@ namespace SoundCalcs.UI
                     c.Refresh();
                 }));
 
-        public static readonly DependencyProperty ModeProperty =
-            DependencyProperty.Register(nameof(Mode), typeof(VisualizationMode),
+        public static readonly DependencyProperty PictureProperty =
+            DependencyProperty.Register(nameof(Picture), typeof(PlanPicture),
                 typeof(AcousticViewerControl),
-                new PropertyMetadata(VisualizationMode.SPL,
-                    (d, _) => ((AcousticViewerControl)d).Refresh()));
+                new PropertyMetadata(null, (d, e) =>
+                {
+                    var c = (AcousticViewerControl)d;
+                    c._painter?.Dispose();
+                    c._painter = PainterOf(e.NewValue);
+                    c.DisplayChanged();
+                }));
 
-        public static readonly DependencyProperty GridSpacingProperty =
-            DependencyProperty.Register(nameof(GridSpacing), typeof(double),
+        public static readonly DependencyProperty OtherPictureProperty =
+            DependencyProperty.Register(nameof(OtherPicture), typeof(PlanPicture),
                 typeof(AcousticViewerControl),
-                new PropertyMetadata(1.0,
-                    (d, _) => ((AcousticViewerControl)d).Refresh()));
+                new PropertyMetadata(null, (d, e) =>
+                {
+                    var c = (AcousticViewerControl)d;
+                    c._otherPainter?.Dispose();
+                    c._otherPainter = PainterOf(e.NewValue);
+                    c.Refresh();
+                }));
+
+        static PlanPainter PainterOf(object picture) => picture is PlanPicture p && p.Surfaces.Count > 0 ? new PlanPainter(p) : null;
+
+        public static readonly DependencyProperty DisplayProperty =
+            DependencyProperty.Register(nameof(Display), typeof(PlanDisplay),
+                typeof(AcousticViewerControl),
+                new FrameworkPropertyMetadata(PlanDisplay.Colours, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                    (d, _) => ((AcousticViewerControl)d).DisplayChanged()));
+
+        public static readonly DependencyProperty CanShowCriteriaProperty =
+            DependencyProperty.Register(nameof(CanShowCriteria), typeof(bool),
+                typeof(AcousticViewerControl),
+                new PropertyMetadata(false, (d, _) => ((AcousticViewerControl)d).DisplayChanged()));
 
         public static readonly DependencyProperty ComparisonProperty =
             DependencyProperty.Register(nameof(Comparison), typeof(AreaComparison),
@@ -260,15 +248,31 @@ namespace SoundCalcs.UI
             get => (IEnumerable)GetValue(SpeakerGroupsSourceProperty);
             set => SetValue(SpeakerGroupsSourceProperty, value);
         }
-        public VisualizationMode Mode
+        /// <summary>The result, or the difference, as it is drawn; made by the view model, which also draws results in Revit.</summary>
+        public PlanPicture Picture
         {
-            get => (VisualizationMode)GetValue(ModeProperty);
-            set => SetValue(ModeProperty, value);
+            get => (PlanPicture)GetValue(PictureProperty);
+            set => SetValue(PictureProperty, value);
         }
-        public double GridSpacing
+        /// <summary>The other layout's result, side by side only.</summary>
+        public PlanPicture OtherPicture
         {
-            get => (double)GetValue(GridSpacingProperty);
-            set => SetValue(GridSpacingProperty, value);
+            get => (PlanPicture)GetValue(OtherPictureProperty);
+            set => SetValue(OtherPictureProperty, value);
+        }
+        public PlanDisplay Display
+        {
+            get => (PlanDisplay)GetValue(DisplayProperty);
+            set => SetValue(DisplayProperty, value);
+        }
+        /// <summary>The display on screen: a picture that is not of the criteria (a difference) shows its colours instead.</summary>
+        PlanDisplay Shown => Display == PlanDisplay.Criteria && Picture != null && !Picture.IsCriteria ? PlanDisplay.Colours : Display;
+
+        /// <summary>False when the rooms could not be judged, and for a difference.</summary>
+        public bool CanShowCriteria
+        {
+            get => (bool)GetValue(CanShowCriteriaProperty);
+            set => SetValue(CanShowCriteriaProperty, value);
         }
 
         /// <summary>This area's results against another area's; null = nothing to compare with.</summary>
@@ -330,7 +334,7 @@ namespace SoundCalcs.UI
             TextDim    = ResourceColor("Viewer.TextTertiary", TextDim);
             AccentColor = ResourceColor("Accent", AccentColor);
             UpdateProbeBtn();
-            Refresh();
+            DisplayChanged();
         }
 
         SKColor ResourceColor(string key, SKColor fallback)
@@ -398,33 +402,6 @@ namespace SoundCalcs.UI
             Refresh();
         }
 
-        // ── LOD progression ────────────────────────────────────────────────
-        void StartLodProgression()
-        {
-            _lodTimer?.Stop();
-            _lodStep = 4;
-            Refresh();
-
-            int phase = 0;
-            _lodTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
-            _lodTimer.Tick += (_, __) =>
-            {
-                phase++;
-                if (phase == 1)
-                {
-                    _lodStep = 2;
-                    Refresh();
-                }
-                else
-                {
-                    _lodStep = 1;
-                    Refresh();
-                    _lodTimer.Stop();
-                }
-            };
-            _lodTimer.Start();
-        }
-
         void Refresh() => SkCanvas.InvalidateVisual();
 
         // ── Fit-to-content ─────────────────────────────────────────────────
@@ -463,7 +440,7 @@ namespace SoundCalcs.UI
             cy = (_panY - _canvasH * 0.5f) / _zoom;
         }
 
-        // Centres the world point (cx, cy) at the given zoom.
+        // Centres the world point (cx, cy) at the given zoom. (ComputeFit moves the point so the plan is clear of the legend.)
         void SetView(float cx, float cy, float zoom)
         {
             _zoom = zoom;
@@ -481,18 +458,13 @@ namespace SoundCalcs.UI
 
             cx = box.MidX;
             cy = box.MidY;
-            if (_split)
-            {
-                // Half the room, and the legend must not hide a part of one plan that the other shows
-                var fit = HeatmapMath.FitClearOfLegend(bw, bh, canvasW, canvasH, 32, LegendWidth, LegendHeight(HeatmapMath.ViewerLegendColors().Length));
-                zoom = Math.Max((float)fit.Scale, 1f);
-                cx += (canvasW * 0.5f - (float)fit.X) / zoom;
-                cy -= (canvasH * 0.5f - (float)fit.Y) / zoom;
-                return true;
-            }
-            const float pad = 64f;
-            zoom = Math.Min((canvasW - 2f * pad) / bw, (canvasH - 2f * pad) / bh);
-            zoom = Math.Max(zoom, 1f);
+            // Below the tools, above the scale bar, and beside or below the legend, which must not hide a part of one plan
+            // that the other shows
+            float s = PixelScale;
+            var fit = HeatmapMath.FitClearOfLegend(bw, bh, canvasW, canvasH, 28f * s, 60f * s, 44f * s, _legendSize.Width + 10f * s, _legendSize.Height + 10f * s);
+            zoom = Math.Max((float)fit.Scale, 1f);
+            cx += (canvasW * 0.5f - (float)fit.X) / zoom;
+            cy -= (canvasH * 0.5f - (float)fit.Y) / zoom;
             return true;
         }
 
@@ -646,6 +618,9 @@ namespace SoundCalcs.UI
         void OnPaintSurface(object sender, SKPaintSurfaceEventArgs e)
         {
             SKCanvas canvas = e.Surface.Canvas;
+            LegendPainter legend = _painter == null ? null : new LegendPainter(Picture, Shown, null, new[] { string.Format(LegendTexts.PointsEvery, Picture.Spacing) })
+                { Panel = LegendBg.WithAlpha(Math.Max(LegendBg.Alpha, (byte)0xF2)), Text = TextBright, Dim = TextMid };
+            _legendSize = legend == null ? SKSize.Empty : legend.Measure(PixelScale);
             LayoutPanes(e.Info.Width, e.Info.Height);
             float w = _canvasW, h = _canvasH;
 
@@ -668,7 +643,6 @@ namespace SoundCalcs.UI
                 return;
             }
             _hasView = true;
-            UpdateHeat();
 
             if (_split)
             {
@@ -679,8 +653,8 @@ namespace SoundCalcs.UI
             }
             DrawPane(canvas, _thisPane, false);
 
-            DrawLegend(canvas, e.Info.Width);
-            DrawLodBadge(canvas, e.Info.Height);
+            // One for the whole surface: side by side both plans use the same colours
+            legend?.Draw(canvas, e.Info.Width - _legendSize.Width - 10f * PixelScale, 10f * PixelScale, PixelScale);
             DrawScaleBar(canvas, e.Info.Height);
             PositionWallCard();
         }
@@ -688,168 +662,78 @@ namespace SoundCalcs.UI
         // One plan: this area's (or the difference), or the other layout's.
         void DrawPane(SKCanvas canvas, SKPoint origin, bool other)
         {
-            HeatLayer heat = other ? _otherHeat : _heat;
+            PlanPainter painter = other ? _otherPainter : _painter;
             canvas.Save();
             canvas.ClipRect(new SKRect(origin.X, origin.Y, origin.X + _canvasW, origin.Y + _canvasH));
             canvas.Translate(origin.X, origin.Y);
 
-            // ── World-space layer ─────────────────────────────────────────
-            // Transform: screenX = worldX * _zoom + _panX
-            //            screenY = -worldY * _zoom + _panY   (Y axis flipped)
-            canvas.Save();
-            canvas.Translate(_panX, _panY);
-            canvas.Scale(_zoom, -_zoom);
-
-            DrawHeatmap(canvas, heat);
-            DrawContours(canvas, heat);
-            if (other) DrawOtherWalls(canvas); else DrawWalls(canvas);
+            // screenX = worldX * _zoom + _panX, screenY = -worldY * _zoom + _panY (Y axis flipped)
+            var view = new PlanOnCanvas(_zoom, _panX, _panY);
+            PlanDisplay display = Shown;
+            painter?.DrawSurfaces(canvas, view, display, PixelScale);
+            if (painter == null) DrawWalls(canvas, WallColor, other);
+            else painter.OnAndBeside(canvas, view, WallColor, ink => DrawWalls(canvas, ink, other));
+            if (!other) DrawSelectedWall(canvas);
             if (ActiveView == PlanView.Difference) DrawFormerSpeakers(canvas);
             DrawSpeakers(canvas, other);
-            DrawPinMarkers(canvas);
-
-            canvas.Restore();
-
-            // ── Screen-space overlays ─────────────────────────────────────
-            DrawContourLabels(canvas, heat);
+            // Values and names keep their places while the zoom changes, and find new ones when it settles
+            float clear = SpeakerRadius + PixelScale;
+            painter?.DrawTexts(canvas, view, display, PixelScale, SpeakersOf(other).Select(sp => sp.Position)
+                .Concat(ActiveView == PlanView.Difference ? Comparison.Changes.Moved.Select(m => m.From).Concat(Comparison.Changes.Removed) : Enumerable.Empty<Vec3>())
+                .Select(p => new KeepClear { At = new Vec2(p.X, p.Y), HalfWidth = clear, HalfHeight = clear }), _zoomAnimating || _fitAnimating);
+            InWorld(canvas, () => DrawPinMarkers(canvas));
             DrawPinLabels(canvas, _canvasW, _canvasH, other);
             if (!other) DrawAimHint(canvas);
             DrawCaption(canvas, other);
             canvas.Restore();
         }
 
-        // ── Heatmap ────────────────────────────────────────────────────────
+        static readonly ReportText LegendTexts = new ReportText(ReportLanguage.English);
 
-        // Colours the grids again when the results, the quantity or the view changed.
-        void UpdateHeat()
+        void InWorld(SKCanvas canvas, Action draw)
         {
-            PlanView view = ActiveView;
-            AreaComparison comparison = view == PlanView.ThisArea ? null : Comparison;
-            if (ReferenceEquals(_heatSource, JobOutput) && ReferenceEquals(_heatComparison, comparison) && _heatView == view && _heatMode == Mode)
-                return;
-            _heat?.Dispose();
-            _otherHeat?.Dispose();
-            _heat = _otherHeat = null;
-            _heatSource = JobOutput;
-            _heatComparison = comparison;
-            _heatView = view;
-            _heatMode = Mode;
-            if (JobOutput == null || JobOutput.Results.Count == 0) return;
-
-            if (view == PlanView.Difference)
-            {
-                _diffVals = comparison.Differences(Mode);
-                _diffStep = HeatmapMath.DifferenceStep(_diffVals, Mode);
-                _heat = BuildLayer(JobOutput, _diffVals, v => HeatmapMath.DifferenceColor(v, _diffStep));
-                return;
-            }
-
-            double[] vals = ValuesOf(JobOutput), others = comparison == null ? new double[0] : ValuesOf(comparison.OtherOutput);
-            double[] known = vals.Where(v => !double.IsNaN(v)).ToArray(), knownOthers = others.Where(v => !double.IsNaN(v)).ToArray();
-            if (known.Length + knownOthers.Length == 0) return;
-            (_heatMinVal, _heatMaxVal) = HeatmapMath.ComputeSharedRange(known, knownOthers, Mode);
-            double min = _heatMinVal, range = _heatMaxVal - _heatMinVal;
-            _heat = BuildLayer(JobOutput, vals, v => HeatmapMath.SampleGradient((v - min) / range));
-            if (comparison != null) _otherHeat = BuildLayer(comparison.OtherOutput, others, v => HeatmapMath.SampleGradient((v - min) / range));
-        }
-
-        double[] ValuesOf(AcousticJobOutput output) => output.Results.Select(r => AreaComparison.ValueOf(r, Mode)).ToArray();
-
-        static HeatLayer BuildLayer(AcousticJobOutput output, double[] vals, Func<double, Rgba> color)
-        {
-            // Spacing comes from the results themselves, not the live Grid Spacing field,
-            // so editing that field after a run can't scramble the bitmap.
-            HeatmapGrid grid = HeatmapMath.BuildViewerGrid(output.Results, vals, color, HeatmapMath.ViewerGridSpacing(output.Results));
-            if (grid == null) return null;
-            return new HeatLayer
-            {
-                Grid = grid, Output = output, Bitmap = ToBitmap(grid),
-                WorldRect = new SKRect((float)grid.WorldLeft, (float)grid.WorldBottom, (float)grid.WorldRight, (float)grid.WorldTop)
-            };
-        }
-
-        static void DrawHeatmap(SKCanvas canvas, HeatLayer heat)
-        {
-            if (heat == null) return;
-
-            // Bilinear filtering gives smooth zoom-independent interpolation
-            // between grid cells — no blur needed, no zoom-dependent artefacts.
-            using var paint = new SKPaint { FilterQuality = SKFilterQuality.Medium };
-            canvas.DrawBitmap(heat.Bitmap, heat.WorldRect, paint);
-        }
-
-        static SKBitmap ToBitmap(HeatmapGrid grid)
-        {
-            var bmp = new SKBitmap(grid.Cols, grid.Rows, SKColorType.Bgra8888, SKAlphaType.Premul);
-            bmp.Erase(SKColors.Transparent);
-
-            for (int row = 0; row < grid.Rows; row++)
-            {
-                for (int col = 0; col < grid.Cols; col++)
-                {
-                    int idx = row * grid.Cols + col;
-                    if (!grid.Filled[idx]) continue;
-                    Rgba c = grid.Pixels[idx];
-                    bmp.SetPixel(col, row, new SKColor(c.R, c.G, c.B, c.A));
-                }
-            }
-            return bmp;
+            canvas.Save();
+            canvas.Translate(_panX, _panY);
+            canvas.Scale(_zoom, -_zoom);
+            draw();
+            canvas.Restore();
         }
 
         // ── Walls ──────────────────────────────────────────────────────────
-
-        // Constant 2 screen-pixels regardless of zoom
-        SKPaint WallPaint() => new SKPaint
+        // The other layout's walls are drawn as its calculation had them
+        void DrawWalls(SKCanvas canvas, SKColor ink, bool other)
         {
-            Color       = WallColor,
-            StrokeWidth = 2f / _zoom,
-            Style       = SKPaintStyle.Stroke,
-            IsAntialias = true,
-            StrokeCap   = SKStrokeCap.Round,
+            using var paint = WallPen(ink, 2f);
+            IEnumerable<(Vec2 Start, Vec2 End)> walls = other ? Comparison.OtherInput.Walls.Select(w => (w.Start, w.End)) : _walls.Select(w => (w.Start, w.End));
+            InWorld(canvas, () => { foreach (var w in walls) canvas.DrawLine((float)w.Start.X, (float)w.Start.Y, (float)w.End.X, (float)w.End.Y, paint); });
+        }
+
+        // Wall shown in the info card: its whole group in the accent colour, the clicked segment stronger
+        void DrawSelectedWall(SKCanvas canvas)
+        {
+            if (_selWall == null) return;
+            using var group = WallPen(AccentColor.WithAlpha(0xB0), 3f);
+            using var segment = WallPen(AccentColor, 5f);
+            InWorld(canvas, () =>
+            {
+                for (int i = 0; i < _walls.Count; i++)
+                    if (_wallOwners[i] == _selWall) DrawWall(canvas, _walls[i], group);
+                if (_selSeg != null) DrawWall(canvas, _selSeg, segment);
+            });
+        }
+
+        // As thick at every zoom
+        SKPaint WallPen(SKColor colour, float width) => new SKPaint
+        {
+            Color = colour, StrokeWidth = width * PixelScale / _zoom, Style = SKPaintStyle.Stroke, IsAntialias = true, StrokeCap = SKStrokeCap.Round
         };
 
-        // The other layout's walls, as its calculation had them
-        void DrawOtherWalls(SKCanvas canvas)
-        {
-            using SKPaint paint = WallPaint();
-            foreach (ComputeWall w in Comparison.OtherInput.Walls)
-                canvas.DrawLine((float)w.Start.X, (float)w.Start.Y, (float)w.End.X, (float)w.End.Y, paint);
-        }
-
-        void DrawWalls(SKCanvas canvas)
-        {
-            if (_walls.Count == 0) return;
-
-            using SKPaint paint = WallPaint();
-
-            foreach (var w in _walls)
-                canvas.DrawLine(
-                    (float)w.Start.X, (float)w.Start.Y,
-                    (float)w.End.X,   (float)w.End.Y,
-                    paint);
-
-            // Wall shown in the info card: its whole group in the accent colour, the clicked segment stronger
-            if (_selWall == null) return;
-            paint.Color       = AccentColor.WithAlpha(0xB0);
-            paint.StrokeWidth = 3f * PixelScale / _zoom;
-            for (int i = 0; i < _walls.Count; i++)
-            {
-                if (_wallOwners[i] != _selWall) continue;
-                var w = _walls[i];
-                canvas.DrawLine((float)w.Start.X, (float)w.Start.Y, (float)w.End.X, (float)w.End.Y, paint);
-            }
-            if (_selSeg != null)
-            {
-                paint.Color       = AccentColor;
-                paint.StrokeWidth = 5f * PixelScale / _zoom;
-                canvas.DrawLine((float)_selSeg.Start.X, (float)_selSeg.Start.Y,
-                                (float)_selSeg.End.X,   (float)_selSeg.End.Y, paint);
-            }
-        }
+        static void DrawWall(SKCanvas canvas, WallSegment2D w, SKPaint paint) =>
+            canvas.DrawLine((float)w.Start.X, (float)w.Start.Y, (float)w.End.X, (float)w.End.Y, paint);
 
         // ── Speaker symbols ────────────────────────────────────────────────
-
-        // Radius: 8 screen-pixels, minimum 0.25 m in world space
-        float SpeakerRadius => Math.Max(0.25f, 8f / _zoom);
+        /// <summary>Device pixels: 7 on the screen, at least 0.25 m on the plan.</summary>
+        float SpeakerRadius => Math.Max(0.25f * _zoom, 7f * PixelScale);
 
         // The speakers of a pane: this area's as they are now, or those the other layout was calculated with.
         IEnumerable<(SpeakerInstance Live, Vec3 Position, Vec3 Facing, bool Aimable, string Line)> SpeakersOf(bool other)
@@ -862,83 +746,63 @@ namespace SoundCalcs.UI
                 s.Profile != null && JobInputBuilder.IsAimAdjustable(s.Profile.ProfileSource), lines[s.ElementId].FirstOrDefault()));
         }
 
+        SKPoint OnPane(Vec3 p) => new SKPoint((float)p.X * _zoom + _panX, -(float)p.Y * _zoom + _panY);
+
         // On the difference map: a hollow ring where a speaker stood in the other layout, joined to where it is now.
         void DrawFormerSpeakers(SKCanvas canvas)
         {
-            float radius = SpeakerRadius;
-            using var ring = new SKPaint { Color = TextBright, StrokeWidth = 1.5f * PixelScale / _zoom, Style = SKPaintStyle.Stroke, IsAntialias = true };
-            using var path = ring.Clone();
-            path.PathEffect = SKPathEffect.CreateDash(new[] { 4f * PixelScale / _zoom, 3f * PixelScale / _zoom }, 0f);
+            float radius = SpeakerRadius, s = PixelScale;
             JobDifference changes = Comparison.Changes;
-            foreach (SpeakerMove m in changes.Moved)
+            // Light under dark, so it shows on every colour and beside the rooms
+            foreach (var (colour, width) in new[] { (SpeakerRing.WithAlpha(200), 4.5f * s), (SpeakerFill, 2f * s) })
             {
-                float x0 = (float)m.From.X, y0 = (float)m.From.Y, x1 = (float)m.To.X, y1 = (float)m.To.Y;
-                float len = (float)Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
-                canvas.DrawCircle(x0, y0, radius, ring);
-                if (len > 2f * radius)
-                    canvas.DrawLine(x0 + (x1 - x0) * radius / len, y0 + (y1 - y0) * radius / len,
-                                    x1 - (x1 - x0) * radius / len, y1 - (y1 - y0) * radius / len, path);
+                using var ring = new SKPaint { Color = colour, StrokeWidth = width, Style = SKPaintStyle.Stroke, IsAntialias = true };
+                using var path = ring.Clone();
+                if (width < 4f * s) path.PathEffect = SKPathEffect.CreateDash(new[] { 5f * s, 3f * s }, 0f);
+                foreach (SpeakerMove m in changes.Moved)
+                {
+                    SKPoint a = OnPane(m.From), b = OnPane(m.To);
+                    float len = SKPoint.Distance(a, b);
+                    canvas.DrawCircle(a, radius, ring);
+                    if (len <= 2f * radius) continue;
+                    float dx = (b.X - a.X) * radius / len, dy = (b.Y - a.Y) * radius / len;
+                    canvas.DrawLine(a.X + dx, a.Y + dy, b.X - dx, b.Y - dy, path);
+                }
+                foreach (Vec3 p in changes.Removed) canvas.DrawCircle(OnPane(p), radius, ring);
             }
-            foreach (Vec3 p in changes.Removed)
-                canvas.DrawCircle((float)p.X, (float)p.Y, radius, ring);
         }
 
         void DrawSpeakers(SKCanvas canvas, bool other)
         {
-            float radius = SpeakerRadius;
-            float sw     = 1.5f / _zoom;
+            float radius = SpeakerRadius, s = PixelScale;
 
-            using var fill   = new SKPaint { Color = SpeakerFill.WithAlpha(200), Style = SKPaintStyle.Fill, IsAntialias = true };
-            using var ring   = new SKPaint { Color = SpeakerRing,   StrokeWidth = sw, Style = SKPaintStyle.Stroke, IsAntialias = true };
-            using var dir    = new SKPaint { Color = DirColor,       StrokeWidth = sw, Style = SKPaintStyle.Stroke, IsAntialias = true, StrokeCap = SKStrokeCap.Round };
+            using var fill   = new SKPaint { Color = SpeakerFill, Style = SKPaintStyle.Fill, IsAntialias = true };
+            using var ring   = new SKPaint { Color = SpeakerRing, StrokeWidth = 1.5f * s, Style = SKPaintStyle.Stroke, IsAntialias = true };
+            using var aim    = new SKPaint { Color = SpeakerFill, StrokeWidth = 2f * s, Style = SKPaintStyle.Stroke, IsAntialias = true, StrokeCap = SKStrokeCap.Round };
+            using var casing = new SKPaint { Color = SpeakerRing.WithAlpha(200), StrokeWidth = 4.5f * s, Style = SKPaintStyle.Stroke, IsAntialias = true, StrokeCap = SKStrokeCap.Round };
+            using var label  = new SKPaint { Color = SKColors.White, TextSize = 9f * s, IsAntialias = true, TextAlign = SKTextAlign.Center, Typeface = PlanFonts.Bold };
 
-            foreach (var s in SpeakersOf(other))
+            foreach (var sp in SpeakersOf(other))
             {
-                float sx = (float)s.Position.X;
-                float sy = (float)s.Position.Y;
-
-                // Project FacingDirection to XY plane for direction indicator
-                float dx = (float)s.Facing.X;
-                float dy = (float)s.Facing.Y;
-                float hLen = (float)Math.Sqrt(dx * dx + dy * dy);
-
-                if (hLen > 0.15f && s.Aimable)
+                SKPoint at = OnPane(sp.Position);
+                float x = at.X, y = at.Y;
+                float dx = (float)sp.Facing.X, dy = (float)sp.Facing.Y, len = (float)Math.Sqrt(dx * dx + dy * dy);
+                if (len > 0.15f && sp.Aimable)
                 {
-                    // Scale the indicator to 2.5× the symbol radius
-                    float scale = radius * 2.5f / hLen;
-                    canvas.DrawLine(sx, sy, sx + dx * scale, sy + dy * scale, dir);
+                    float k = radius * 2.5f / len;
+                    canvas.DrawLine(x, y, x + dx * k, y - dy * k, casing);
+                    canvas.DrawLine(x, y, x + dx * k, y - dy * k, aim);
                 }
-
-                canvas.DrawCircle(sx, sy, radius, fill);
-                canvas.DrawCircle(sx, sy, radius, ring);
+                canvas.DrawCircle(x, y, radius, fill);
+                canvas.DrawCircle(x, y, radius, ring);
 
                 // Aimable speaker under the cursor or being dragged: a halo says it can be grabbed
-                if (s.Live != null && (s.Live == _hoverSpk || s.Live == _rotatingSpk))
+                if (sp.Live != null && (sp.Live == _hoverSpk || sp.Live == _rotatingSpk))
                 {
-                    using var halo = new SKPaint { Color = DirColor, StrokeWidth = 2f * sw, Style = SKPaintStyle.Stroke, IsAntialias = true };
-                    canvas.DrawCircle(sx, sy, radius * 1.7f, halo);
+                    canvas.DrawCircle(x, y, radius * 1.7f, casing);
+                    canvas.DrawCircle(x, y, radius * 1.7f, aim);
                 }
-
-                // Draw A/B line label centered on the speaker icon
-                if (!string.IsNullOrEmpty(s.Line))
-                {
-                    canvas.Save();
-                    canvas.Translate(sx, sy);
-                    // Undo the world-space zoom and Y-flip so text renders upright at screen-pixel size
-                    canvas.Scale(1f / _zoom, -1f / _zoom);
-                    float fontSize = 9f;
-                    using var labelPaint = new SKPaint
-                    {
-                        Color       = SKColors.White,
-                        TextSize    = fontSize,
-                        IsAntialias = true,
-                        TextAlign   = SKTextAlign.Center,
-                        Typeface    = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default,
-                        FakeBoldText = true
-                    };
-                    canvas.DrawText(s.Line, 0f, fontSize * 0.35f, labelPaint);
-                    canvas.Restore();
-                }
+                if (!string.IsNullOrEmpty(sp.Line)) canvas.DrawText(sp.Line, x, y + label.TextSize * 0.35f, label);
             }
         }
 
@@ -953,14 +817,14 @@ namespace SoundCalcs.UI
                 : "Drag to aim";
             float sx =  (float)s.Position.X * _zoom + _panX;
             float sy = -(float)s.Position.Y * _zoom + _panY;
-            float r  = Math.Max(0.25f * _zoom, 8f) * 1.7f;
+            float r  = SpeakerRadius * 1.7f;
 
             using var tf = new SKPaint
             {
                 Color       = TextBright,
                 TextSize    = 11f * PixelScale,
                 IsAntialias = true,
-                Typeface    = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default,
+                Typeface    = PlanFonts.Regular,
             };
             using var bg = new SKPaint { Color = LegendBg, Style = SKPaintStyle.Fill, IsAntialias = true };
             float tw = tf.MeasureText(text);
@@ -969,64 +833,6 @@ namespace SoundCalcs.UI
             float by = sy - h * 0.5f;
             canvas.DrawRoundRect(bx, by, tw + 2 * padX, h, h * 0.5f, h * 0.5f, bg);
             canvas.DrawText(text, bx + padX, by + h * 0.5f + tf.TextSize * 0.35f, tf);
-        }
-
-        // ── Colour legend (screen-space) ───────────────────────────────────
-        // One for the whole surface: side by side both plans use the same colours.
-        const float LegendPanelW = 108f, LegendPad = 8f, LegendTop = 10f, LegendTitleH = 14f, LegendRowH = 20f;
-        const float LegendWidth = LegendPanelW + LegendPad + 6f;   // from the view's right edge
-        static float LegendHeight(int rows) => LegendTop + LegendTitleH + rows * LegendRowH + LegendPad;
-
-        void DrawLegend(SKCanvas canvas, float cw)
-        {
-            if (_heat == null && _otherHeat == null) return;  // nothing rendered yet
-
-            // Bands from high (top) to low (bottom), in the range the heatmap was coloured with
-            bool difference = _heatView == PlanView.Difference;
-            List<(Rgba Color, string Label)> rows;
-            if (difference) rows = HeatmapMath.DifferenceLegend(_diffStep, _heatMode);
-            else
-            {
-                Rgba[] colors = HeatmapMath.ViewerLegendColors();
-                double band = (_heatMaxVal - _heatMinVal) / colors.Length;
-                rows = Enumerable.Range(0, colors.Length).Reverse().Select(i =>
-                    (colors[i], HeatmapMath.ViewerLegendLabel(_heatMinVal + band * i, _heatMinVal + band * (i + 1), _heatMode))).ToList();
-            }
-
-            const float swW  = 16f;
-            const float swH  = LegendRowH - 2f;
-            const float txtX = swW + 6f;
-            float ox      = cw - LegendPanelW - 6f;
-            float oy      = LegendTop;
-
-            using var bg = new SKPaint { Color = LegendBg, Style = SKPaintStyle.Fill };
-            canvas.DrawRoundRect(ox - LegendPad, oy - LegendPad, LegendPanelW + LegendPad * 2f,
-                LegendHeight(rows.Count) - (oy - LegendPad), 4f, 4f, bg);
-
-            using var swatch = new SKPaint { Style = SKPaintStyle.Fill };
-            using var tf = new SKPaint
-            {
-                Color      = TextBright,
-                TextSize   = 10f,
-                IsAntialias = true,
-                Typeface   = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default,
-            };
-            using var header = tf.Clone();
-            header.TextSize = 10f;
-            header.Color    = TextMid;
-
-            string modeLabel = _heatMode == VisualizationMode.SPL_A ? "dBA" : HeatmapMath.QuantityName(_heatMode);
-            canvas.DrawText(difference ? "Change, " + modeLabel : modeLabel, ox, oy + 1f, header);
-
-            float rowStart = oy + LegendTitleH;
-            for (int row = 0; row < rows.Count; row++)
-            {
-                float sy = rowStart + row * LegendRowH;
-                Rgba c = rows[row].Color;
-                swatch.Color = new SKColor(c.R, c.G, c.B, c.A);
-                canvas.DrawRect(ox, sy, swW, swH, swatch);
-                canvas.DrawText(rows[row].Label, ox + txtX, sy + swH - 4f, tf);
-            }
         }
 
         // ── Which layout a pane shows (screen-space, bottom right) ─────────
@@ -1043,11 +849,11 @@ namespace SoundCalcs.UI
                 Color       = TextBright,
                 TextSize    = 12f * scale,
                 IsAntialias = true,
-                Typeface    = SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold) ?? SKTypeface.Default,
+                Typeface    = PlanFonts.Bold,
             };
             using var bg = new SKPaint { Color = LegendBg, Style = SKPaintStyle.Fill, IsAntialias = true };
             float padX = 10f * scale, h = 24f * scale, margin = 10f * scale;
-            float room = _canvasW - 2f * (margin + padX) - (other || !_split ? 120f : 0f);   // the scale bar lies bottom left
+            float room = _canvasW - 2f * (margin + padX) - (other || !_split ? 120f * scale : 0f);   // the scale bar lies bottom left
             while (text.Length > 4 && tf.MeasureText(text) > room) text = text.Substring(0, text.Length - 2) + "…";
             float tw = tf.MeasureText(text);
             float x = _canvasW - margin - tw - 2f * padX, y = _canvasH - margin - h;
@@ -1055,31 +861,11 @@ namespace SoundCalcs.UI
             canvas.DrawText(text, x + padX, y + h * 0.5f + tf.TextSize * 0.35f, tf);
         }
 
-        // ── LOD quality badge ──────────────────────────────────────────────
-        void DrawLodBadge(SKCanvas canvas, float ch)
-        {
-            if (JobOutput == null || JobOutput.Results.Count == 0) return;
-
-            string label = _lodStep == 1 ? "HD" : _lodStep == 2 ? "▲HD" : "...";
-            var color = _lodStep == 1
-                ? new SKColor(0x40, 0xCC, 0x60)
-                : new SKColor(0xFF, 0xA0, 0x40);
-
-            using var paint = new SKPaint
-            {
-                Color      = color,
-                TextSize   = 10f,
-                IsAntialias = true,
-                Typeface   = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default,
-            };
-            canvas.DrawText(label, 10f, ch - 8f, paint);
-        }
-
         // ── Scale bar ──────────────────────────────────────────────────────
         void DrawScaleBar(SKCanvas canvas, float ch)
         {
             // Target bar: roughly 80 px wide → find nearest nice world distance
-            float targetPx = 80f;
+            float s = PixelScale, targetPx = 80f * s;
             float worldDist = targetPx / _zoom;
 
             // Round to a nice number
@@ -1087,51 +873,56 @@ namespace SoundCalcs.UI
             float barWorld = nice.OrderBy(n => Math.Abs(n - worldDist)).First();
             float barPx    = barWorld * _zoom;
 
-            float bx = 10f;
-            float by = ch - 22f;
+            float bx = 14f * s;
+            float by = ch - 14f * s;
 
             using var linePaint = new SKPaint
             {
                 Color = TextMid,
-                StrokeWidth = 1.5f,
+                StrokeWidth = 1.5f * s,
                 Style = SKPaintStyle.Stroke,
                 IsAntialias = true,
             };
             using var textPaint = new SKPaint
             {
                 Color      = TextMid,
-                TextSize   = 9f,
+                TextSize   = 11f * s,
                 IsAntialias = true,
-                Typeface   = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default,
+                Typeface   = PlanFonts.Regular,
             };
+
+            // Readable where the plan lies under it
+            string label = barWorld >= 1f ? $"{barWorld:F0} m" : $"{barWorld * 100f:F0} cm";
+            using (var bg = new SKPaint { Color = LegendBg, Style = SKPaintStyle.Fill, IsAntialias = true })
+                canvas.DrawRoundRect(new SKRect(bx - 6f * s, by - 20f * s, bx + Math.Max(barPx, textPaint.MeasureText(label)) + 6f * s, by + 8f * s), 6f * s, 6f * s, bg);
 
             // Horizontal line with end ticks
             canvas.DrawLine(bx, by, bx + barPx, by, linePaint);
-            canvas.DrawLine(bx, by - 3f, bx, by + 3f, linePaint);
-            canvas.DrawLine(bx + barPx, by - 3f, bx + barPx, by + 3f, linePaint);
+            canvas.DrawLine(bx, by - 3f * s, bx, by + 3f * s, linePaint);
+            canvas.DrawLine(bx + barPx, by - 3f * s, bx + barPx, by + 3f * s, linePaint);
 
-            string label = barWorld >= 1f ? $"{barWorld:F0} m" : $"{barWorld * 100f:F0} cm";
-            canvas.DrawText(label, bx + barPx * 0.5f - 12f, by - 5f, textPaint);
+            canvas.DrawText(label, bx + barPx * 0.5f - textPaint.MeasureText(label) * 0.5f, by - 6f * s, textPaint);
         }
 
         // ── Empty state message ────────────────────────────────────────────
         void DrawEmptyMessage(SKCanvas canvas, float cw, float ch)
         {
+            float s = PixelScale;
             using var primary = new SKPaint
             {
                 Color      = TextMid,
-                TextSize   = 13f,
+                TextSize   = 13f * s,
                 IsAntialias = true,
-                Typeface   = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default,
+                Typeface   = PlanFonts.Regular,
                 TextAlign  = SKTextAlign.Center,
             };
             using var hint = primary.Clone();
-            hint.TextSize = 10f;
+            hint.TextSize = 11f * s;
             hint.Color    = TextDim;
 
-            canvas.DrawText("Detect the walls or pick speakers",     cw * 0.5f, ch * 0.5f - 12f, primary);
-            canvas.DrawText("to see the 2D scene, then run analysis.",    cw * 0.5f, ch * 0.5f + 6f,  primary);
-            canvas.DrawText("Pan: left-drag  ·  Zoom: scroll wheel",      cw * 0.5f, ch * 0.5f + 26f, hint);
+            canvas.DrawText("Detect the walls or pick speakers",     cw * 0.5f, ch * 0.5f - 12f * s, primary);
+            canvas.DrawText("to see the 2D scene, then run analysis.",    cw * 0.5f, ch * 0.5f + 6f * s,  primary);
+            canvas.DrawText("Pan: left-drag  ·  Zoom: scroll wheel",      cw * 0.5f, ch * 0.5f + 28f * s, hint);
         }
 
         // ── Input: mouse ───────────────────────────────────────────────────
@@ -1335,86 +1126,21 @@ namespace SoundCalcs.UI
             Refresh();
         }
 
-        // ── Probe button ───────────────────────────────────────────────────
-        // ── Contour lines ──────────────────────────────────────────────────
-        bool _showContours;
+        // ── Colours, isolines, values or criteria ──────────────────────────
+        void DisplayBtn_Click(object sender, RoutedEventArgs e) =>
+            SetCurrentValue(DisplayProperty, sender == IsolinesBtn ? PlanDisplay.Isolines : sender == ValuesBtn ? PlanDisplay.Values
+                : sender == CriteriaBtn ? PlanDisplay.Criteria : PlanDisplay.Colours);
 
-        void ContoursBtn_Click(object sender, RoutedEventArgs e)
+        void DisplayChanged()
         {
-            _showContours = !_showContours;
-            if (TryFindResource(_showContours ? "ViewerTool.Active" : "ViewerTool") is Style style)
-                ContoursBtn.Style = style;
-            ContoursBtn.ToolTip = _showContours
-                ? "Contour lines are on. Click to hide them."
-                : "Contour lines: show lines of equal level on the heatmap";
+            CriteriaBtn.IsEnabled = CanShowCriteria;
+            PlanDisplay shown = Shown;
+            foreach (var (button, display) in new[] { (ColoursBtn, PlanDisplay.Colours), (IsolinesBtn, PlanDisplay.Isolines), (ValuesBtn, PlanDisplay.Values), (CriteriaBtn, PlanDisplay.Criteria) })
+                if (TryFindResource(shown == display ? "ViewerTool.Active" : "ViewerTool") is Style style) button.Style = style;
             Refresh();
         }
 
-        /// <summary>
-        /// The same contour lines as the report's plans (per room, round levels of the colour range); on the difference
-        /// map lines of equal change.
-        /// </summary>
-        void DrawContours(SKCanvas canvas, HeatLayer heat)
-        {
-            if (!_showContours || heat == null) return;
-            bool difference = _heatView == PlanView.Difference;
-            if (heat.Contours == null)
-                heat.Contours = difference
-                    ? PlanFigureBuilder.DifferenceIsolines(heat.Grid, heat.Output, _heatMode, HeatmapMath.DifferenceLevels(_diffVals, _diffStep))
-                    : PlanFigureBuilder.Isolines(heat.Grid, heat.Output, _heatMode, _heatMinVal, _heatMaxVal);
-            using var paint = new SKPaint
-            {
-                Style = SKPaintStyle.Stroke,
-                StrokeWidth = 1.2f * PixelScale / _zoom,
-                // The difference map is pale where little changed, so its lines need the canvas's text colour
-                Color = difference ? TextBright.WithAlpha(150) : new SKColor(0, 0, 0, 160),
-                IsAntialias = true
-            };
-            foreach (var iso in heat.Contours)
-                foreach (var line in iso.Lines)
-                {
-                    if (line.Count < 2) continue;
-                    using var path = new SKPath();
-                    path.MoveTo((float)line[0].X, (float)line[0].Y);
-                    for (int i = 1; i < line.Count; i++) path.LineTo((float)line[i].X, (float)line[i].Y);
-                    canvas.DrawPath(path, paint);
-                }
-        }
-
-        /// <summary>Each level's value at the middle of its longest line, in screen space.</summary>
-        void DrawContourLabels(SKCanvas canvas, HeatLayer heat)
-        {
-            if (!_showContours || heat?.Contours == null) return;
-            using var text = new SKPaint
-            {
-                Color = new SKColor(0x10, 0x10, 0x10),
-                TextSize = 11f * PixelScale,
-                IsAntialias = true,
-                Typeface = SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold) ?? SKTypeface.Default
-            };
-            using var halo = text.Clone();
-            halo.Color = new SKColor(0xFF, 0xFF, 0xFF, 220);
-            halo.Style = SKPaintStyle.Stroke;
-            halo.StrokeWidth = 3f * PixelScale;
-            foreach (var iso in heat.Contours)
-            {
-                List<Vec2> longest = null;
-                double best = 0;
-                foreach (var line in iso.Lines)
-                {
-                    double len = 0;
-                    for (int i = 1; i < line.Count; i++) len += Vec2.Distance(line[i - 1], line[i]);
-                    if (len > best) { best = len; longest = line; }
-                }
-                if (longest == null || best * _zoom < 60 * PixelScale) continue;
-                Vec2 mid = longest[longest.Count / 2];
-                float sx = (float)mid.X * _zoom + _panX, sy = -(float)mid.Y * _zoom + _panY;
-                float tw = text.MeasureText(iso.Label);
-                canvas.DrawText(iso.Label, sx - tw / 2, sy + 4f * PixelScale, halo);
-                canvas.DrawText(iso.Label, sx - tw / 2, sy + 4f * PixelScale, text);
-            }
-        }
-
+        // ── Probe button ───────────────────────────────────────────────────
         void ProbeBtn_Click(object sender, RoutedEventArgs e)
         {
             _probeMode = !_probeMode;
@@ -1638,8 +1364,8 @@ namespace SoundCalcs.UI
         void DrawPinMarkers(SKCanvas canvas)
         {
             if (_probePins.Count == 0) return;
-            float r  = 5f / _zoom;
-            float sw = 1.5f / _zoom;
+            float r  = 5f * PixelScale / _zoom;
+            float sw = 1.5f * PixelScale / _zoom;
             using var fill = new SKPaint { Color = new SKColor(0xFF, 0xE0, 0x40, 230), Style = SKPaintStyle.Fill, IsAntialias = true };
             using var ring = new SKPaint { Color = new SKColor(0x22, 0x22, 0x22, 220), StrokeWidth = sw, Style = SKPaintStyle.Stroke, IsAntialias = true };
             foreach (var p in _probePins)
@@ -1654,16 +1380,16 @@ namespace SoundCalcs.UI
         void DrawPinLabels(SKCanvas canvas, float cw, float ch, bool otherPane)
         {
             if (_probePins.Count == 0) return;
-            using var typeface = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default;
+            float s = PixelScale;
             using var bgPaint   = new SKPaint { Color = new SKColor(0x12, 0x12, 0x12, 0xEE), Style = SKPaintStyle.Fill };
-            using var brdPaint  = new SKPaint { Color = new SKColor(0xFF, 0xE0, 0x40, 0xB0), StrokeWidth = 1f, Style = SKPaintStyle.Stroke, IsAntialias = true };
-            using var stemPaint = new SKPaint { Color = new SKColor(0xFF, 0xE0, 0x40, 0x80), StrokeWidth = 1f, Style = SKPaintStyle.Stroke, IsAntialias = true };
-            using var hdrPaint  = new SKPaint { Color = new SKColor(0xFF, 0xE0, 0x40), TextSize = 10f, Typeface = typeface, IsAntialias = true };
-            using var valPaint  = new SKPaint { Color = new SKColor(0xCC, 0xCC, 0xCC), TextSize = 9.5f, Typeface = typeface, IsAntialias = true };
+            using var brdPaint  = new SKPaint { Color = new SKColor(0xFF, 0xE0, 0x40, 0xB0), StrokeWidth = 1f * s, Style = SKPaintStyle.Stroke, IsAntialias = true };
+            using var stemPaint = new SKPaint { Color = new SKColor(0xFF, 0xE0, 0x40, 0x80), StrokeWidth = 1f * s, Style = SKPaintStyle.Stroke, IsAntialias = true };
+            using var hdrPaint  = new SKPaint { Color = new SKColor(0xFF, 0xE0, 0x40), TextSize = 11f * s, Typeface = PlanFonts.Regular, IsAntialias = true };
+            using var valPaint  = new SKPaint { Color = new SKColor(0xCC, 0xCC, 0xCC), TextSize = 11f * s, Typeface = PlanFonts.Regular, IsAntialias = true };
 
-            const float lineH = 13f;
-            const float padX  = 6f;
-            const float padY  = 4f;
+            float lineH = 14f * s;
+            float padX  = 6f * s;
+            float padY  = 4f * s;
 
             foreach (var p in _probePins)
             {
@@ -1695,14 +1421,14 @@ namespace SoundCalcs.UI
                 float boxW = tw + 2f * padX;
                 float boxH = 3f * lineH + 2f * padY;
 
-                float bx = sx + 10f;
-                float by = sy - boxH - 10f;
-                if (bx + boxW > cw - 4f) bx = sx - boxW - 10f;
-                if (by < 4f)              by = sy + 10f;
+                float bx = sx + 10f * s;
+                float by = sy - boxH - 10f * s;
+                if (bx + boxW > cw - 4f * s) bx = sx - boxW - 10f * s;
+                if (by < 4f * s)              by = sy + 10f * s;
 
                 canvas.DrawLine(sx, sy, bx + boxW * 0.5f, by + boxH, stemPaint);
-                canvas.DrawRoundRect(bx, by, boxW, boxH, 3f, 3f, bgPaint);
-                canvas.DrawRoundRect(bx, by, boxW, boxH, 3f, 3f, brdPaint);
+                canvas.DrawRoundRect(bx, by, boxW, boxH, 3f * s, 3f * s, bgPaint);
+                canvas.DrawRoundRect(bx, by, boxW, boxH, 3f * s, 3f * s, brdPaint);
                 canvas.DrawText(header, bx + padX, by + padY + lineH,        hdrPaint);
                 canvas.DrawText(l1,     bx + padX, by + padY + lineH * 2f,   valPaint);
                 canvas.DrawText(l2,     bx + padX, by + padY + lineH * 3f,   valPaint);
