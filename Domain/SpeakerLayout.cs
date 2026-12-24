@@ -60,7 +60,10 @@ namespace SoundCalcs.Domain
         public List<Vec3> Facings { get; set; } = new List<Vec3>();
         public List<LayoutBlock> Blocks { get; set; } = new List<LayoutBlock>();
 
-        /// <summary>False when some grid positions fell outside the room (or no wall was there) and were left out, or were moved off a wall.</summary>
+        /// <summary>
+        /// False when some grid positions fell outside the room (or no wall was there), or speakers were moved off a wall
+        /// or to even out the parts' grids.
+        /// </summary>
         public bool IsRegular { get; set; } = true;
 
         public int Count => Positions.Count;
@@ -69,13 +72,11 @@ namespace SoundCalcs.Domain
         public string Describe()
         {
             string M(double v) => v.ToString("0.0", CultureInfo.InvariantCulture);
-            double widest = Blocks.Count == 0 ? 0 : Blocks.Max(b => Math.Max(b.Columns > 1 ? b.SpacingX : 0, b.Rows > 1 ? b.SpacingY : 0));
-            string upTo = widest > 0 ? $"up to {M(widest)} m apart" : "one in each part of the room";
-
             if (Pattern == LayoutPattern.CeilingGrid)
             {
                 if (Count == 1) return "1 speaker in the middle";
-                if (Blocks.Count > 1 || !IsRegular) return $"{Count} speakers, {upTo}";
+                if (Blocks.Count > 1 || !IsRegular)
+                    return $"{Count} speakers, up to {M(Positions.Max(p => Positions.Where(q => q != p).Min(q => (p - q).Length)))} m apart";
                 LayoutBlock b = Blocks[0];
                 if (b.Rows == 1) return $"{Count} speakers in a row, {M(b.SpacingX)} m apart";
                 if (b.Columns == 1) return $"{Count} speakers in a row, {M(b.SpacingY)} m apart";
@@ -129,10 +130,11 @@ namespace SoundCalcs.Domain
             double z = room.FloorElevationM + heightM;
             List<WallSegment2D> walls = (wallSegments ?? Enumerable.Empty<WallSegment2D>()).ToList();
             List<(Vec2, Vec2)> edges = Edges(room).Concat(walls.Select(w => (w.Start, w.End))).ToList();
+            List<Vec2> floor = onWalls ? new List<Vec2>() : FloorPoints(room, frame);
 
             var layouts = onWalls
                 ? WallLayouts(room, frame, parts, walls, z)
-                : Spacings(parts.SelectMany(p => new[] { p.Width, p.Depth })).Select(s => CeilingGrid(room, frame, parts, edges, s, z)).ToList();
+                : Spacings(parts.SelectMany(p => new[] { p.Width, p.Depth })).Select(s => CeilingGrid(room, frame, parts, edges, floor, s, z)).ToList();
             if (!onWalls && layouts.All(l => l.Count != 1)) layouts = new[] { OneInTheMiddle(room, z) }.Concat(layouts);
 
             var result = new List<SpeakerLayout>();
@@ -168,10 +170,10 @@ namespace SoundCalcs.Domain
 
         static Vec3 At(Vec2 p, double z) => new Vec3(Math.Round(p.X, 2), Math.Round(p.Y, 2), z);
 
-        static SpeakerLayout CeilingGrid(RoomPolygon room, Frame frame, List<Part> parts, List<(Vec2, Vec2)> edges, double spacing, double z)
+        static SpeakerLayout CeilingGrid(RoomPolygon room, Frame frame, List<Part> parts, List<(Vec2, Vec2)> edges, List<Vec2> floor, double spacing, double z)
         {
             var layout = new SpeakerLayout { Pattern = LayoutPattern.CeilingGrid };
-            var down = new Vec3(0, 0, -1);
+            var places = new List<Vec2>();
             foreach (Part p in parts)
             {
                 int nx = CountFor(p.Width, spacing), ny = CountFor(p.Depth, spacing);
@@ -183,12 +185,97 @@ namespace SoundCalcs.Domain
                         Vec2 at = frame.ToWorld(p.X0 + (i + 0.5) * sx, p.Y0 + (j + 0.5) * sy);
                         Vec2? clear = AwayFromWalls(room, edges, at);
                         if (clear == null || Vec2.Distance(clear.Value, at) > 0.05) layout.IsRegular = false;
-                        if (clear == null) continue;
-                        layout.Positions.Add(At(clear.Value, z));
-                        layout.Facings.Add(down);
+                        if (clear != null) places.Add(clear.Value);
                     }
             }
+            if ((parts.Count > 1 || !layout.IsRegular) && EvenOut(room, edges, floor, places, spacing)) layout.IsRegular = false;
+            foreach (Vec2 p in places) { layout.Positions.Add(At(p, z)); layout.Facings.Add(new Vec3(0, 0, -1)); }
             return layout;
+        }
+
+        /// <summary>
+        /// Each part of a room has a grid of its own, so two speakers can stand side by side where a narrow part meets
+        /// a wide one, and a part whose middle is a shaft or a closed room has none. Makes one speaker of the first and
+        /// gives the second the one it lacks. True when something changed.
+        /// </summary>
+        static bool EvenOut(RoomPolygon room, List<(Vec2 A, Vec2 B)> edges, List<Vec2> floor, List<Vec2> places, double spacing)
+        {
+            bool changed = false;
+            int NearestPlace(Vec2 p)
+            {
+                int best = -1;
+                double d = double.MaxValue;
+                for (int i = 0; i < places.Count; i++)
+                {
+                    double x = (places[i] - p).LengthSquared;
+                    if (x < d) { d = x; best = i; }
+                }
+                return best;
+            }
+
+            // Within a grid neighbours are always more than half a spacing apart
+            var kept = new HashSet<(Vec2, Vec2)>();
+            while (true)
+            {
+                (int I, int J, double D) pair = (-1, -1, spacing * 0.5);
+                for (int i = 0; i < places.Count; i++)
+                    for (int j = i + 1; j < places.Count; j++)
+                    {
+                        double d = Vec2.Distance(places[i], places[j]);
+                        if (d < pair.D && !kept.Contains((places[i], places[j])) && !edges.Any(e => Cross(places[i], places[j], e.A, e.B))) pair = (i, j, d);
+                    }
+                if (pair.I < 0) break;
+                Vec2 a = places[pair.I], b = places[pair.J];
+                var theirs = floor.Where(p => { int n = NearestPlace(p); return n == pair.I || n == pair.J; }).ToList();
+                Vec2? middle = theirs.Count == 0 ? null : AwayFromWalls(room, edges, Centre(theirs)) ?? AwayFromWalls(room, edges, (a + b) * 0.5);
+                if (middle == null) { kept.Add((a, b)); continue; }
+                places.RemoveAt(pair.J);
+                places[pair.I] = middle.Value;
+                changed = true;
+            }
+
+            // The corners of a grid's squares are 0.7 of a spacing away from their speaker
+            double reach = spacing * 0.8, share = floor.Count == 0 ? 0 : room.EffectiveAreaM2 / floor.Count;
+            List<Vec2> without = floor.Where(p => places.Count == 0 || Vec2.Distance(places[NearestPlace(p)], p) > reach).ToList();
+            while (without.Count > 0)
+            {
+                Vec2 far = places.Count == 0 ? Centre(without) : without.OrderByDescending(p => Vec2.Distance(places[NearestPlace(p)], p)).First();
+                List<Vec2> group = without.Where(p => Vec2.Distance(p, far) <= spacing * 0.7).ToList();
+                without = without.Except(group).ToList();
+                if (group.Count * share < spacing * spacing / 4 && places.Count > 0) continue;   // a corner
+                Vec2 centre = Centre(group);
+                Vec2? at = AwayFromWalls(room, edges, centre) ?? AwayFromWalls(room, edges, group.OrderBy(p => Vec2.Distance(p, centre)).First());
+                if (at == null || (places.Count > 0 && Vec2.Distance(places[NearestPlace(at.Value)], at.Value) < spacing * 0.5)) continue;
+                places.Add(at.Value);
+                without = without.Where(p => Vec2.Distance(p, at.Value) > reach).ToList();
+                changed = true;
+            }
+            return changed;
+        }
+
+        static Vec2 Centre(List<Vec2> points) => new Vec2(points.Average(p => p.X), points.Average(p => p.Y));
+
+        static bool Cross(Vec2 a, Vec2 b, Vec2 c, Vec2 d)
+        {
+            double Side(Vec2 p, Vec2 q, Vec2 r) => Vec2.Cross(q - p, r - p);
+            return Side(a, b, c) * Side(a, b, d) < 0 && Side(c, d, a) * Side(c, d, b) < 0;
+        }
+
+        /// <summary>About 1500 points spread evenly over the floor.</summary>
+        static List<Vec2> FloorPoints(RoomPolygon room, Frame frame)
+        {
+            var local = room.Vertices.Select(frame.ToLocal).ToList();
+            var points = new List<Vec2>();
+            if (local.Count < 3) return points;
+            double step = Math.Max(0.1, Math.Sqrt(room.EffectiveAreaM2 / 1500));
+            double x1 = local.Max(p => p.X), y1 = local.Max(p => p.Y);
+            for (double x = local.Min(p => p.X) + step / 2; x < x1; x += step)
+                for (double y = local.Min(p => p.Y) + step / 2; y < y1; y += step)
+                {
+                    Vec2 p = frame.ToWorld(x, y);
+                    if (room.ContainsPoint(p)) points.Add(p);
+                }
+            return points;
         }
 
         /// <summary>The place itself, or one just far enough from the walls; null outside the room and in a column.</summary>

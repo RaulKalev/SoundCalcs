@@ -118,14 +118,34 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
-        public void SpeakersInAColumn_AreLeftOut()
+        public void ASpeakerInAColumn_StandsBesideIt()
         {
             RoomPolygon room = Rectangle(9, 6);
             room.Holes = new List<List<Vec2>> { new List<Vec2> { new Vec2(4.2, 1.2), new Vec2(4.8, 1.2), new Vec2(4.8, 1.8), new Vec2(4.2, 1.8) } };
             SpeakerLayout l = Ceiling(room).First(x => x.Blocks.Count == 1 && x.Blocks[0].Columns == 3 && x.Blocks[0].Rows == 2);
-            Assert.Equal(5, l.Count);
+            Assert.Equal(6, l.Count);
             Assert.False(l.IsRegular);
-            Assert.Equal("5 speakers, up to 3.0 m apart", l.Describe());
+            Vec3 beside = l.Positions.Single(p => p.Y < 3 && p.X > 2 && p.X < 7);
+            Assert.True(room.ContainsPoint(new Vec2(beside.X, beside.Y)) && Math.Abs(beside.X - 4.5) <= 0.81 && Math.Abs(beside.Y - 1.5) <= 0.81, $"{beside.X}, {beside.Y}");
+            Assert.True(Math.Abs(beside.X - 4.5) >= 0.79 || Math.Abs(beside.Y - 1.5) >= 0.79, $"{beside.X}, {beside.Y}");
+        }
+
+        /// <summary>An open-plan floor around a core of closed rooms, with slanted outer walls: many parts, some narrow.</summary>
+        [Fact]
+        public void AnIrregularFloor_IsCoveredEvenly()
+        {
+            RoomPolygon room = Room((0, 21), (0, 32), (46, 32), (46, 26), (51, 26), (57, 0), (13.5, 9.5), (13.5, 15), (27, 15), (27, 26), (13.5, 26), (13.5, 21));
+            double area = room.Area;
+            foreach (SpeakerLayout l in Ceiling(room).Where(l => l.Count > 1 && l.Count <= 40))
+            {
+                double even = Math.Sqrt(area / l.Count);   // a square grid's spacing
+                Assert.True(Nearest(l) > even * 0.5, $"{l.Count}: two speakers {Nearest(l):F1} m apart, {even:F1} m would be even");
+                double far = 0;
+                for (double x = 0.5; x < 57; x += 1)
+                    for (double y = 0.5; y < 32; y += 1)
+                        if (room.ContainsPoint(new Vec2(x, y))) far = Math.Max(far, l.Positions.Min(p => Vec2.Distance(new Vec2(p.X, p.Y), new Vec2(x, y))));
+                Assert.True(far < even * 1.5, $"{l.Count}: {far:F1} m to the nearest speaker, {even:F1} m would be even");
+            }
         }
 
         [Fact]
