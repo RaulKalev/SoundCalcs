@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using SoundCalcs.Domain;
 using SoundCalcs.Report;
@@ -34,7 +35,7 @@ namespace SoundCalcs.UI.ViewModels
             switch (Status)
             {
                 case AreaResultStatus.Current:
-                    StatusText = "Calculated " + (a.LastRunUtc?.ToLocalTime().ToString("d MMM HH:mm") ?? "") +
+                    StatusText = "Calculated " + (a.LastRunUtc?.ToLocalTime().ToString("d MMM HH:mm", CultureInfo.InvariantCulture) ?? "") +
                                  (a.LastRunQuality == CalculationQuality.Draft ? ", quick preview" : "");
                     break;
                 case AreaResultStatus.Outdated:

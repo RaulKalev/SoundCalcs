@@ -22,12 +22,12 @@ namespace SoundCalcs.UI
         internal TextBox AreaNameBox = null;
         internal Grid RootGrid = null;
         internal ColumnDefinition SidebarColumn = null, PageColumn = null;
-        internal TextBlock DocumentTitleText = null, PageTitleText = null, PageSubtitleText = null, NextText = null;
+        internal TextBlock DocumentTitleText = null, PageTitleText = null, PageSubtitleText = null, NextText = null, BusyText = null, BusyHint = null;
         internal PackIcon MaximizeIcon = null;
         internal Button MaximizeButton = null, NextButton = null;
         internal RadioButton NavModel = null, NavSpeakers = null, NavRoom = null, NavRun = null, NavResults = null;
         internal ScrollViewer ModelPage = null, SpeakersPage = null, RoomPage = null, RunPage = null, ResultsPage = null;
-        internal Border ViewerFrame = null, SidebarBorder = null, AreaBar = null, ProblemBar = null, NextBar = null;
+        internal Border ViewerFrame = null, SidebarBorder = null, AreaBar = null, ProblemBar = null, NextBar = null, BusyCover = null;
         internal DockPanel TitleArea = null, StatusLine = null;
         internal DataGrid WallTable = null;
         public void InitializeComponent() { }

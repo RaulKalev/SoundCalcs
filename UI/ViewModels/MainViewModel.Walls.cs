@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
 using Autodesk.Revit.DB;
 using SoundCalcs.Domain;
@@ -66,7 +67,7 @@ namespace SoundCalcs.UI.ViewModels
             Document doc = _uiApp.ActiveUIDocument?.Document;
             if (doc == null) { SayProblem(NoModel); return; }
             StatusMessage = UpdateLinksFrom(doc)
-                ? $"Found {_links.Count} linked model(s)."
+                ? $"Found {PageSummaries.Count(_links.Count, "linked model")}."
                 : "The linked models could not be read (details in the log).";
         }
 
@@ -201,7 +202,11 @@ namespace SoundCalcs.UI.ViewModels
 
         /// <summary>Where the walls came from and how much there is, for the first row of the page.</summary>
         public PageSummaries.Row WallsSummary => PageSummaries.Walls(WallLineGroups.Select(w => w.GetGroup()),
-            DetectedRooms.Sum(r => r.Area), RoomRows.Count, _wallsDetected, _detection.LevelName);
+            DetectedRooms.Sum(r => r.Area), RoomRows.Count, _wallsDetected, _detection.LevelName, insideLines: _boundaryLineIds.Count > 0);
+
+        /// <summary>How the walls were read, for whoever wants to know: the tooltip of that row. Null until they are read in this window.</summary>
+        public string WallsDetails { get => _wallsDetails; private set { _wallsDetails = value; OnPropertyChanged(nameof(WallsDetails)); } }
+        private string _wallsDetails;
 
         /// <summary>The walls were read from the models, so they can be read again; else that is still to do.</summary>
         public bool WallsDetected => _wallsDetected;
@@ -339,7 +344,8 @@ namespace SoundCalcs.UI.ViewModels
             ModelSync.KeepWallSettings(WallLineGroups.Select(w => w.GetGroup()), groups);
             SetWalls(groups.Select(g => new WallLineGroupViewModel(g)));
             _wallsDetected = true;
-            bool boundaryFromWalls = ApplyWallBoundary(groups);
+            ApplyWallBoundary(groups);
+            RaiseWallTexts();
             MarkLayoutFromCurrentProject();
             string roomNote = RefreshSelectedRoom(doc, wallsChangedOnly: true);
 
@@ -347,10 +353,9 @@ namespace SoundCalcs.UI.ViewModels
             SaveSettingsCore();
             RefreshPreflight();
             ReadRoomsFromModel(quiet: true);
-            StatusMessage = $"Detected {DetectionSummary(groups)}" +
-                (boundaryFromWalls ? $"; the floor is {DetectedRooms[0].Area:F0} m²" : "") +
-                (roomNote != null ? "; " + roomNote : "") +
-                (WallsToCheck > 0 ? ". Check the wall types in the table." : ".");
+            StatusMessage = WallsFound(groups) + (roomNote != null ? " " + roomNote + "." : "");
+            if (_boundaryLineIds.Count > 0 && DetectedRooms.Count > 0 && !JobInputBuilder.HasWalls(DetectedRooms[0], groups))
+                SayProblem("None of these walls is inside the lines you drew before. Clear the walls and detect them again to use the whole floor.");
         }
 
         // What the last detection found per model
@@ -416,15 +421,16 @@ namespace SoundCalcs.UI.ViewModels
             return notes.Where(n => n != null).ToList();
         }
 
-        /// <summary>"412 walls of 14 types from 3 models on 10. korrus (cut at 31.20 m), 35 found in two models counted once".</summary>
-        private string DetectionSummary(List<WallLineGroup> groups)
+        /// <summary>What was found, for the status line; the rest goes into <see cref="WallsDetails"/>.</summary>
+        private string WallsFound(List<WallLineGroup> groups)
         {
             int models = _lastDetection.Sources.Count(s => s.HasWalls);
             FloorCut floor = _lastDetection.Floor;
-            return $"{_lastDetection.WallCount} walls, {groups.Count} types" + (models > 1 ? $", from {models} models" : "") + WallFloorNote() +
+            WallsDetails = $"{PageSummaries.Count(_lastDetection.WallCount, "wall")} of {PageSummaries.Count(groups.Count, "type")}, read from {PageSummaries.Count(models, "model")}{WallFloorNote()}." +
                 (floor != null && floor.RaisedM.Count > 0
-                    ? $", with the part of the floor {string.Join(" and ", floor.RaisedM.Select(z => (z - floor.LevelM).ToString("F1")))} m higher" : "") +
-                (_lastDetection.Duplicates > 0 ? $"; {_lastDetection.Duplicates} found in two models counted once" : "");
+                    ? $"\nPart of the floor is {string.Join(" and ", floor.RaisedM.Select(z => (z - floor.LevelM).ToString("F1", CultureInfo.InvariantCulture)))} m higher." : "") +
+                (_lastDetection.Duplicates > 0 ? $"\n{PageSummaries.Count(_lastDetection.Duplicates, "wall")} found in two models {(_lastDetection.Duplicates == 1 ? "counts" : "count")} once." : "");
+            return PageSummaries.WallsFound(_lastDetection.WallCount, groups.Count, WallsToCheck, _detection.LevelName);
         }
 
         /// <summary>
@@ -465,7 +471,7 @@ namespace SoundCalcs.UI.ViewModels
         /// <summary>" on 10. korrus (cut at 31.20 m)" for messages; empty when the floor is not known.</summary>
         private string WallFloorNote() =>
             _detection.CutElevationM is double cut
-                ? $" on {(!string.IsNullOrEmpty(_detection.LevelName) ? _detection.LevelName : $"the floor at {_detection.LevelElevationM:F2} m")} (cut at {cut:F2} m)"
+                ? FormattableString.Invariant($" on {(!string.IsNullOrEmpty(_detection.LevelName) ? _detection.LevelName : FormattableString.Invariant($"the floor at {_detection.LevelElevationM:F2} m"))} (cut at {cut:F2} m)")
                 : "";
 
         /// <summary>

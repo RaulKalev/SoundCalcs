@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using SoundCalcs.Domain;
 
 namespace SoundCalcs.Compute
@@ -105,6 +106,14 @@ namespace SoundCalcs.Compute
             for (int k = 0; k < nb - 1; k++) sti -= beta[k] * Math.Sqrt(mti[k] * mti[k + 1]);
             return Math.Max(0, Math.Min(1, sti));
         }
+
+        /// <summary>
+        /// The STI of the reverberant sound alone, without noise: what is left away from the speakers in a room with these RT60s
+        /// (7 values), however many speakers it has.
+        /// </summary>
+        public static double OfReverberation(double[] rt60ByBand) => ComputeSti(
+            new ReceiverBandData { LateLinearByBand = Enumerable.Repeat(1e6, OctaveBands.Count).ToArray() },
+            Enumerable.Repeat(-100.0, OctaveBands.Count).ToArray(), rt60ByBand);
 
         /// <summary>Room (impulse-response) part of the MTF for band k at modulation frequency F.</summary>
         private static double RoomMtf(ReceiverBandData bd, int k, int f, double freq, double[] rt60ByBand, double total)

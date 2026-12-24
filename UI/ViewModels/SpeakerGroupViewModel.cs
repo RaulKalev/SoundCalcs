@@ -94,7 +94,7 @@ namespace SoundCalcs.UI.ViewModels
         }
 
         /// <summary>Placeholder of empty coverage fields: the full angle the cone model uses.</summary>
-        public string ConeFullAngleText => System.Math.Min(360, 2 * _group.Mapping.ConeHalfAngleDeg).ToString("0.#");
+        public string ConeFullAngleText => System.Math.Min(360, 2 * _group.Mapping.ConeHalfAngleDeg).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
 
         /// <summary>Back to the cone model (clears the datasheet angles).</summary>
         public void ClearCoverage() => SetAngles(null, null);

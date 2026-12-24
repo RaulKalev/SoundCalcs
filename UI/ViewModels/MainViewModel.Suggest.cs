@@ -114,7 +114,7 @@ namespace SoundCalcs.UI.ViewModels
 
             int met = area.SuggestedRooms.Count(r => r.Met), all = area.SuggestedRooms.Count;
             FileLogger.Log("SuggestLayout: " + string.Join("; ", area.SuggestedRooms.Select(r => $"{r.SpeakerCount} ({r.Layout}) {(r.Met ? "met" : "not met")} {r.Note}")));
-            StatusMessage = $"Layout suggested in '{area.Name}': {area.SuggestedRooms.Sum(r => r.SpeakerCount)} speaker(s), " +
+            StatusMessage = $"Layout suggested in '{area.Name}': {PageSummaries.Count(area.SuggestedRooms.Sum(r => r.SpeakerCount), "speaker")}, " +
                 (all == 1 ? (met == 1 ? "the room meets the targets." : "the room does not meet the targets yet.") : $"{met} of {all} rooms meet the targets.");
             LayoutSuggested?.Invoke();
         }

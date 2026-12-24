@@ -48,7 +48,10 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   It stays until the next message or until it is closed. What went well, was cancelled or is going on belongs on the
   status line. What SoundCalcs does by itself never covers a problem that is still to be read.
 - **Next bar** under the set-up pages: *Continue to …*, always in the same place, however far the page is scrolled.
-- **Status line** under the content: the last result with a glyph, and the progress while running. After a
+- **Busy cover** over the whole window while Revit reads the model (`WhileBusy`): what is being done and that Revit waits
+  meanwhile. That work runs on the thread that draws the window, so it is said before it starts.
+- **Status line** under the content: the last result with a glyph, and the progress while running. One short sentence or
+  two that fit beside Undo; how it was done belongs in a tooltip (`WallsDetails`) or the log. After a
   destructive action it offers **Undo** (or *Draw again* after *Remove from view*) for 15 s or until the next
   message; Ctrl+Z does the same outside text fields. Destructive actions never ask first.
 
@@ -67,7 +70,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   *listening points*, not receivers or grid; *walls* or *floor*, not boundary; *Calculate*, not run a job or an analysis;
   *quick preview*, not draft. Rooms go by their name alone (`PlanFigureBuilder.RoomDisplayName`): how far the walls close
   around them is in the report's tables. A message says what to do next, never what a function was called.
-- Results open by themselves when a run started by the user ends, if they are still on the Run page.
+- Results open by themselves when a run started by the user ends, if they are still on the Run page. Every page opens at its top.
 - The mouse wheel moves the page (`PageWheel`, in `PageScroll`): a table with more rows than it shows scrolls first, and a
   closed list never changes its value under the wheel.
 - There is no Save button: every change is written to `settings.json` 0.6 s after it is made (and on close).
@@ -106,7 +109,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   six rows and scrolls when there are more. A type that uses the GLL profile keeps it, with a warning. Under Details are the
   library and *Where speakers are in the model*: the category, with Revit's names (*Data Devices*, …), and the parameter
   that holds the A/B line.
-- The **Room** page starts from good values and says so. Open are the reverberation (*Automatic* estimates it for each room
+- The **Room** page says first what decides the result: what the floor and the ceiling are made of. Open are the reverberation (*Automatic* estimates it for each room
   from its size and surfaces, *Own values* opens the octave bands), the background noise as a named curve, floor, ceiling and
   people, and the **ceiling heights**: how many are known, what is assumed for the rest and *Read from model*. Folded are the
   heights and noise room by room, the values per octave band, the listening points and the air humidity. A field that is out
@@ -140,7 +143,8 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   dBA, 65 dBA needed.*), then in one grey line the values that are fine. Rooms that fail come first; rooms that were not
   judged are folded (*10 rooms without speakers*). *Requirements…* opens the report dialog at them. The texts are
   `Report/RoomResultList.cs` (unit tested); the list and the PDF use the same `Report/CriteriaEvaluator.cs`, so they always
-  agree. A failed value that would round to its limit gets another decimal.
+  agree. A failed value that would round to its limit gets another decimal. When a room's reverberation alone keeps its STI
+  below the requirement, it says that more speakers will not help, and one row under the headline opens the Room page.
 - When something changed since the run, a row above the answer says so and has *Calculate again*.
 - Under it **Show on the plan** (the quantity, with one line on how to read it, and the level below which areas are hidden; the plan has its own legend and its own
   tools for the display, so the page repeats neither) and **Use the result** (*Draw in Revit*, *Create PDF report…*) with
@@ -205,9 +209,10 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
     over pale colours, as many as fit, lowest and highest of a room ringed) and *Requirements* (each room pale green, pale red or
     grey with a mark, a word and what it misses; strong red where points are below a limit). Rooms carry their name and
     range or verdict when they fit.
-  - In Revit the plan and its legend are two pictures. *Draw in new view* copies the active plan into a view only for the
+  - In Revit the plan and its legend are two pictures. *Draw in a view of its own* copies the active plan into a view only for the
     result, without a view template, because templates often hide pictures; the same view is used the next time. The copy
     takes along what was placed in that plan only (tags, text, a DWG of the building): without it nobody could tell the rooms.
+    Suggested speakers are drawn as blue dots, because the model has no symbols for them.
 - The plan viewer follows the appearance (canvas, walls, legend and text colours come from the `Viewer.*` keys).
   Its tools (Fit, Values at a point, Remove pinned points, and after a separator the four displays) are icon buttons on one floating bar, top
   left, clear of the legend; the pin tool and the chosen display show the accent fill. *Fit* leaves room for the legend.

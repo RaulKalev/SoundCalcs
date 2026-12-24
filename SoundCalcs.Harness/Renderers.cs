@@ -162,8 +162,10 @@ namespace SoundCalcs.Harness
             List<Vec2> content = Pictures.ContentPoints(input, output);
             double longest = Math.Max(content.Max(p => p.X) - content.Min(p => p.X), content.Max(p => p.Y) - content.Min(p => p.Y));
             int scale = longest <= 12 ? 50 : longest <= 40 ? 100 : longest <= 80 ? 200 : 500;
-            SheetImage plan = PlanSheet.Plan(picture, display, scale, input.Sources.Select(s => new Vec2(s.Position.X, s.Position.Y)));
-            SheetImage legend = PlanSheet.Legend(picture, display, scale, null, new[] { string.Format(new ReportText(ReportLanguage.English).PointsEvery, picture.Spacing) });
+            var text = new ReportText(ReportLanguage.English);
+            List<Vec2> suggested = input.Sources.Where(s => s.ElementId < 0).Select(s => new Vec2(s.Position.X, s.Position.Y)).ToList();
+            SheetImage plan = PlanSheet.Plan(picture, display, scale, input.Sources.Select(s => new Vec2(s.Position.X, s.Position.Y)), suggested);
+            SheetImage legend = PlanSheet.Legend(picture, display, scale, null, new[] { string.Format(text.PointsEvery, picture.Spacing), suggested.Count > 0 ? text.SuggestedDots : "" });
             // Room for the legend at the right, as wide as it is on the same scale
             double x1 = content.Max(p => p.X), y1 = content.Max(p => p.Y), gap = scale * 0.008;
             content.Add(new Vec2(x1 + gap + legend.Width, y1 - legend.Height));
@@ -173,7 +175,7 @@ namespace SoundCalcs.Harness
                 using (var line = new SKPaint { Color = new SKColor(0x20, 0x20, 0x20), StrokeWidth = 2.5f, IsAntialias = true, Style = SKPaintStyle.Stroke })
                 {
                     foreach (ComputeWall w in input.Walls) canvas.DrawLine(view.At(w.Start), view.At(w.End), line);
-                    foreach (ComputeSource s in input.Sources) canvas.DrawCircle(view.At(new Vec2(s.Position.X, s.Position.Y)), 7, line);
+                    foreach (ComputeSource s in input.Sources.Where(s => s.ElementId >= 0)) canvas.DrawCircle(view.At(new Vec2(s.Position.X, s.Position.Y)), 7, line);
                 }
                 Place(canvas, view, plan, plan.X0, plan.Y0);
                 Place(canvas, view, legend, x1 + gap, y1 - legend.Height);

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using SoundCalcs.Compute;
 using SoundCalcs.Domain;
 
 namespace SoundCalcs.Report
@@ -22,6 +23,12 @@ namespace SoundCalcs.Report
 
         /// <summary>The values that are fine: "STI 0.69 · even within 0.5 dB · 88.5 dBA".</summary>
         public string Values { get; set; } = "";
+
+        /// <summary>
+        /// Said when the room's reverberation alone keeps its speech clarity below the requirement: "The room echoes for 3.1 s:
+        /// softer surfaces help, more speakers do not." Else empty.
+        /// </summary>
+        public string Advice { get; set; } = "";
 
         /// <summary>Every requirement in full with its value, as the tooltip; null when none was checked.</summary>
         public string Tip { get; set; }
@@ -67,6 +74,9 @@ namespace SoundCalcs.Report
         /// <summary>Said once above the rooms when some of the speakers are suggested ones; else empty.</summary>
         public string SuggestionLine { get; private set; } = "";
 
+        /// <summary>Said once above the rooms when some of them echo too long for clear speech, and where that is set; else empty.</summary>
+        public string EchoLine { get; private set; } = "";
+
         /// <summary>Null without results, or when the job's inputs are gone (speakers and noise would be unknown).</summary>
         /// <param name="suggested">The area's <see cref="AnalysisArea.SuggestedRooms"/>.</param>
         public static RoomResultList Build(AcousticJobInput input, AcousticJobOutput output, ReportCriteria criteria,
@@ -87,14 +97,17 @@ namespace SoundCalcs.Report
                     if (i < 0 || room == null || room.Room.SpeakerCount != s.SpeakerCount) continue;
                     rowOf[room].Suggestion = s.Layout.Length > 0 ? "Suggested: " + s.Layout : "No layout found";
                     rowOf[room].SuggestionNote = s.Note;
+                    if (s.Note.StartsWith("Reverberation", StringComparison.Ordinal)) rowOf[room].Advice = "";   // it says the same
                 }
             int passed = rooms.Count(r => r.Outcome == RoomOutcome.Pass), failed = rooms.Count(r => r.Outcome == RoomOutcome.Fail);
             List<RoomResultRow> rows = rooms.OrderBy(r => r.Outcome == RoomOutcome.Fail ? 0 : r.Outcome == RoomOutcome.Pass ? 1 : 2)
                 .Select(r => rowOf[r]).ToList();
             List<RoomResultRow> notJudged = rows.Where(r => r.Outcome == RoomOutcome.NotAssessed && r.Suggestion.Length == 0).ToList();
             bool allSilent = rooms.Where(r => notJudged.Contains(rowOf[r])).All(r => r.Room.SpeakerCount == 0);
+            List<RoomAssessment> echoing = rooms.Where(r => Echoes(r)).ToList();
             return new RoomResultList
             {
+                EchoLine = EchoText(echoing.Count, echoing.Any(r => r.Room.Rt60Estimated)),
                 Headline = HeadlineText(passed, failed),
                 Outcome = failed > 0 ? RoomOutcome.Fail : passed > 0 ? RoomOutcome.Pass : RoomOutcome.NotAssessed,
                 CriteriaLine = CriteriaText(c, t),
@@ -106,6 +119,15 @@ namespace SoundCalcs.Report
                     : suggestedCount.ToString(Inv) + " speakers are suggested and are not in the Revit model."
             };
         }
+
+        /// <summary>The room fails on speech clarity, and its reverberation alone would make it fail.</summary>
+        static bool Echoes(RoomAssessment a) =>
+            a.Room.EnclosureRatio > 0.01 && a.Room.Rt60ByBand != null &&
+            a.Results.Any(r => !r.Passed && (r.Kind == CriterionKind.StiMin || r.Kind == CriterionKind.StiMean) && STICalculator.OfReverberation(a.Room.Rt60ByBand) < r.Limit);
+
+        static string EchoText(int rooms, bool estimated) =>
+            rooms == 0 ? "" : (rooms == 1 ? "1 room echoes" : rooms.ToString(Inv) + " rooms echo") + " too long for clear speech. " +
+                (estimated ? "That comes from what the floor and the ceiling are made of: check it on the Room page." : "Check the reverberation time on the Room page.");
 
         static string HeadlineText(int passed, int failed)
         {
@@ -190,6 +212,7 @@ namespace SoundCalcs.Report
                 Outcome = a.Outcome,
                 Problems = a.Results.Where(x => !x.Passed).Select(x => Problem(x, c)).ToList(),
                 Values = string.Join(" · ", a.Results.Where(x => x.Passed).Select(Fine)),
+                Advice = Echoes(a) ? $"The room echoes for {r.Rt60ByBand[2].ToString("0.0", Inv)} s: softer surfaces help, more speakers do not." : "",
                 Tip = a.Results.Count == 0 ? null : string.Join("\n", a.Results.Select(x => $"{x.Name}: {x.Value}, target {x.Target}"))
             };
         }

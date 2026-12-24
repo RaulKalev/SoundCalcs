@@ -24,7 +24,8 @@ namespace SoundCalcs.Domain
 
         /// <summary>Where the walls came from, and how much there is.</summary>
         /// <param name="fromModel">Read from the models, not drawn as lines.</param>
-        public static Row Walls(IEnumerable<WallLineGroup> walls, double areaM2, int rooms, bool fromModel, string levelName)
+        /// <param name="insideLines">The outline is still the one of lines drawn around a part of the floor.</param>
+        public static Row Walls(IEnumerable<WallLineGroup> walls, double areaM2, int rooms, bool fromModel, string levelName, bool insideLines = false)
         {
             int pieces = (walls ?? Enumerable.Empty<WallLineGroup>()).Sum(w => w.SegmentCount);
             string area = areaM2.ToString("F0", CultureInfo.InvariantCulture) + " m²";
@@ -34,8 +35,16 @@ namespace SoundCalcs.Domain
             {
                 Title = !fromModel ? "Walls from the lines you drew" : string.IsNullOrEmpty(levelName) ? "Walls read from the model" : $"Walls read from {levelName}",
                 Detail = Count(pieces, "piece of wall", "pieces of wall") + (rooms > 0 ? ", " + Count(rooms, "room") : "") + (areaM2 > 0 ? ", " + area : "")
+                    + (fromModel && insideLines ? ". Only the part inside the lines you drew counts: Clear and detect again for the whole floor." : "")
             };
         }
+
+        /// <summary>What reading the walls gave, in the status line: "308 walls found on 2.korrus. 14 of the 53 types need a look."</summary>
+        /// <param name="toCheck">Wall types whose material is a guess.</param>
+        public static string WallsFound(int walls, int types, int toCheck, string floor) =>
+            Count(walls, "wall") + " found" + (string.IsNullOrEmpty(floor) ? "" : " on " + floor) + "."
+            + (toCheck == 0 ? "" : types == 1 ? " Check its type." : toCheck == types ? $" All {types} types need a look."
+                : $" {toCheck} of the {types} types need{(toCheck == 1 ? "s" : "")} a look.");
 
         /// <summary>Which models the walls are read from.</summary>
         public static string Models(int used, int all, int missingFiles) =>

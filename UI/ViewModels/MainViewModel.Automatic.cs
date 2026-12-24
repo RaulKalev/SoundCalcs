@@ -159,7 +159,7 @@ namespace SoundCalcs.UI.ViewModels
             RefreshPreflight();
 
             var parts = new List<string>();
-            if (result.Moved > 0) parts.Add($"{result.Moved} speaker(s) moved");
+            if (result.Moved > 0) parts.Add(PageSummaries.Count(result.Moved, "speaker") + " moved");
             if (result.Retyped > 0) parts.Add($"{result.Retyped} changed type");
             if (gone.Count > 0) parts.Add($"{gone.Count} deleted (removed)");
             if (result.Added > 0) parts.Add($"{result.Added} back in the model");

@@ -402,6 +402,24 @@ namespace SoundCalcs.Domain
             return (rooms, receivers);
         }
 
+        /// <summary>Whether an outline drawn by hand has any of the walls in it or along it (within half a metre).</summary>
+        public static bool HasWalls(RoomPolygon outline, IEnumerable<WallLineGroup> groups)
+        {
+            const double step = 0.25, beside = 0.5, enough = 1.0;
+            double length = 0;
+            foreach (WallSegment2D wall in groups.SelectMany(g => g.Segments))
+            {
+                int n = Math.Max(1, (int)Math.Ceiling(wall.Length / step));
+                for (int i = 0; i < n; i++)
+                {
+                    Vec2 p = wall.Start + (wall.End - wall.Start) * ((i + 0.5) / n);
+                    if (outline.ContainsPoint(p) || outline.DistanceToOutline(p) <= beside) length += wall.Length / n;
+                    if (length >= enough) return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>The rooms the calculation splits the boundaries into, without receivers (for the Room page).</summary>
         public static List<RoomPolygon> BuildRooms(IEnumerable<RoomPolygon> boundaries, List<WallSegment2D> enclosingSegments) =>
             boundaries.SelectMany(b => SplitBoundary(b, enclosingSegments, out _)).ToList();
