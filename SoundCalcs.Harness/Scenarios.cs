@@ -191,6 +191,19 @@ namespace SoundCalcs.Harness
                         run.Output.Results.All(r => r.D50 == 1.0 && r.C80Db == 15.0),
                         $"D50 range {run.Output.Results.Min(r => r.D50)}..{run.Output.Results.Max(r => r.D50)}");
 
+                    // Free field, so STI follows from levels alone: the 2020 male speech spectrum at the speaker's
+                    // broadband level, minus spreading and air absorption, against the background noise.
+                    double speechTotal = Analytic.Db(IecReference.MaleSpectrum.Sum(l => Math.Pow(10, l / 10)));
+                    double worstSti = run.Output.Results.Where(r => Dist(r.Position, src) >= 0.5).Max(r =>
+                    {
+                        double d = Dist(r.Position, src);
+                        double[] speech = IecReference.MaleSpectrum
+                            .Select((l, k) => 90 + l - speechTotal - 20 * Math.Log10(d) - air[k] * d).ToArray();
+                        return Math.Abs(r.Sti - IecReference.Sti(speech, run.Spec.Environment.BackgroundNoiseByBand, IecReference.Fill(0)));
+                    });
+                    ctx.Assert("STI = IEC 60268-16:2020 male speech at the computed level (±0.002)", worstSti <= 0.002,
+                        $"worst error {worstSti:0.####}");
+
                     // In a noisy space STI falls with distance as the SNR drops …
                     var noisySpec = run.Spec.Clone("_noisy");
                     noisySpec.Environment.BackgroundNoiseByBand = IecReference.Fill(60);
@@ -1545,7 +1558,7 @@ namespace SoundCalcs.Harness
                 {
                     Name = "sti_reference",
                     Description = "STICalculator fed synthetic early/late energies with flat spectra: " +
-                                  "exact TI end points, and comparison with an independent IEC 60268-16:2011 " +
+                                  "exact TI end points, and comparison with an independent IEC 60268-16:2020 " +
                                   "(indirect method, male) implementation for pure noise and pure reverberation."
                 },
                 Checks = (run, ctx) =>

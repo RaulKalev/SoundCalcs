@@ -180,6 +180,18 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
+        public void SettingsWithTheRemovedSpeechType_StillLoad()
+        {
+            var p = new SoundCalcsProject();
+            p.Areas.Add(Layout());
+            p.Areas[0].Settings.RT60ByBand[3] = 1.5;
+            // Files written before the 2020 edition name a speech type, 1 = female
+            string json = ProjectStore.Serialize(p).Replace("\"Settings\": {", "\"Settings\": { \"SpeechWeightType\": 1,");
+            Assert.Contains("SpeechWeightType", json);
+            Assert.Equal(1.5, ProjectStore.Deserialize(json).Areas[0].Settings.RT60ByBand[3]);
+        }
+
+        [Fact]
         public void ResultStatus_AndDuplicate()
         {
             AnalysisArea a = Layout();

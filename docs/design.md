@@ -32,7 +32,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - **Body**: the page on the left, the live plan on the right in a rounded surface. The splitter between them shows
   an accent line on hover; its position is remembered.
 - **Area bar** above the pages: the project's areas in a list (each with a glyph and a caption: calculated with
-  date and quality, *Changed since calculated*, *Not calculated*) and icon buttons to add, duplicate, rename (the
+  date and quality, *Out of date*, *Not calculated*) and icon buttons to add, duplicate, rename (the
   list turns into a text field: Enter or leaving it renames, Esc cancels) and delete (red; Undo on the status
   line). Every page edits the area chosen here and the plan shows it. The bar is disabled while a calculation runs.
 - **Status line** under the content: the last result with a glyph, and the progress while running. After a

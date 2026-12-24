@@ -92,13 +92,8 @@ namespace SoundCalcs.Domain
         public double[] BackgroundNoiseByBand { get; set; } = (double[])OctaveBands.DefaultBackgroundNoise.Clone();
 
         /// <summary>
-        /// Speech weighting type for STI calculation (Male or Female).
-        /// </summary>
-        public SpeechWeightType SpeechWeightType { get; set; } = SpeechWeightType.Male;
-
-        /// <summary>
         /// When true (default), STI, C80 and D50 are computed for standard IEC speech
-        /// (male or female spectrum, per <see cref="SpeechWeightType"/>) played through each
+        /// (<see cref="OctaveBands.MaleSpeechSpectrumDb"/>) played through each
         /// speaker's frequency response at its rated level. When false, for the speaker's
         /// full-range program, like the SPL maps.
         /// </summary>
