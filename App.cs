@@ -11,6 +11,7 @@ namespace SoundCalcs
     public class App : IExternalApplication
     {
         private RibbonPanel ribbonPanel;
+        private PushButton ribbonButton;
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern IntPtr LoadLibrary(string dllToLoad);
@@ -34,7 +35,7 @@ namespace SoundCalcs
 
             ribbonPanel = application.CreateOrSelectPanel(tabName, "Tools");
 
-            var button = ribbonPanel.CreatePushButton<SoundCalcsCommand>()
+            ribbonButton = ribbonPanel.CreatePushButton<SoundCalcsCommand>()
                 .SetLargeImage("pack://application:,,,/SoundCalcs;component/Assets/SoundCalcs.tiff")
                 .SetText("Sound\r\nCalcs")
                 .SetToolTip("Acoustic analysis for Revit models.")
@@ -45,7 +46,12 @@ namespace SoundCalcs
 
         public Result OnShutdown(UIControlledApplication application)
         {
-            ribbonPanel?.Remove();
+            // The "Tools" panel is shared with the other RK Tools plugins: when only this one is unloaded
+            // (AppLoader), take its own button off, and the panel only once nothing is left on it.
+            if (ribbonPanel == null || ribbonButton == null) return Result.Succeeded;
+            ribbonPanel.Remove(ribbonButton);
+            var panel = ribbonPanel.GetRibbonPanel();
+            if (panel?.Tab != null && panel.Source.Items.Count == 0) ribbonPanel.Remove();
             return Result.Succeeded;
         }
 

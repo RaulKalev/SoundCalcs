@@ -374,7 +374,7 @@ namespace SoundCalcs.Domain
 
         /// <summary>
         /// The analysis boundary for a set of wall lines: their own outline when they close around all of
-        /// themselves (so the notch of an L-shaped building stays outside), else the convex hull of their ends
+        /// themselves, small gaps aside (so the notch of an L-shaped building stays outside), else the convex hull of their ends
         /// (open layouts, a few lines marking an area).
         /// </summary>
         public static List<Vec2> BoundaryFromWalls(List<WallSegment2D> walls)

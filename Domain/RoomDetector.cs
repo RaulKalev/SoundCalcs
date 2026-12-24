@@ -28,6 +28,15 @@ namespace SoundCalcs.Domain
         /// <summary>Gaps up to this wide between collinear walls are joints, not openings, and are closed.</summary>
         public const double SlotGapM = 0.1;
 
+        /// <summary>
+        /// Gaps bridged when the walls' outline doesn't close by itself, tried smallest first: wall layers whose
+        /// centrelines end side by side, a missing panel, an entrance or a glass front that wasn't detected.
+        /// </summary>
+        private static readonly double[] OutlineGapsM = { 0.5, 1, 2, 4 };
+
+        /// <summary>Walls sticking out of the outline up to this far (wing walls) don't widen it.</summary>
+        private const double MaxWingWallM = 2.0;
+
         private const double MinRoomAreaM2 = 1.0;     // Ignore tiny slivers
 
         /// <summary>Faces narrower than this (2·area/perimeter) are the gap inside a double wall, not a room.</summary>
@@ -80,12 +89,27 @@ namespace SoundCalcs.Domain
         /// <summary>
         /// The outline of the walls when they close around all of themselves (the outer boundary of the closed
         /// wall cycles, counter-clockwise; concave for an L-shaped building), or null when some wall lies outside
-        /// every closed cycle (an open layout: the caller's convex hull fits better).
+        /// every closed cycle (an open layout: the caller's convex hull fits better). When the walls don't close
+        /// by themselves, the smallest of <see cref="OutlineGapsM"/> that closes them is bridged. The bridges
+        /// shape the outline only: the gaps stay open for the rooms and the sound.
         /// </summary>
         public static List<Vec2> OuterOutline(List<WallSegment2D> walls, double toleranceM = CornerReachM)
         {
             if (walls == null || walls.Count < 3) return null;
-            Faces(walls, out _, out List<List<Vec2>> outer, out _);
+            List<Vec2> outline = ClosedOutline(walls, 0, toleranceM);
+            for (int i = 0; outline == null && i < OutlineGapsM.Length; i++)
+                outline = ClosedOutline(walls, OutlineGapsM[i],
+                    Math.Max(toleranceM, Math.Min(OutlineGapsM[i], MaxWingWallM)));
+            return outline;
+        }
+
+        /// <summary>
+        /// The largest outer boundary of the walls with gaps up to <paramref name="gapM"/> bridged, or null when
+        /// a wall end lies more than <paramref name="toleranceM"/> outside it.
+        /// </summary>
+        private static List<Vec2> ClosedOutline(List<WallSegment2D> walls, double gapM, double toleranceM)
+        {
+            Faces(walls, out _, out List<List<Vec2>> outer, out _, gapM);
             List<Vec2> outline = outer.OrderByDescending(o => Math.Abs(SignedArea(o))).FirstOrDefault();
             if (outline == null || Math.Abs(SignedArea(outline)) < MinRoomAreaM2) return null;
             outline = outline.AsEnumerable().Reverse().ToList();   // counter-clockwise
@@ -104,14 +128,16 @@ namespace SoundCalcs.Domain
 
         /// <summary>
         /// The faces of the wall graph: inner faces counter-clockwise (rooms), outer boundaries of each connected
-        /// group of walls clockwise.
+        /// group of walls clockwise. Gaps up to <paramref name="bridgeM"/> count as closed.
         /// </summary>
-        private static void Faces(List<WallSegment2D> walls, out List<List<Vec2>> inner, out List<List<Vec2>> outer, out int nodeCount)
+        private static void Faces(List<WallSegment2D> walls, out List<List<Vec2>> inner, out List<List<Vec2>> outer, out int nodeCount,
+            double bridgeM = 0)
         {
             var segs = walls.Where(w => w != null && Vec2.Distance(w.Start, w.End) > 0.01)
                 .Select(w => new Seg { A = w.Start, B = w.End }).ToList();
             MergeDuplicates(segs);
             CloseJunctions(segs);
+            if (bridgeM > 0) segs.AddRange(Bridges(segs, bridgeM));
 
             // Planar graph: split at crossings, merge coincident nodes
             var nodes = new List<Vec2>();
@@ -278,6 +304,53 @@ namespace SoundCalcs.Domain
             }
         }
 
+        /// <summary>
+        /// Straight pieces from each wall end to the walls within <paramref name="maxM"/> of it (their nearest point
+        /// and their ends), where no other wall stands in between.
+        /// </summary>
+        private static List<Seg> Bridges(List<Seg> segs, double maxM)
+        {
+            const double freeM = 0.02;   // left out at each end of a bridge when looking for walls in between
+            var ends = new List<Vec2>();
+            foreach (Seg s in segs)
+                foreach (Vec2 p in new[] { s.A, s.B })
+                    if (!ends.Any(e => Vec2.Distance(e, p) < MergeToleranceM)) ends.Add(p);
+
+            var bridges = new List<Seg>();
+            foreach (Vec2 end in ends)
+            {
+                List<Seg> near = segs.Where(t => PointSegmentDistance(end, t.A, t.B) <= maxM).ToList();
+                foreach (Seg t in near)
+                {
+                    Vec2 nearest = NearestOnSegment(end, t.A, t.B);
+                    if (Vec2.Distance(end, nearest) < MergeToleranceM) continue;   // they already meet
+                    foreach (Vec2 to in new[] { nearest, t.A, t.B })
+                    {
+                        double len = Vec2.Distance(end, to);
+                        if (len > maxM) continue;
+                        if (len > 2 * freeM)
+                        {
+                            Vec2 step = (to - end) * (freeM / len);
+                            Vec2 a = end + step, b = to - step;
+                            if (near.Any(w => SegmentsMeet(a, b, w.A, w.B))) continue;
+                        }
+                        bridges.Add(new Seg { A = end, B = to });
+                    }
+                }
+            }
+            return bridges;
+        }
+
+        /// <summary>True when the segments cross or come within <see cref="MergeToleranceM"/> of each other.</summary>
+        private static bool SegmentsMeet(Vec2 a, Vec2 b, Vec2 c, Vec2 d)
+        {
+            double ca = Vec2.Cross(d - c, a - c), cb = Vec2.Cross(d - c, b - c);
+            double cc = Vec2.Cross(b - a, c - a), cd = Vec2.Cross(b - a, d - a);
+            if (ca * cb < 0 && cc * cd < 0) return true;
+            return PointSegmentDistance(a, c, d) < MergeToleranceM || PointSegmentDistance(b, c, d) < MergeToleranceM
+                || PointSegmentDistance(c, a, b) < MergeToleranceM || PointSegmentDistance(d, a, b) < MergeToleranceM;
+        }
+
         /// <summary>Each wall as a polyline through the points where other walls cross or touch it.</summary>
         private static List<List<Vec2>> SplitAtCrossings(List<Seg> segs)
         {
@@ -311,12 +384,14 @@ namespace SoundCalcs.Domain
             return result;
         }
 
-        private static double PointSegmentDistance(Vec2 p, Vec2 a, Vec2 b)
+        private static double PointSegmentDistance(Vec2 p, Vec2 a, Vec2 b) => Vec2.Distance(p, NearestOnSegment(p, a, b));
+
+        private static Vec2 NearestOnSegment(Vec2 p, Vec2 a, Vec2 b)
         {
             Vec2 ab = b - a;
             double len2 = ab.LengthSquared;
             double t = len2 > 1e-18 ? Math.Max(0, Math.Min(1, Vec2.Dot(p - a, ab) / len2)) : 0;
-            return Vec2.Distance(p, a + ab * t);
+            return a + ab * t;
         }
 
         private static void AddCutIfOn(List<double> cuts, Seg s, Vec2 p)

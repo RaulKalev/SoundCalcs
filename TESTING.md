@@ -52,6 +52,7 @@ Built-in physics scenarios (`--list`):
 | `screen_diffraction` | Free-standing wall: frequency-dependent shadow via diffraction around its ends, no hard edges; a 1.5 m screen shields a talker but hardly a ceiling speaker |
 | `two_rooms` | Boundary split into walled rooms (and merged by a door gap); per-room volume, Barron level and Eyring RT60; the room behind the partition gets the source room's reverberant sound through it (L1 − R + 10·log S/A2, computed independently) and follows both rooms' RT60; 1.2 m and 0.7 m door gaps merge the rooms; rotated 30° the same rooms and levels |
 | `selected_room` | The `two_rooms` plan with one room picked ("Pick room"): only that room's points are calculated (renumbered, named after the room), every room still in the calculation, and each point equals the whole-boundary run exactly; picking the other room or a Revit room outline (finish faces) limits the points the same way |
+| `open_outline` | An L-shaped building whose outer wall lines don't close (wall layers ending side by side, an undetected 3 m glass front, a short wing wall): the boundary still follows the building, no points in the notch outside it, no walls added |
 | `directivity_data` | Datasheet coverage angles (−6 dB at each half-angle, omni at 180°), polar-table CSV followed at every receiver, fallback when the file is unreadable |
 | `measurement_comparison` | The `--measured` tool: zero error for exact data, correct bias and tolerance handling for offset data, CSV parsing, off-grid (wrong unit) detection |
 | `ifc_walls` | The `two_rooms` plan as linked-IFC wall shapes (walls run to the outer face, an L-shaped element, a partition cut at the faces): rebuilt wall lines lie on the true centerlines with the right thickness, corners and junctions close, the same two rooms result; the walls written as an IFC file in a rotated, moved frame are read and fitted back exactly, AcousticRating sets the rating, a wall whose file axis misses its shape keeps the shape's line |
@@ -76,7 +77,7 @@ dotnet run --project SoundCalcs.Harness -- --spec my_room.json --modes SPL,STI,S
 dotnet run --project SoundCalcs.Harness -- --job "%AppData%\RK Tools\SoundCalcs\jobs\job_20260101_120000_input.json"
 ```
 
-A spec describes what you set up in the plugin UI. Walls are detail lines with an STC value, and if you leave out `Boundary` it is the convex hull of the wall endpoints, as *Select Boundary* does. Speakers have a position, a height above the level, an aim and a profile. You also set grid spacing, receiver height, boundary offset, quality and the environment. `Probes` assert SPL/STI ranges at points.
+A spec describes what you set up in the plugin UI. Walls are detail lines with an STC value, and if you leave out `Boundary` it is the walls' outline (gaps up to 4 m bridged), or the convex hull of the wall endpoints when they stay open, as in the plugin. Speakers have a position, a height above the level, an aim and a profile. You also set grid spacing, receiver height, boundary offset, quality and the environment. `Probes` assert SPL/STI ranges at points.
 
 ### Comparing with measurements
 
