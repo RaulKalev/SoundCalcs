@@ -409,6 +409,23 @@ namespace SoundCalcs.Report
             }
             b.Add(types);
 
+            // Which products were calculated with, and where their data are from
+            if (rows.Any(r => !string.IsNullOrEmpty(r.Map?.Product)))
+            {
+                var data = new TableBlock
+                {
+                    Caption = t.SpeakerDataCaption, TextScale = 0.86f,
+                    Columns = { new TableColumn(t.FamilyType, 2.6f), new TableColumn(t.Product, 2.4f), new TableColumn(t.DataSource, 3.0f) }
+                };
+                foreach (var r in rows)
+                {
+                    SpeakerProfileMapping m = r.Map;
+                    if (string.IsNullOrEmpty(m?.Product)) data.AddRow(r.Name, "– (" + t.NoProduct + ")", "–");
+                    else data.AddRow(r.Name, m.Product + (SpeakerLibrary.HasProductData(m) ? "" : " (" + t.ValuesChanged + ")"), FirstNonEmpty(m.ProductSource, "–"));
+                }
+                b.Add(data);
+            }
+
             if (!o.IncludeSpeakerInstances) return;
             b.Heading(3, t.SpeakerPositions, false);
             var instances = groups.SelectMany(g => g.Instances).GroupBy(i => i.ElementId).ToDictionary(g => g.Key, g => g.First());

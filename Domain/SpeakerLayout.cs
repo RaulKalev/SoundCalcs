@@ -239,7 +239,11 @@ namespace SoundCalcs.Domain
             List<Vec2> without = floor.Where(p => places.Count == 0 || Vec2.Distance(places[NearestPlace(p)], p) > reach).ToList();
             while (without.Count > 0)
             {
-                Vec2 far = places.Count == 0 ? Centre(without) : without.OrderByDescending(p => Vec2.Distance(places[NearestPlace(p)], p)).First();
+                // Without a place to be far from: the floor point nearest to the middle. The middle itself need not be
+                // near any floor (a bent room, or a narrow one of which the middle has been looked at already)
+                Vec2 middle = Centre(without);
+                Vec2 far = places.Count == 0 ? without.OrderBy(p => Vec2.Distance(p, middle)).First()
+                    : without.OrderByDescending(p => Vec2.Distance(places[NearestPlace(p)], p)).First();
                 List<Vec2> group = without.Where(p => Vec2.Distance(p, far) <= spacing * 0.7).ToList();
                 without = without.Except(group).ToList();
                 if (group.Count * share < spacing * spacing / 4 && places.Count > 0) continue;   // a corner

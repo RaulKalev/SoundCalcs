@@ -26,15 +26,17 @@ UI = os.path.join(ROOT, 'UI')
 THEMES = os.path.join(UI, 'Themes')
 STYLES = os.path.join(THEMES, 'SoundCalcsStyles.xaml')
 VIEWS = [(os.path.join(UI, 'MainWindow.xaml'), os.path.join(UI, 'MainWindow.xaml.cs')),
+         (os.path.join(UI, 'SpeakerLibraryWindow.xaml'), os.path.join(UI, 'SpeakerLibraryWindow.xaml.cs')),
          (os.path.join(UI, 'AcousticViewerControl.xaml'), os.path.join(UI, 'AcousticViewerControl.xaml.cs')),
-         (os.path.join(UI, 'ReportWindow.xaml'), os.path.join(UI, 'ReportWindow.xaml.cs'))]
+         (os.path.join(UI, 'ReportWindow.xaml'), os.path.join(UI, 'ReportWindow.xaml.cs')),
+         (os.path.join(UI, 'SettingsWindow.xaml'), os.path.join(UI, 'SettingsWindow.xaml.cs'))]
 STUBS = os.path.join(ROOT, 'SoundCalcs.CompileCheck', 'XamlStubs.cs')
 ICONS_OUT = os.path.join(ROOT, 'SoundCalcs.CompileCheck', 'XamlIcons.g.cs')
 
 # Set at runtime by ThemeManager (materials layer), not in the palette files.
 RUNTIME_KEYS = {'Shadow.Opacity'}
 # Binding path segments that belong to WPF types rather than our view models.
-WPF_MEMBERS = {'Count', 'IsCompact', 'ActualWidth', 'ActualHeight', 'IsOpen', 'IsChecked'}
+WPF_MEMBERS = {'Foreground', 'Count', 'IsCompact', 'ActualWidth', 'ActualHeight', 'IsOpen', 'IsChecked'}
 # Elements a style with this TargetType may be applied to.
 DERIVED = {'ButtonBase': {'Button', 'ToggleButton', 'RepeatButton', 'RadioButton', 'CheckBox'}}
 
@@ -144,7 +146,7 @@ for xaml, cs in VIEWS:
         if target_types.get(m.group(2)) != want:
             problems.append(f'{name}: {m.group(1)} {m.group(2)} must target {want}')
 
-    handler_attrs = r'Click|Checked|Unchecked|MouseDown|MouseMove|MouseUp|MouseWheel|PaintSurface|DragCompleted|MouseLeftButtonDown|KeyDown|LostKeyboardFocus|SizeChanged'
+    handler_attrs = r'Click|Checked|Unchecked|MouseDown|MouseMove|MouseUp|MouseWheel|PaintSurface|DragCompleted|MouseLeftButtonDown|KeyDown|LostKeyboardFocus|SizeChanged|SelectionChanged'
     for m in re.finditer(r'\b(?:' + handler_attrs + r')="(\w+)"', text):
         if not re.search(r'void\s+' + m.group(1) + r'\s*\(', code):
             problems.append(f'{name}: event handler {m.group(1)} is missing from {rel(cs)}')

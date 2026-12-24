@@ -42,6 +42,9 @@
     <Compile Include="../IO/JobSerializer.cs" />
     <Compile Include="../IO/JobCleanup.cs" />
 
+    <!-- The window's keyboard shortcuts (no WPF in this file) -->
+    <Compile Include="../UI/Shortcuts/ShortcutMap.cs" />
+
     <!-- Acoustic compute engine (pure math, no Revit references) -->
     <Compile Include="../Compute/ISpeakerDirectivityProvider.cs" />
     <Compile Include="../Compute/SimpleOmniProvider.cs" />
@@ -57,6 +60,9 @@
     <Compile Include="../Compute/ShoeboxLattice.cs" />
     <Compile Include="../Compute/JobRunner.cs" />
     <Compile Include="../Compute/LayoutSuggester.cs" />
+
+    <!-- The form for one's own library speaker (no WPF in this file) -->
+    <Compile Include="../UI/ViewModels/SpeakerDraft.cs" />
 
     <!-- Heatmap colour mapping / grid geometry shared by the viewer and Revit renderer -->
     <Compile Include="../Visualization/HeatmapMath.cs" />

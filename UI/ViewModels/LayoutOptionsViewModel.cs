@@ -19,6 +19,9 @@ namespace SoundCalcs.UI.ViewModels
         public string Detail { get; set; } = "";
         public SpeakerTypeGroup Speaker { get; set; }
 
+        /// <summary>A product that comes with SoundCalcs, not one the user has in the model or saved.</summary>
+        public bool IsBuiltIn { get; set; }
+
         public override string ToString() => Name;
     }
 
@@ -97,7 +100,7 @@ namespace SoundCalcs.UI.ViewModels
             set { _speaker = value; Raise(nameof(Speaker)); Raise(nameof(SpeakerDetail)); Raise(nameof(HeightHint)); RaiseReady(); }
         }
 
-        public string SpeakerDetail => _speaker?.Detail ?? "Pick a speaker in the model, or save one to your library, on the Speakers page";
+        public string SpeakerDetail => _speaker?.Detail ?? "Choose a type of the model or a speaker of the library";
 
         // ---- Targets ----
 
@@ -198,7 +201,7 @@ namespace SoundCalcs.UI.ViewModels
         /// <summary>Why no layout can be suggested now, or null.</summary>
         public string BlockedReason =>
             !_hasBoundary ? "Select the boundary on the Model page first."
-            : _speaker == null ? "Choose a speaker: pick one in the model, or save one to your library, on the Speakers page."
+            : _speaker == null ? "Choose a speaker."
             : !Rooms.Any(r => r.IsChecked) ? "Tick at least one room."
             : CriteriaEvaluator.Targets(_criteria, new ReportText(ReportLanguage.English)).Count == 0 ? "Switch on at least one target."
             : null;
@@ -263,7 +266,7 @@ namespace SoundCalcs.UI.ViewModels
                 data.TypeKey = key;
                 choices.Add(new SpeakerChoice
                 {
-                    Name = e.Name + " (library)", Detail = Describe(data),
+                    Name = e.Name + " (library)", Detail = Describe(data), IsBuiltIn = e.IsBuiltIn,
                     Speaker = new SpeakerTypeGroup { TypeKey = key, FamilyName = LibraryFamily, TypeName = e.Name, Mapping = data }
                 });
             }
@@ -278,7 +281,8 @@ namespace SoundCalcs.UI.ViewModels
             string selected = _speaker?.Speaker.TypeKey;
             Speakers.Clear();
             foreach (SpeakerChoice c in choices) Speakers.Add(c);
-            Speaker = Speakers.FirstOrDefault(c => c.Speaker.TypeKey == selected) ?? Speakers.FirstOrDefault();
+            // Never one of the products that come with SoundCalcs by itself: which product to buy is the user's choice
+            Speaker = Speakers.FirstOrDefault(c => c.Speaker.TypeKey == selected) ?? Speakers.FirstOrDefault(c => !c.IsBuiltIn);
         }
 
         static string Key(SpeakerChoice c) => c.Speaker.TypeKey + "|" + c.Name;

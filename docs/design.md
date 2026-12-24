@@ -13,7 +13,8 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - **ThemeManager** swaps the palette at runtime and follows Windows: high contrast (every key mapped to `SystemColors`),
   "Transparency effects" off (solid materials, no shadows), "Animation effects" off (fade only), and "Text size"
   (Accessibility): the sidebar, title, pages and status line scale with it, layout included. The dark/light
-  choice, window placement, last page and page width are remembered in `%LocalAppData%\RK Tools\SoundCalcs\ui.json`.
+  choice, changed shortcuts, window placement, last page and page width are remembered in
+  `%LocalAppData%\RK Tools\SoundCalcs\ui.json`.
 - **Motion**: press feedback is instant (fill + 0.97 scale on pointer-down); hover fades in over 100 ms and out over
   150 ms on its own layer, so the palette's hover colour is reached exactly. Pages slide 8 DIP in the direction of
   travel in the sidebar (down the list: up from below; up the list: down from above), fading only with reduced motion.
@@ -25,10 +26,15 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 ## Layout
 
 - **Sidebar** in workflow order: *Set up* (Model, Speakers, Room) then *Analysis* (Run, Results). Ctrl+1…5 switch
-  pages. The Speakers item counts the speaker types; Run shows the progress while an analysis runs. Below 1240 px
-  the sidebar is icon-only. The appearance toggle sits at the bottom.
+  pages (unless the user changed the keys). The Speakers item counts the speaker types; Run shows the progress while an analysis runs. Below 1240 px
+  the sidebar is icon-only. *Settings* sits at the bottom.
+- **Settings window** (`SettingsWindow`, Ctrl+comma; the same as in LightCalcs): sections in a sidebar, *General* (dark or
+  light appearance) and *Keyboard shortcuts*. It holds what belongs to the user; what belongs to an area stays on the pages.
+  Changes work and are saved at once. A new section is a `RadioButton` in its sidebar, a page and a line in `Nav_Checked`.
 - **Title area** shows the page name and a one-line description, with the standard Windows caption buttons.
-  The window uses WindowChrome, so Snap, Win+arrows, native resize borders and the DWM shadow work.
+  The window uses WindowChrome, so Snap, Win+arrows, native resize borders and the DWM shadow work. The plugin's other
+  windows get the same frame from `DialogFrame.Apply(this)` instead of the Windows title bar: their top 52 DIP move the
+  window, so no controls go there.
 - **Body**: the page on the left, the live plan on the right in a rounded surface. The splitter between them shows
   an accent line on hover; its position is remembered.
 - **Area bar** above the pages: the project's areas in a list (each with a glyph and a caption: calculated with
@@ -41,7 +47,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 
 ## Pages
 
-- Each page has one primary (filled) button for its next step: *Select boundary*, *Pick speakers*,
+- Each page has one primary (filled) button for its next step: *Detect walls*, *Pick speakers*,
   *Continue to Run*, *Run analysis*, *Draw in Revit*. Other actions are secondary; destructive ones (*Clear*,
   *Remove from view*) are red plain buttons set apart on the right.
 - There is no Save button: every change is written to `settings.json` 0.6 s after it is made (and on close).
@@ -59,6 +65,13 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   CSV, then response (dB) and datasheet coverage (°) per band, one field per band. The card scrolls inside itself so
   the table keeps a few rows. The GLL profile is only listed for types that already have it, with a warning. The category list uses Revit's
   names (*Data Devices*, …).
+- **Speaker library** (its own window; *Open…* on the Speakers page to look, *Choose…* on a type to pick one for it):
+  the list with a search and a maker filter on the left, the chosen speaker's data sheet on the right: octave table,
+  polar diagram (`Curve.*` colours; 500 Hz is `Text.Secondary`; where bands coincide they take turns along the line),
+  facts, and in `Status.Warning` what the calculation assumes where the sheet is silent. The source is always named.
+  Built-in products can't be changed; *Make your own version…* copies one, and the copy takes its place in the list.
+  The form for one's own replaces the data sheet and fills itself from pasted text. Saving, deleting and importing
+  offer Undo in a row above the list. *Use this speaker* is the one primary button, and is only there for a type.
 - The Run page opens with **Before you run**: the boundary and speakers the run will use, and warnings when they
   do not belong together (speakers outside the boundary, on another level, or picked in another project; boundary
   from another project) with a *Go to …* button. Blockers (no boundary, no speakers, invalid fields) disable Run,
@@ -88,9 +101,15 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - The Model page ends with **Areas in the Revit model**: *Store in model* (secondary) writes a copy of every area and
   the report settings to a DataStorage element in one transaction; *Load from model* (plain) replaces the areas with
   that copy, with Undo. Results are not stored (they stay in each computer's job files).
-- The linked models are listed when a project opens and again whenever the window comes to the front; *Refresh* is
-  only needed when a link changes while the window has the focus. *No linked models found* appears after the model
-  has been read, not before.
+- The Model page starts with **Walls from the model**: *Detect walls* and a row per model (the open one and every link)
+  with a tick box, all ticked from the start. After a detection each row says what the model gave (*46 walls, 12 columns;
+  31 also in another model, counted once*), or why nothing (*No walls on this floor*, *Not loaded in Revit*). Models with
+  walls come first and unloaded links last; only a loaded IFC row with walls can take the original `.ifc`. **Lines instead of the model** below it is the fallback, with *Select lines* as a secondary button.
+- The linked models are listed when a project opens and again whenever the window comes to the front; the refresh button
+  is only needed when a link changes while the window has the focus. *No linked models* appears after the model has been
+  read, not before.
+- *Refresh* in the Walls title row reads the same floor again, whatever view is open, and keeps the wall types. If it
+  finds no walls, the old ones stay.
 - Old job files are deleted when a project opens (`IO/JobCleanup.cs`, unit tested): runs older than 30 days that no
   project file and no areas stored in a model use, and that are not their area's newest result.
 - The Run page offers *Run all areas* (secondary) when the project has more than one area; the line under the
@@ -143,6 +162,13 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   thickness, and the group's segment count and total length. The group is drawn in the accent colour, the clicked
   segment stronger. The card follows the plan while it pans or zooms; Esc, its close button or a click on empty
   plan closes it.
+
+## Keyboard shortcuts
+
+`UI/Shortcuts/ShortcutMap.cs` (unit tested) holds every action, its standard keys and the rules for allowed keys. The settings
+window, the main window's key handling and the tooltips read it. The ids are stored in `ui.json`, so never rename one. A button
+that does what a shortcut does takes `ui:ShortcutTip.Action` and `ui:ShortcutTip.Text` instead of `ToolTip`, which puts the
+current keys in brackets at the end.
 
 ## Verification
 

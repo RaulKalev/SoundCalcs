@@ -56,6 +56,27 @@ namespace SoundCalcs.Tests
             Options = new ReportOptions { IncludeSpeakerContributions = false }
         };
 
+        [Theory]
+        [InlineData(ReportLanguage.English, "Speaker data", "values changed in the project")]
+        [InlineData(ReportLanguage.Estonian, "Kõlarite andmed", "väärtusi on projektis muudetud")]
+        public void SpeakerData_NamesProductAndSource(ReportLanguage language, string caption, string changed)
+        {
+            ReportAreaData area = Area("1");
+            ReportRequest request = Request(area);
+            request.Options.Language = language;
+            TableBlock Data() => ReportBuilder.Build(request).Document.Blocks.OfType<TableBlock>().SingleOrDefault(b => b.Caption == caption);
+            Assert.Null(Data());                                     // no product, nothing to say
+
+            SpeakerLibraryEntry product = SpeakerCatalogue.All.First(e => e.Model == "LBC3086/41");
+            SpeakerProfileMapping m = SpeakerLibrary.Apply(product, new SpeakerProfileMapping { TypeKey = "F : A" });
+            area.Input.Sources[0].Profile = m;
+            List<string> row = Data().Rows.Single().Cells.ToList();
+            Assert.Equal("Bosch LBC3086/41", row[1]);
+            Assert.Equal("Bosch data sheet V7, 3 July 2015", row[2]);
+            m.SensitivityDb = 90;
+            Assert.Equal($"Bosch LBC3086/41 ({changed})", Data().Rows.Single().Cells[1]);
+        }
+
         [Fact]
         public void Criteria_PassFailAndNotAssessed()
         {

@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Autodesk.Revit.UI;
+using SoundCalcs.UI.Shortcuts;
 using SoundCalcs.UI.ViewModels;
 
 namespace SoundCalcs.UI
@@ -26,17 +27,19 @@ namespace SoundCalcs.UI
 
         private readonly MainViewModel _vm;
         private readonly ThemeManager _theme;
+        private readonly ShortcutMap _shortcuts;
         private SoundCalcsPage _page = SoundCalcsPage.Model;
 
         public MainWindow(UIApplication uiApp)
         {
-            InitializeComponent();
             _theme = new ThemeManager(this);
-            _theme.ApplyTheme();
-            _theme.ThemeChanged += (s, e) => OnAppearanceChanged();
-            UpdateThemeButton();
-
             var prefs = _theme.Preferences;
+            _shortcuts = new ShortcutMap(prefs.Shortcuts);
+            ShortcutTip.Map = _shortcuts;                        // the XAML's tooltips show the keys
+            InitializeComponent();
+            _theme.ApplyTheme();
+            _theme.ThemeChanged += (s, e) => AcousticViewer.ApplyAppearance();
+
             Width = Math.Max(MinWidth, prefs.WindowWidth);
             Height = Math.Max(MinHeight, prefs.WindowHeight);
             Left = Math.Max(SystemParameters.VirtualScreenLeft, Math.Min(SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - Width, prefs.WindowLeft));
@@ -210,40 +213,33 @@ namespace SoundCalcs.UI
         private void Splitter_DragCompleted(object sender, DragCompletedEventArgs e)
             => _theme.Preferences.PanelWidth = PageColumn.ActualWidth;
 
-        // ------------------------------------------------------------------ appearance
+        // ------------------------------------------------------------------ settings
 
-        private void OnAppearanceChanged()
-        {
-            UpdateThemeButton();
-            AcousticViewer.ApplyAppearance();
-        }
+        private void Settings_Click(object sender, RoutedEventArgs e) => ShowSettings();
 
-        private void UpdateThemeButton()
-        {
-            ThemeIcon.Kind = _theme.IsDarkMode ? MaterialDesignThemes.Wpf.PackIconKind.WeatherNight : MaterialDesignThemes.Wpf.PackIconKind.WhiteBalanceSunny;
-            ThemeText.Text = _theme.IsDarkMode ? "Dark appearance" : "Light appearance";
-        }
-
-        private void ToggleTheme_Click(object sender, RoutedEventArgs e) => _theme.ToggleTheme();
+        private void ShowSettings() => new SettingsWindow(_theme, _shortcuts) { Owner = this }.ShowDialog();
 
         // ------------------------------------------------------------------ keyboard
 
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
-            Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-            if (Keyboard.Modifiers != ModifierKeys.Control) return;
-            switch (key)
+            string action = _shortcuts.ActionOn(ShortcutKeys.Of(e));
+            if (action == null) return;
+            if (action.StartsWith("Page", StringComparison.Ordinal))
+            {
+                ShowPage((SoundCalcsPage)Enum.Parse(typeof(SoundCalcsPage), action.Substring("Page".Length)));
+                e.Handled = true;
+                return;
+            }
+            switch (action)
             {
                 // Text fields keep their own Ctrl+Z (typing undo).
-                case Key.Z when _vm.CanUndo && !(Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase):
-                    _vm.Undo(); e.Handled = true; break;
-                case Key.D1: case Key.NumPad1: ShowPage(SoundCalcsPage.Model); e.Handled = true; break;
-                case Key.D2: case Key.NumPad2: ShowPage(SoundCalcsPage.Speakers); e.Handled = true; break;
-                case Key.D3: case Key.NumPad3: ShowPage(SoundCalcsPage.Room); e.Handled = true; break;
-                case Key.D4: case Key.NumPad4: ShowPage(SoundCalcsPage.Run); e.Handled = true; break;
-                case Key.D5: case Key.NumPad5: ShowPage(SoundCalcsPage.Results); e.Handled = true; break;
-                case Key.S: _vm.SaveSettings(); e.Handled = true; break;
+                case "Undo" when _vm.CanUndo && !(Keyboard.FocusedElement is TextBoxBase): _vm.Undo(); break;
+                case "Save": _vm.SaveSettings(); break;
+                case "Settings": e.Handled = true; ShowSettings(); return;
+                default: return;
             }
+            e.Handled = true;
         }
 
         // ------------------------------------------------------------------ chrome
@@ -289,19 +285,19 @@ namespace SoundCalcs.UI
                 Filter = "IFC files (*.ifc)|*.ifc",
                 CheckFileExists = true
             };
-            string current = _vm.SelectedLink?.IfcFilePath;
+            var row = (sender as FrameworkElement)?.DataContext as WallModelRowViewModel;
+            if (row?.Link == null) return;
+            string current = row.Link.IfcFilePath;
             if (!string.IsNullOrEmpty(current))
             {
                 string dir = System.IO.Path.GetDirectoryName(current);
                 if (System.IO.Directory.Exists(dir)) dialog.InitialDirectory = dir;
             }
-            if (dialog.ShowDialog(this) == true) _vm.IfcFileOverride = dialog.FileName;
+            if (dialog.ShowDialog(this) == true) _vm.ChooseIfcFile(row, dialog.FileName);
         }
 
-        private void ClearIfcFile_Click(object sender, RoutedEventArgs e)
-        {
-            _vm.IfcFileOverride = "";
-        }
+        private void ClearIfcFile_Click(object sender, RoutedEventArgs e) =>
+            _vm.ChooseIfcFile((sender as FrameworkElement)?.DataContext as WallModelRowViewModel, "");
 
         private void SelectBoundary_Click(object sender, RoutedEventArgs e)
         {
@@ -324,7 +320,7 @@ namespace SoundCalcs.UI
 
         private void AutoDetectWalls_Click(object sender, RoutedEventArgs e)
         {
-            _vm.AutoDetectWalls();
+            WithWaitCursor(_vm.AutoDetectWalls);
         }
 
         private void ClearWalls_Click(object sender, RoutedEventArgs e)
@@ -334,7 +330,15 @@ namespace SoundCalcs.UI
 
         private void RefreshLayout_Click(object sender, RoutedEventArgs e)
         {
-            _vm.RefreshLayoutFromModel();
+            WithWaitCursor(_vm.RefreshLayoutFromModel);
+        }
+
+        // Reading several large models takes a few seconds, and Revit waits meanwhile
+        private static void WithWaitCursor(Action work)
+        {
+            Mouse.OverrideCursor = Cursors.Wait;
+            try { work(); }
+            finally { Mouse.OverrideCursor = null; }
         }
 
         private void StoreAreasInModel_Click(object sender, RoutedEventArgs e) => _vm.StoreAreasInModel();
@@ -362,11 +366,14 @@ namespace SoundCalcs.UI
 
         private void AddSpeakersInBoundary_Click(object sender, RoutedEventArgs e) => _vm.AddSpeakersInBoundary();
 
-        private void UseLibraryEntry_Click(object sender, RoutedEventArgs e) => _vm.UseLibraryEntry();
+        private void SpeakerLibrary_Click(object sender, RoutedEventArgs e) => OpenLibrary(null);
+
+        private void ChooseFromLibrary_Click(object sender, RoutedEventArgs e) => OpenLibrary(_vm.SelectedSpeakerGroup);
 
         private void SaveToLibrary_Click(object sender, RoutedEventArgs e) => _vm.SaveToLibrary();
 
-        private void DeleteLibraryEntry_Click(object sender, RoutedEventArgs e) => _vm.DeleteLibraryEntry();
+        /// <param name="target">The speaker type that gets the chosen speaker; null to only look.</param>
+        private void OpenLibrary(SpeakerGroupViewModel target) => new SpeakerLibraryWindow(_vm, target) { Owner = this }.ShowDialog();
 
         private void BrowseDirectivity_Click(object sender, RoutedEventArgs e)
         {

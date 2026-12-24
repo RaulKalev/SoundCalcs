@@ -88,21 +88,21 @@ namespace SoundCalcs.Domain
             // ── Boundary ──
             if (!hasBoundary)
             {
-                items.Add(Blocker("No room boundary", "Select the detail lines that outline the room.", "Model"));
+                items.Add(Blocker("No room boundary", "Detect the walls from the model in the floor's plan view, or select the lines that outline the room.", "Model"));
             }
             else
             {
                 double area = input.Boundary.Sum(r => r.Area);
                 if (input.WallLineStyleCount == 0)
                     items.Add(Warning("No walls",
-                        $"The boundary ({area:F0} m²) has no walls, so it is treated as one open area.", "Model"));
+                        $"The boundary ({area:F0} m²) has no walls, so it is treated as one open area. Detect the walls from the model to split it into rooms.", "Model"));
                 else
                     items.Add(Ok("Room boundary",
-                        $"{area:F0} m², {input.WallLineStyleCount} wall line style{Plural(input.WallLineStyleCount)}"));
+                        $"{area:F0} m², {input.WallLineStyleCount} wall type{Plural(input.WallLineStyleCount)}"));
 
                 if (Differs(input.LayoutProjectKey, input.ProjectKey))
                     items.Add(Warning("Boundary is from another project",
-                        $"It was selected in {Name(input.LayoutProjectName)}. Select it again in this project.", "Model"));
+                        $"It was selected in {Name(input.LayoutProjectName)}. Detect the walls again in this project.", "Model"));
 
                 RoomSelection room = input.CalculationRoom;
                 if (room != null)
@@ -151,7 +151,7 @@ namespace SoundCalcs.Domain
                 int outside = included.Count(s => !IsInsideOrNear(input.Boundary, s.Position));
                 if (outside == included.Count)
                     items.Add(Warning("No speaker is inside the boundary",
-                        "The boundary and the speakers do not overlap, so they may come from different areas or projects. Select the boundary again.",
+                        "The boundary and the speakers do not overlap, so they may come from different areas or projects. Detect the walls again in the speakers' plan.",
                         "Model"));
                 else if (outside > 0)
                     items.Add(Warning($"{outside} of {included.Count} speakers are outside the boundary",
@@ -159,7 +159,7 @@ namespace SoundCalcs.Domain
 
                 double floor = input.Boundary[0].FloorElevationM;
                 var otherLevel = included
-                    .Where(s => !string.IsNullOrEmpty(s.LevelName) && Math.Abs(s.LevelElevationM - floor) > LevelToleranceM)
+                    .Where(s => !string.IsNullOrEmpty(s.LevelName) && Math.Abs(s.LevelElevationM - floor) > LevelToleranceM && !IsOnRaisedFloor(s, input.Rooms))
                     .ToList();
                 if (otherLevel.Count > 0)
                 {
@@ -168,7 +168,7 @@ namespace SoundCalcs.Domain
                     items.Add(Warning(
                         $"{otherLevel.Count} speaker{Plural(otherLevel.Count)} on another level",
                         $"Level '{top.Key}' is {delta:+0.00;-0.00} m from the boundary floor. Listeners are placed above the " +
-                        "boundary floor, so distances would be wrong. Select the boundary in a plan of the speakers' level.",
+                        "boundary floor, so distances would be wrong. Detect the walls again in a plan of the speakers' level.",
                         "Model"));
                 }
 
@@ -232,6 +232,13 @@ namespace SoundCalcs.Domain
             PreflightItem b = items.FirstOrDefault(i => i.IsBlocker);
             return b == null ? null : $"{b.Title}. {b.Detail}";
         }
+
+        /// <summary>
+        /// Whether the speaker stands in a room half a floor up (<see cref="RoomPolygon.RaisedM"/>) on that part's own level:
+        /// its listeners stand there too.
+        /// </summary>
+        public static bool IsOnRaisedFloor(SpeakerInstance s, IEnumerable<RoomPolygon> rooms) => rooms != null &&
+            rooms.Any(r => r.RaisedM > 0 && JobInputBuilder.IsOnFloorOf(s, r) && IsInsideOrNear(new[] { r }, s.Position));
 
         /// <summary>True when the point lies inside a boundary polygon or within <see cref="EdgeToleranceM"/> of its outline.</summary>
         public static bool IsInsideOrNear(IEnumerable<RoomPolygon> boundary, Vec3 position)

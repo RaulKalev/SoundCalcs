@@ -9,7 +9,7 @@ using Newtonsoft.Json;
 
 namespace SoundCalcs.UI
 {
-    /// <summary>Per-user UI preferences (theme, window placement, last page). Project data is never stored here.</summary>
+    /// <summary>Per-user UI preferences (theme, shortcuts, window placement, last page). Project data is never stored here.</summary>
     public class UiPreferences
     {
         public bool IsDarkMode { get; set; } = true;
@@ -20,6 +20,8 @@ namespace SoundCalcs.UI
         public string LastPage { get; set; } = "Model";
         /// <summary>Width of the page column; the plan viewer takes the rest.</summary>
         public double PanelWidth { get; set; } = 520;
+        /// <summary>The keyboard shortcuts the user changed, by action (<see cref="Shortcuts.ShortcutMap"/>).</summary>
+        public Dictionary<string, string> Shortcuts { get; set; }
     }
 
     /// <summary>
@@ -236,6 +238,10 @@ namespace SoundCalcs.UI
             d["Viewer.Text"] = SystemColors.WindowTextColor;
             d["Viewer.TextSecondary"] = SystemColors.WindowTextColor;
             d["Viewer.TextTertiary"] = SystemColors.GrayTextColor;
+            d["Curve.1k"] = SystemColors.WindowTextColor;
+            d["Curve.2k"] = SystemColors.HotTrackColor;
+            d["Curve.4k"] = SystemColors.HighlightColor;
+            d["Curve.8k"] = SystemColors.GrayTextColor;
             d["Scrim"] = b(Color.FromArgb(0x80, 0, 0, 0));
             d["Shadow.Color"] = Colors.Black;
             d["Shadow.Opacity"] = 0.0;

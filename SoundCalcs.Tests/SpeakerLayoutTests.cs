@@ -149,6 +149,20 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
+        public void ARoomTooNarrowForAGrid_StillGetsASpeaker()
+        {
+            // Under 0.6 m no place keeps the least clearance to both walls: a shaft, a service duct, a bent one
+            RoomPolygon shaft = Rectangle(4.2, 0.56);
+            RoomPolygon bent = Room((0, 0), (10, 0), (10, 9), (9.5, 9), (9.5, 0.5), (0.5, 0.5), (0.5, 9), (0, 9));
+            foreach (RoomPolygon room in new[] { shaft, bent })
+            {
+                SpeakerLayout only = Assert.Single(Ceiling(room));
+                Assert.Equal(1, only.Count);
+                Assert.True(room.ContainsPoint(new Vec2(only.Positions[0].X, only.Positions[0].Y)));
+            }
+        }
+
+        [Fact]
         public void WallSpeakers_HangInFrontOfTheWallsFace_FacingIn()
         {
             RoomPolygon room = Rectangle(12, 6);

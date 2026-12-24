@@ -1,0 +1,153 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using SoundCalcs.Domain;
+
+namespace SoundCalcs.Report
+{
+    /// <summary>A row of octave band values as the library shows them.</summary>
+    public class SpeakerBandRow
+    {
+        public string Name { get; set; }
+        /// <summary>Seven texts, 125 Hz … 8 kHz; "–" where the sheet gives nothing.</summary>
+        public string[] Values { get; set; }
+    }
+
+    /// <summary>A library speaker as the list and the data sheet card show it.</summary>
+    public class SpeakerLibraryItem
+    {
+        static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+        public SpeakerLibraryEntry Entry { get; }
+        readonly SpeakerSheet _sheet;
+        readonly string _words, _letters;
+
+        public SpeakerLibraryItem(SpeakerLibraryEntry entry)
+        {
+            Entry = entry;
+            _sheet = entry.SheetOrData;
+            _words = string.Join(" ", entry.Name, entry.Manufacturer, entry.Model, _sheet.Description, MountingText).ToLowerInvariant();
+            _letters = Letters(_words);
+        }
+
+        public string Name => Entry.Name;
+        public string Manufacturer => Entry.Manufacturer ?? "";
+        public string Description => _sheet.Description ?? "";
+        public bool IsOwn => !Entry.IsBuiltIn;
+
+        // ------------------------------------------------------------------ list columns
+
+        /// <summary>dB, 1 W, 1 m, at 1 kHz: the number people know a speaker by.</summary>
+        public double? LevelAt1k => _sheet.Sensitivity1kDb ?? (_sheet.HasOctaveLevels ? _sheet.OctaveSplDb[3] : null);
+        public double? PowerW => _sheet.RatedPowerW;
+
+        /// <summary>Opening angles at 1 and 4 kHz: "160° / 50°".</summary>
+        public string AnglesText
+        {
+            get
+            {
+                if (HasDirectivityFile) return "CSV file";
+                if (!_sheet.HasCoverage) return Entry.Data.ProfileSource == ProfileSourceType.SimpleOmni ? "" : N(2 * Entry.Data.ConeHalfAngleDeg) + "° cone";
+                double[] a = Entry.Data.CoverageAngleByBandDeg;
+                return a == null ? "" : $"{N(a[3])}° / {N(a[5])}°";
+            }
+        }
+
+        public string MountingText =>
+            _sheet.Mounting == SpeakerMounting.Ceiling ? "Ceiling" : _sheet.Mounting == SpeakerMounting.Wall ? "Wall"
+            : _sheet.Mounting == SpeakerMounting.CeilingOrWall ? "Ceiling, wall" : "";
+
+        public string OriginText => IsOwn ? "Yours" : "Data sheet";
+
+        /// <summary>Whether the user chooses how it hangs; the others are made for one of the two.</summary>
+        public bool HangsEitherWay => _sheet.Mounting == SpeakerMounting.CeilingOrWall || _sheet.Mounting == SpeakerMounting.Unknown;
+
+        /// <summary>
+        /// Whether all words of the search are in the name, the maker, the code or the description. Spaces and dashes in a
+        /// code do not matter: "lbc 3086" finds LBC3086/41.
+        /// </summary>
+        public bool Matches(string search, string manufacturer)
+        {
+            if (!string.IsNullOrEmpty(manufacturer) && !string.Equals(Manufacturer, manufacturer, StringComparison.OrdinalIgnoreCase)) return false;
+            string s = (search ?? "").Trim().ToLowerInvariant();
+            if (s.Length == 0) return true;
+            return s.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
+                .All(w => _words.Contains(w) || Letters(w).Length > 0 && _letters.Contains(Letters(w)));
+        }
+
+        static string Letters(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray());
+
+        // ------------------------------------------------------------------ data sheet
+
+        public SpeakerPolar Polar() => SpeakerPolar.Of(Entry.Data);
+
+        /// <summary>Octave levels and opening angles; empty when the speaker has neither.</summary>
+        public List<SpeakerBandRow> Bands
+        {
+            get
+            {
+                var rows = new List<SpeakerBandRow>();
+                void Add(string name, double?[] v)
+                {
+                    if (v != null && v.Any(x => x != null)) rows.Add(new SpeakerBandRow { Name = name, Values = v.Select(x => x == null ? "–" : N(x.Value)).ToArray() });
+                }
+                Add("dB", _sheet.OctaveSplDb);
+                bool two = _sheet.VerticalDeg != null && _sheet.VerticalDeg.Any(x => x != null);
+                Add(two ? "Horiz. °" : "Angle °", _sheet.HorizontalDeg);
+                Add("Vert. °", _sheet.VerticalDeg);
+                return rows;
+            }
+        }
+
+        /// <summary>The other values, and which level the calculation uses.</summary>
+        public List<KeyValuePair<string, string>> Values
+        {
+            get
+            {
+                var rows = new List<KeyValuePair<string, string>>();
+                void Add(string key, string value) { if (!string.IsNullOrEmpty(value)) rows.Add(new KeyValuePair<string, string>(key, value)); }
+                SpeakerProfileMapping d = Entry.Data;
+                Add("Product code", Entry.Model);
+                Add("Made for", _sheet.Mounting == SpeakerMounting.Ceiling ? "Ceiling" : _sheet.Mounting == SpeakerMounting.Wall ? "Wall or bracket"
+                    : _sheet.Mounting == SpeakerMounting.CeilingOrWall ? "Ceiling or wall" : "");
+                Add("Power", _sheet.RatedPowerW == null ? "" : N(_sheet.RatedPowerW.Value) + " W" + (_sheet.MaxPowerW == null ? "" : $", at most {N(_sheet.MaxPowerW.Value)} W"));
+                Add("Taps", _sheet.TapsW == null ? "" : SpeakerSheet.TapsText(_sheet.TapsW) + " W");
+                Add("Frequency range", _sheet.LowHz == null || _sheet.HighHz == null ? "" : $"{Hz(_sheet.LowHz.Value)} to {Hz(_sheet.HighHz.Value)}");
+                Add("Level at 1 kHz", LevelAt1k == null ? "" : $"{N(LevelAt1k.Value)} dB (1 W, 1 m)");
+                Add("Level calculated with", d.SensitivityDb == null ? $"{N(d.OnAxisSplDb)} dB at 1 m"
+                    : $"{N(d.SensitivityDb.Value)} dB (1 W, 1 m)" + (_sheet.HasOctaveLevels ? ", the mean energy of the octave levels" : ""));
+                if (d.LevelIsCalculated) Add($"At {N(d.TapPowerW.Value)} W", $"{N(d.OnAxisSplDb)} dB at 1 m");
+                if (HasDirectivityFile) Add("Directivity file", Path.GetFileName(d.DirectivityFilePath));
+                else if (d.ProfileSource != ProfileSourceType.SimpleOmni) Add("Behind the speaker", $"{N(-d.OffAxisAttenuationDb)} dB quieter (assumed)");
+                return rows;
+            }
+        }
+
+        bool HasDirectivityFile => !string.IsNullOrEmpty(Entry.Data.DirectivityFilePath);
+
+        /// <summary>Where the values are from; never empty.</summary>
+        public string Source => !string.IsNullOrWhiteSpace(_sheet.Source) ? _sheet.Source : "Entered by hand, no source given";
+        /// <summary>A web address that can be opened, or "".</summary>
+        public string SourceUrl => WebAddress(_sheet.SourceUrl);
+
+        internal static string WebAddress(string text) =>
+            Uri.TryCreate((text ?? "").Trim(), UriKind.Absolute, out Uri u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp) ? u.AbsoluteUri : "";
+
+        /// <summary>What is wrong or assumed, one sentence a line; empty when nothing.</summary>
+        public string Remarks
+        {
+            get
+            {
+                var said = _sheet.Assumptions(Entry.Data);
+                if (HasDirectivityFile && !PolarTable.TryLoad(Entry.Data.DirectivityFilePath, out _, out string error))
+                    said.Insert(0, $"The directivity file {Path.GetFileName(Entry.Data.DirectivityFilePath)} can't be used ({error}): the opening angles are used instead.");
+                return string.Join("\n", said);
+            }
+        }
+
+        static string N(double v) => v.ToString("0.##", Inv);
+        static string Hz(double v) => v >= 1000 ? (v / 1000).ToString("0.##", Inv) + " kHz" : v.ToString("0", Inv) + " Hz";
+    }
+}

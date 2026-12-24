@@ -27,6 +27,12 @@ namespace SoundCalcs.Harness
         /// <summary>Wall height in metres; 0 = full height (as the Height column in the plugin).</summary>
         public double HeightM { get; set; }
 
+        /// <summary>Elevation of the higher part of the storey it stands on; null = the main floor.</summary>
+        public double? RaisedFloorM { get; set; }
+
+        /// <summary>A free-standing column's outline: it blocks sound but does not reflect it.</summary>
+        public bool IsObstacle { get; set; }
+
         public WallTypeInfo CatalogType() => WallType == null ? null : WallTypeCatalog.FindByKey(WallType);
 
         /// <summary>SelectBoundary assigns 0.1 m to every picked detail line.</summary>
@@ -129,7 +135,8 @@ namespace SoundCalcs.Harness
         {
             Start = new Vec2(w.X1, w.Y1),
             End = new Vec2(w.X2, w.Y2),
-            BaseElevationM = LevelElevationM,
+            BaseElevationM = w.RaisedFloorM ?? LevelElevationM,
+            RaisedFloorM = w.RaisedFloorM,
             HeightM = 3.0,
             ThicknessM = w.ThicknessM
         }).ToList();
@@ -226,6 +233,7 @@ namespace SoundCalcs.Harness
                         new WallLineGroup
                         {
                             WallType = Walls[i].CatalogType(), InsulationByBand = Walls[i].Insulation, HeightM = Walls[i].HeightM,
+                            IsObstacle = Walls[i].IsObstacle,
                             Segments = new List<WallSegment2D> { segments[i] }
                         }
                     }).Single()
@@ -289,7 +297,7 @@ namespace SoundCalcs.Harness
             var segs = WallSegments();
             return Walls.Select((w, i) => (w, seg: segs[i]))
                 .GroupBy(x => (x.w.WallType ?? "STC " + x.w.Stc) + "|" + x.w.HeightM.ToString(System.Globalization.CultureInfo.InvariantCulture) +
-                    "|" + string.Join("/", x.w.Insulation ?? new double[0]))
+                    "|" + string.Join("/", x.w.Insulation ?? new double[0]) + (x.w.IsObstacle ? "|column" : ""))
                 .Select(g =>
                 {
                     WallSpec w0 = g.First().w;
@@ -300,6 +308,7 @@ namespace SoundCalcs.Harness
                         WallType = type,
                         InsulationByBand = w0.Insulation,
                         HeightM = w0.HeightM,
+                        IsObstacle = w0.IsObstacle,
                         SegmentCount = g.Count(),
                         TotalLengthM = g.Sum(x => x.seg.Length),
                         Segments = g.Select(x => x.seg).ToList()

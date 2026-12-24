@@ -161,6 +161,7 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
                 reports.Add(RunJobFile(f, modes, outDir, images, measured, tolerances));
 
             if (report) WriteCombinedReport(reports, outDir);
+            if (images && !custom && (only.Count == 0 || only.Contains("library_speaker"))) LibraryImages.Write(Path.Combine(outDir, "speaker_library.png"));
             WriteReports(reports, outDir);
 
             int fails = reports.Sum(r => r.Checks.Count(c => c.Status == "FAIL"));

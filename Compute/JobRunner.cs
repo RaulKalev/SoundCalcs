@@ -9,6 +9,19 @@ using SoundCalcs.IO;
 namespace SoundCalcs.Compute
 {
     /// <summary>
+    /// Hands progress on at once, on the thread that reports it. <see cref="Progress{T}"/> posts it instead, and where
+    /// no window's context is current that means the thread pool, where a report can overtake the one before it.
+    /// </summary>
+    public sealed class ProgressRelay : IProgress<double>
+    {
+        private readonly Action<double> _to;
+
+        public ProgressRelay(Action<double> to) { _to = to; }
+
+        public void Report(double value) => _to(value);
+    }
+
+    /// <summary>
     /// Runs an acoustic computation job on a background thread.
     /// Provides cancellation and progress reporting.
     /// Writes results to disk via JobSerializer.

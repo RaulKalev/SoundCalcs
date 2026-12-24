@@ -311,9 +311,13 @@ namespace SoundCalcs.Domain
             return max;
         }
 
-        /// <summary>Whether the speaker belongs to the room's floor: one on the floor above stands over the room in plan too.</summary>
+        /// <summary>
+        /// Whether the speaker belongs to the room's floor: one on the floor above stands over the room in plan too. In a
+        /// room half a floor up it can be on the storey's level or on that part's own.
+        /// </summary>
         public static bool IsOnFloorOf(SpeakerInstance speaker, RoomPolygon room) =>
-            string.IsNullOrEmpty(speaker.LevelName) || Math.Abs(speaker.LevelElevationM - room.FloorElevationM) <= 0.5;
+            string.IsNullOrEmpty(speaker.LevelName) ||
+            (speaker.LevelElevationM >= room.FloorElevationM - room.RaisedM - 0.5 && speaker.LevelElevationM <= room.FloorElevationM + 0.5);
 
         /// <summary>
         /// Split each analysis boundary into the rooms its enclosing walls form, plus an
@@ -379,15 +383,20 @@ namespace SoundCalcs.Domain
 
             foreach (RoomPolygon boundary in boundaries)
             {
-                List<RoomPolygon> group = SplitBoundary(boundary, enclosingSegments);
+                List<RoomPolygon> group = SplitBoundary(boundary, enclosingSegments, out List<RoomPolygon> noRoom);
                 int first = rooms.Count;
                 rooms.AddRange(group);
 
-                List<ReceiverPoint> pts = ReceiverGrid.GenerateForPolygon(boundary, settings, nextIndex, first);
-                nextIndex += pts.Count;
-                foreach (ReceiverPoint pt in pts)
-                    pt.RoomIndex = first + RoomOf(new Vec2(pt.Position.X, pt.Position.Y), group);
-                receivers.AddRange(pts);
+                foreach (ReceiverPoint pt in ReceiverGrid.GenerateForPolygon(boundary, settings, nextIndex, first))
+                {
+                    var p = new Vec2(pt.Position.X, pt.Position.Y);
+                    if (noRoom.Any(r => r.ContainsPoint(p))) continue;   // nobody listens inside a column
+                    int room = RoomOf(p, group);
+                    pt.Index = nextIndex++;
+                    pt.RoomIndex = first + room;
+                    pt.Position = new Vec3(p.X, p.Y, group[room].FloorElevationM + settings.ReceiverHeightM);
+                    receivers.Add(pt);
+                }
             }
 
             return (rooms, receivers);
@@ -395,16 +404,22 @@ namespace SoundCalcs.Domain
 
         /// <summary>The rooms the calculation splits the boundaries into, without receivers (for the Room page).</summary>
         public static List<RoomPolygon> BuildRooms(IEnumerable<RoomPolygon> boundaries, List<WallSegment2D> enclosingSegments) =>
-            boundaries.SelectMany(b => SplitBoundary(b, enclosingSegments)).ToList();
+            boundaries.SelectMany(b => SplitBoundary(b, enclosingSegments, out _)).ToList();
 
-        /// <summary>The rooms the enclosing walls form in one boundary, then its open remainder.</summary>
-        private static List<RoomPolygon> SplitBoundary(RoomPolygon boundary, List<WallSegment2D> enclosingSegments)
+        /// <summary>
+        /// The rooms the enclosing walls form in one boundary, then its open remainder. <paramref name="noRoom"/>: what they
+        /// close off that is too small for one (the inside of a column).
+        /// </summary>
+        private static List<RoomPolygon> SplitBoundary(RoomPolygon boundary, List<WallSegment2D> enclosingSegments, out List<RoomPolygon> noRoom)
         {
+            noRoom = new List<RoomPolygon>();
             var detected = (enclosingSegments != null && enclosingSegments.Count >= 3
-                    ? RoomDetector.DetectRooms(enclosingSegments, boundary.FloorElevationM)
+                    ? RoomDetector.DetectRooms(enclosingSegments, boundary.FloorElevationM, out noRoom)
                     : new List<RoomPolygon>())
                 .Where(r => r.Area >= 1.0 && boundary.ContainsPoint(VertexCentroid(r)))
                 .ToList();
+            noRoom.RemoveAll(r => r.Area > 0.5 * boundary.Area);   // the boundary itself, drawn that small
+            RaiseFloors(detected, enclosingSegments);
 
             var group = new List<RoomPolygon>();
             bool single = detected.Count == 0 || (detected.Count == 1 && detected[0].Area > 0.9 * boundary.Area);
@@ -434,6 +449,33 @@ namespace SoundCalcs.Domain
                 }
             }
             return group;
+        }
+
+        /// <summary>
+        /// Puts the rooms on a higher part of the storey on that floor: those most of whose walls stand on it
+        /// (<see cref="WallSegment2D.RaisedFloorM"/>).
+        /// </summary>
+        private static void RaiseFloors(List<RoomPolygon> rooms, List<WallSegment2D> walls)
+        {
+            if (walls == null || !walls.Any(w => w.RaisedFloorM.HasValue)) return;
+            foreach (RoomPolygon room in rooms)
+            {
+                double main = 0;
+                var higher = new Dictionary<double, double>();
+                for (int i = 0; i < room.Vertices.Count; i++)
+                {
+                    Vec2 a = room.Vertices[i], b = room.Vertices[(i + 1) % room.Vertices.Count], mid = (a + b) * 0.5;
+                    double length = Vec2.Distance(a, b);
+                    if (length < 0.05) continue;
+                    WallSegment2D wall = walls.OrderBy(w => PointSegmentDistance(mid, w.Start, w.End)).First();
+                    if (wall.RaisedFloorM is double floor) higher[floor] = (higher.TryGetValue(floor, out double sum) ? sum : 0) + length;
+                    else main += length;
+                }
+                if (higher.Count == 0 || higher.Values.Sum() <= main) continue;
+                double raised = higher.OrderByDescending(h => h.Value).First().Key;
+                room.RaisedM = raised - room.FloorElevationM;
+                room.FloorElevationM = raised;
+            }
         }
 
         /// <summary>Index in <paramref name="group"/> of the room containing p, else the nearest one.</summary>

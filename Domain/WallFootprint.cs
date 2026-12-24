@@ -24,6 +24,8 @@ namespace SoundCalcs.Domain
         Outline,
         /// <summary>The outline did not pair up: the long axis of its smallest enclosing rectangle.</summary>
         Rectangle,
+        /// <summary>The model gave it (a Revit wall).</summary>
+        Centerline,
         /// <summary>Nothing usable.</summary>
         None
     }
@@ -448,6 +450,9 @@ namespace SoundCalcs.Domain
             result.AddRange(second.Skip(1).Take(second.Count - 2));
             return result;
         }
+
+        /// <summary>The line without the points that lie within <see cref="SimplifyToleranceM"/> of it (a finely divided arc).</summary>
+        internal static List<Vec2> SimplifyLine(IEnumerable<Vec2> line) => Simplify(line.ToList());
 
         private static List<Vec2> Simplify(List<Vec2> pts)
         {

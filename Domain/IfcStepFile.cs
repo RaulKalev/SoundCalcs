@@ -61,14 +61,20 @@ namespace SoundCalcs.Domain.Ifc
 
     /// <summary>
     /// Minimal ISO 10303-21 (STEP physical file, ".ifc") reader: the DATA section as entities by id.
-    /// Enough to read IFC walls without a full IFC toolkit.
+    /// Enough to read IFC walls without a full IFC toolkit. The file is read from end to end once, noting where each
+    /// entity stands; entities left out then are read later from their place (<see cref="Fetch"/>), so what a large
+    /// model is not asked about costs neither time nor memory.
     /// </summary>
-    public sealed class StepFile
+    public sealed class StepFile : IDisposable
     {
+        private readonly StepScanner _scan;
+        private int[] _ids = new int[0];
+        private long[] _places = new long[0];
+
         public Dictionary<int, StepEntity> Entities { get; } = new Dictionary<int, StepEntity>();
 
         /// <summary>FILE_SCHEMA, e.g. IFC2X3 or IFC4.</summary>
-        public string Schema { get; private set; } = "";
+        public string Schema => _scan.Schema;
 
         public StepEntity Get(int id) => Entities.TryGetValue(id, out StepEntity e) ? e : null;
         public StepEntity Get(object reference) => reference is StepRef r ? Get(r.Id) : null;
@@ -80,87 +86,207 @@ namespace SoundCalcs.Domain.Ifc
                 if (set.Contains(e.Type)) yield return e;
         }
 
-        public static StepFile Load(string path, Func<string, bool> keepType = null)
-        {
-            using (var reader = new StreamReader(path, Encoding.UTF8, true, 1 << 16))
-                return Parse(reader, keepType);
-        }
+        private StepFile(Stream stream) { _scan = new StepScanner(stream); }
 
         /// <summary>
-        /// Reads every statement. <paramref name="keepType"/> limits which entity types are kept (memory on
-        /// large models); the rest are skipped without parsing their arguments.
+        /// Reads a file from end to end, keeping the entities of the types <paramref name="keepType"/> accepts (null = all).
+        /// The stream stays open for <see cref="Fetch"/> until the file is disposed.
         /// </summary>
-        public static StepFile Parse(TextReader reader, Func<string, bool> keepType = null)
+        public static StepFile Open(Stream stream, Func<string, bool> keepType = null)
         {
-            var file = new StepFile();
-            file.ParseInto(reader, keepType == null ? (Func<int, string, bool>)null : (id, type) => keepType(type));
+            var file = new StepFile(stream);
+            var ids = new List<int>();
+            var places = new List<long>();
+            bool ascending = true;
+            while (file._scan.Next(keepType, out int id, out long place, out StepEntity entity))
+            {
+                if (ids.Count > 0 && id < ids[ids.Count - 1]) ascending = false;
+                ids.Add(id);
+                places.Add(place);
+                if (entity != null) file.Entities[id] = entity;
+            }
+            file._ids = ids.ToArray();
+            file._places = places.ToArray();
+            if (!ascending) Array.Sort(file._ids, file._places);
             return file;
         }
 
-        /// <summary>
-        /// Adds the entities of another read of the same file for which <paramref name="keep"/>(id, type) is true:
-        /// lets a large file be read in passes, keeping only what the previous pass showed to be needed.
-        /// </summary>
-        public void ParseInto(TextReader reader, Func<int, string, bool> keep)
+        public static StepFile Parse(TextReader reader, Func<string, bool> keepType = null) =>
+            Open(new MemoryStream(Encoding.UTF8.GetBytes(reader.ReadToEnd())), keepType);
+
+        /// <summary>The entities with these ids, read from the file when they were left out before. Unknown ids are skipped.</summary>
+        public List<StepEntity> Fetch(IEnumerable<int> ids)
         {
-            var file = this;
-            var sb = new StringBuilder(256);
-            bool inString = false, inComment = false;
-            int c, prev = -1;
-            while ((c = reader.Read()) >= 0)
+            var wanted = new List<int>(new HashSet<int>(ids));
+            var places = new List<long>();
+            foreach (int id in wanted)
             {
-                char ch = (char)c;
-                if (inComment)
+                if (Entities.ContainsKey(id)) continue;
+                int i = Array.BinarySearch(_ids, id);
+                if (i >= 0) places.Add(_places[i]);
+            }
+            // In the file's order, so neighbours come from the same block
+            places.Sort();
+            foreach (long place in places)
+            {
+                _scan.Seek(place);
+                if (_scan.Next(null, out int id, out _, out StepEntity entity)) Entities[id] = entity;
+            }
+            var found = new List<StepEntity>(wanted.Count);
+            foreach (int id in wanted)
+                if (Entities.TryGetValue(id, out StepEntity e)) found.Add(e);
+            return found;
+        }
+
+        public void Dispose() => _scan.Dispose();
+    }
+
+    /// <summary>
+    /// The statements of a STEP file one after another. Works on the file's bytes: most of a model is body geometry that
+    /// is only passed over, and turning it into text first took most of the reading time.
+    /// </summary>
+    internal sealed class StepScanner : IDisposable
+    {
+        private readonly Stream _stream;
+        private readonly byte[] _buffer = new byte[1 << 18];
+        private int _length, _pos, _block = 1 << 18;
+        private long _start;   // where in the file _buffer begins
+        private byte[] _text = new byte[1024];
+        private int _count;
+        // The entity types met so far by the hash of their name, and whether they are kept
+        private readonly Dictionary<ulong, (string Name, bool Keep)> _types = new Dictionary<ulong, (string, bool)>();
+
+        public string Schema { get; private set; } = "";
+
+        public StepScanner(Stream stream) { _stream = stream; }
+
+        public void Dispose() => _stream.Dispose();
+
+        /// <summary>Goes to a statement's place in the file.</summary>
+        public void Seek(long place)
+        {
+            if (place >= _start && place < _start + _length) { _pos = (int)(place - _start); return; }
+            _stream.Seek(place, SeekOrigin.Begin);
+            _start = place;
+            _length = _pos = 0;
+            _block = 1 << 16;   // picking entities here and there: smaller reads (the file can be on a network drive)
+        }
+
+        private int Read()
+        {
+            if (_pos == _length && !Fill()) return -1;
+            return _buffer[_pos++];
+        }
+
+        private bool Fill()
+        {
+            _start += _length;
+            _pos = 0;
+            _length = _stream.Read(_buffer, 0, _block);
+            return _length > 0;
+        }
+
+        /// <summary>The next byte outside comments; -1 at the end.</summary>
+        private int ReadCode()
+        {
+            int c = Read();
+            while (c == '/')
+            {
+                int next = Read();
+                if (next != '*') { if (next >= 0) _pos--; return c; }
+                int prev = 0;
+                while ((c = Read()) >= 0 && !(prev == '*' && c == '/')) prev = c;
+                if (c >= 0) c = Read();
+            }
+            return c;
+        }
+
+        private static bool IsSpace(int c) => c == ' ' || c == '\n' || c == '\r' || c == '\t';
+
+        /// <summary>
+        /// The next entity: its id and place, and the entity itself when <paramref name="keepType"/> accepts its type
+        /// (null = every type). False at the end of the file.
+        /// </summary>
+        public bool Next(Func<string, bool> keepType, out int id, out long place, out StepEntity entity)
+        {
+            while (true)
+            {
+                id = 0;
+                place = -1;
+                entity = null;
+                int c = ReadCode();
+                while (IsSpace(c) || c == ';') c = ReadCode();
+                if (c < 0) return false;
+                if (c != '#')
                 {
-                    if (prev == '*' && ch == '/') { inComment = false; prev = -1; continue; }
-                    prev = c;
+                    Collect(c, true);
+                    string header = Encoding.UTF8.GetString(_text, 0, _count);
+                    if (header.StartsWith("FILE_SCHEMA", StringComparison.OrdinalIgnoreCase))
+                    {
+                        int q1 = header.IndexOf('\''), q2 = q1 >= 0 ? header.IndexOf('\'', q1 + 1) : -1;
+                        if (q2 > q1) Schema = header.Substring(q1 + 1, q2 - q1 - 1).ToUpperInvariant();
+                    }
                     continue;
                 }
-                if (inString)
+
+                place = _start + _pos - 1;
+                bool numbered = false;
+                while ((c = ReadCode()) >= '0' && c <= '9') { id = id * 10 + (c - '0'); numbered = true; }
+                while (IsSpace(c)) c = ReadCode();
+                if (!numbered || c != '=') { Collect(c, false); continue; }
+
+                // The type's name, up to its arguments
+                _count = 0;
+                ulong hash = 14695981039346656037UL;
+                while ((c = ReadCode()) >= 0 && c != '(' && c != ';')
                 {
-                    sb.Append(ch);
-                    if (ch == '\'') inString = false;   // '' inside a string toggles twice: stays correct
-                    prev = c;
-                    continue;
+                    if (IsSpace(c)) continue;
+                    if (c >= 'a' && c <= 'z') c -= 32;
+                    Add(c);
+                    hash = (hash ^ (uint)c) * 1099511628211UL;
                 }
-                if (ch == '/' && reader.Peek() == '*') { reader.Read(); inComment = true; prev = -1; continue; }
-                if (ch == '\'') { inString = true; sb.Append(ch); prev = c; continue; }
-                if (ch == ';')
+                if (c != '(') continue;
+                if (!_types.TryGetValue(hash, out var type))
                 {
-                    file.Statement(sb.ToString(), keep);
-                    sb.Clear();
-                    prev = c;
-                    continue;
+                    string name = Encoding.UTF8.GetString(_text, 0, _count);
+                    _types[hash] = type = (name, keepType == null || keepType(name));
                 }
-                if (ch == '\r' || ch == '\n') { prev = c; continue; }
-                sb.Append(ch);
-                prev = c;
+                bool keep = keepType == null || type.Keep;
+                Collect(-1, keep);
+                if (!keep) return true;
+                int close = _count - 1;
+                while (close >= 0 && _text[close] != ')') close--;
+                if (close >= 0) entity = new StepEntity(id, type.Name, Encoding.UTF8.GetString(_text, 0, close));
+                return true;
             }
         }
 
-        private void Statement(string text, Func<int, string, bool> keep)
+        /// <summary>
+        /// Goes to the end of the statement, keeping what is on the way in <see cref="_text"/> when asked to
+        /// (line breaks between values left out). <paramref name="first"/>: a byte already read, or -1.
+        /// </summary>
+        private void Collect(int first, bool keep)
         {
-            string s = text.Trim();
-            if (s.Length == 0) return;
-            if (s[0] != '#')
+            _count = 0;
+            bool inString = false;
+            int c = first >= 0 ? first : ReadCode();
+            while (c >= 0)
             {
-                if (s.StartsWith("FILE_SCHEMA", StringComparison.OrdinalIgnoreCase))
+                if (c == '\'') inString = !inString;   // '' inside a string toggles twice: stays correct
+                else if (!inString)
                 {
-                    int q1 = s.IndexOf('\''), q2 = q1 >= 0 ? s.IndexOf('\'', q1 + 1) : -1;
-                    if (q2 > q1) Schema = s.Substring(q1 + 1, q2 - q1 - 1).ToUpperInvariant();
+                    if (c == ';') return;
+                    if (c == '\r' || c == '\n') { c = ReadCode(); continue; }
                 }
-                return;
+                if (keep) Add(c);
+                c = inString ? Read() : ReadCode();
             }
+        }
 
-            int eq = s.IndexOf('=');
-            if (eq < 0 || !int.TryParse(s.Substring(1, eq - 1).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int id))
-                return;
-            int open = s.IndexOf('(', eq);
-            int close = s.LastIndexOf(')');
-            if (open < 0 || close < open) return;
-            string type = s.Substring(eq + 1, open - eq - 1).Trim().ToUpperInvariant();
-            if (keep != null && !keep(id, type)) return;
-            Entities[id] = new StepEntity(id, type, s.Substring(open + 1, close - open - 1));
+        private void Add(int c)
+        {
+            if (_count == _text.Length) Array.Resize(ref _text, _count * 2);
+            _text[_count++] = (byte)c;
         }
     }
 

@@ -1,0 +1,578 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Newtonsoft.Json;
+using SoundCalcs.Compute;
+using SoundCalcs.Domain;
+using SoundCalcs.IO;
+using SoundCalcs.Report;
+using SoundCalcs.UI.ViewModels;
+using Xunit;
+
+namespace SoundCalcs.Tests
+{
+    /// <summary>The speaker library: the products that come with it, data sheets, and what reaches the calculation.</summary>
+    [Collection("Speaker library file")]     // SpeakerLibraryStore.FilePath is shared
+    public class SpeakerLibraryTests
+    {
+        static SpeakerLibraryEntry Product(string model) => SpeakerCatalogue.All.Single(e => e.Model == model);
+
+        public static IEnumerable<object[]> Models() => SpeakerCatalogue.All.Select(e => new object[] { e.Model });
+
+        static double Energy(IEnumerable<double> db) => 10 * Math.Log10(db.Sum(l => Math.Pow(10, l / 10)));
+
+        // ------------------------------------------------------------------ the products that come with SoundCalcs
+
+        [Theory]
+        [MemberData(nameof(Models))]
+        public void Product_NamesItsSheetAndHasOctaveData(string model)
+        {
+            SpeakerLibraryEntry e = Product(model);
+            SpeakerSheet s = e.Sheet;
+            Assert.True(e.IsBuiltIn);
+            Assert.Equal("Bosch " + model, e.Name);
+            Assert.Matches(@"^Bosch data sheet V\d+, \d{1,2} \w+ 20\d\d$", s.Source);
+            Assert.StartsWith("https://", s.SourceUrl);
+            Assert.NotEqual(SpeakerMounting.Unknown, s.Mounting);
+            Assert.True(s.RatedPowerW > 0 && !(s.MaxPowerW < s.RatedPowerW));
+            Assert.True(s.TapsW == null || s.TapsW[0] == s.RatedPowerW && s.TapsW.SequenceEqual(s.TapsW.OrderByDescending(t => t)));
+            Assert.True(s.LowHz < 1000 && s.HighHz > 4000);
+            Assert.Equal(7, s.OctaveSplDb.Length);
+            Assert.Equal(7, s.HorizontalDeg.Length);
+            for (int k = 0; k < 7; k++)
+            {
+                Assert.True(s.OctaveSplDb[k] == null || s.OctaveSplDb[k] > 50 && s.OctaveSplDb[k] < 115);
+                Assert.True(s.HorizontalDeg[k] == null || s.HorizontalDeg[k] >= 20 && s.HorizontalDeg[k] <= 360);
+                // Two very different angles: the calculation could not show such a speaker
+                if (s.VerticalDeg?[k] is double v) Assert.InRange(v / s.HorizontalDeg[k].Value, 0.5, 2.0);
+            }
+        }
+
+        [Fact]
+        public void Products_HaveNamesOfTheirOwn() =>
+            Assert.Equal(SpeakerCatalogue.All.Count, SpeakerCatalogue.All.Select(e => e.Name.ToUpperInvariant()).Distinct().Count());
+
+        // The single 1 kHz number is printed elsewhere on the sheet than the octave table: a mistyped table shows here
+        [Theory]
+        [MemberData(nameof(Models))]
+        public void Product_TableAgreesWithTheLevelAt1k(string model)
+        {
+            SpeakerSheet s = Product(model).Sheet;
+            Assert.InRange(s.OctaveSplDb[3].Value - s.Sensitivity1kDb.Value, -0.6, 3.6);
+        }
+
+        // Bosch prints the A-weighted total of the table (mean energy of nine octaves, 1 W in each) under it
+        [Theory]
+        [InlineData("LC1-WC06E8", 89.0, 9)]
+        [InlineData("LC1-WM06E8", 86.9, 9)]
+        [InlineData("LC1-UM06E8", 88.9, 9)]
+        [InlineData("LC1-UM12E8", 88.9, 9)]
+        [InlineData("LC1-UM24E8", 90.0, 9)]
+        [InlineData("LC3-UC06", 89.1, 9)]
+        [InlineData("LC3-UM06-IN", 87.8, 7)]
+        [InlineData("LC5-WC06E4", 82.0, 9)]
+        [InlineData("LB1-UM06E-1", 89.9, 9)]
+        [InlineData("LP1-UC10E-1", 88.2, 9)]
+        [InlineData("LBC3432/03", 93.8, 9)]
+        [InlineData("LH1-10M10E", 95.8, 9)]
+        public void Product_TableAgreesWithItsPrintedTotal(string model, double printed, int octaves)
+        {
+            double[] a = { -16.1, -8.6, -3.2, 0, 1.2, 1.0, -1.1 };
+            double total = Energy(Product(model).Sheet.OctaveSplDb.Select((l, k) => l.Value + a[k])) - 10 * Math.Log10(octaves);
+            Assert.InRange(total - printed, -0.7, 0.7);
+        }
+
+        [Theory]
+        [MemberData(nameof(Models))]
+        public void Product_GivesItsLevelsAndAnglesToTheCalculation(string model)
+        {
+            SpeakerLibraryEntry e = Product(model);
+            SpeakerProfileMapping m = SpeakerLibrary.Apply(e, new SpeakerProfileMapping { TypeKey = "F : T", TapPowerW = 1 });
+            ISpeakerDirectivityProvider p = DirectivityProviderFactory.Create(m);
+
+            // 1 W of pink noise puts a seventh of its energy into each octave
+            double[] bands = OctaveBands.EnergyFractions(m.SpectrumShapeByBand).Select(f => m.OnAxisSplDb + 10 * Math.Log10(f)).ToArray();
+            double[] coverage = m.CoverageAngleByBandDeg;
+            for (int k = 0; k < 7; k++)
+            {
+                if (e.Sheet.OctaveSplDb[k] is double l && l > e.Sheet.OctaveSplDb[3] - 40) Assert.InRange(bands[k] - (l - 10 * Math.Log10(7)), -0.11, 0.11);
+                else Assert.True(bands[k] < bands.Max() - 38);
+
+                if (e.Sheet.VerticalDeg == null && e.Sheet.HorizontalDeg[k] is double h) Assert.Equal(h, coverage[k]);
+                double drop = SpeakerPolar.AttenuationDb(p, k, coverage[k] / 2);
+                if (coverage[k] < 179) Assert.InRange(drop, -6.3, -5.7);
+                else Assert.Equal(0, drop, 1);
+            }
+        }
+
+        // ------------------------------------------------------------------ data sheet to data
+
+        [Fact]
+        public void BandWithoutLevel_IsSilentAndSaid()
+        {
+            SpeakerSheet s = Product("LBC3018/01").Sheet;
+            var m = new SpeakerProfileMapping();
+            s.FillData(m);
+            Assert.Equal(-40, m.SpectrumShapeByBand[0]);
+            Assert.Contains(s.Assumptions(m), t => t.Contains("125 Hz") && t.Contains("silent"));
+            Assert.Contains(s.Assumptions(m), t => t.Contains("opening angle") && t.Contains("125 Hz"));
+            Assert.Equal(180, m.CoverageAngleByBandDeg[0]);
+            Assert.Equal(Math.Round(Math.Sqrt(85 * 110)), m.CoverageAngleByBandDeg[4]);   // 85° x 110°
+            Assert.Empty(Product("LBC3086/41").Sheet.Assumptions(Product("LBC3086/41").Data));
+        }
+
+        [Fact]
+        public void AngleAt1And4k_IsInterpolatedBetweenAndKeptBeyond()
+        {
+            var s = new SpeakerSheet { HorizontalDeg = new double?[] { null, null, null, 160, null, 60, null } };
+            var m = new SpeakerProfileMapping();
+            s.FillData(m);
+            Assert.Equal(new double[] { 160, 160, 160, 160, 110, 60, 60 }, m.CoverageAngleByBandDeg);
+            Assert.Equal(ProfileSourceType.SimpleConical, m.ProfileSource);   // omni would ignore the angles
+        }
+
+        [Fact]
+        public void SheetWithoutPower_UsesTheLevelAtOneWatt()
+        {
+            var e = new SpeakerLibraryEntry { Name = "x" }.With(new SpeakerSheet { Sensitivity1kDb = 87 });
+            Assert.Equal(87, SpeakerLibrary.Apply(e, null).OnAxisSplDb);
+            Assert.Equal(97, SpeakerLibrary.Apply(e, new SpeakerProfileMapping { TapPowerW = 10 }).OnAxisSplDb);
+        }
+
+        [Fact]
+        public void EntrySavedWithoutSheet_ShowsItsOwnData()
+        {
+            SpeakerProfileMapping data = Product("LBC3086/41").Data;
+            SpeakerSheet s = SpeakerSheet.FromData(data);
+            var back = new SpeakerProfileMapping();
+            s.FillData(back);
+            Assert.Equal(data.SensitivityDb.Value, back.SensitivityDb.Value, 1);
+            for (int k = 0; k < 7; k++) Assert.Equal(data.SpectrumShapeByBand[k], back.SpectrumShapeByBand[k], 1);
+            Assert.Equal(data.CoverageAngleByBandDeg, back.CoverageAngleByBandDeg);
+            for (int k = 0; k < 7; k++) Assert.Equal(Product("LBC3086/41").Sheet.OctaveSplDb[k].Value, s.OctaveSplDb[k].Value, 0);
+        }
+
+        [Fact]
+        public void EditedSheet_DropsWhatItNoLongerSays()
+        {
+            SpeakerLibraryEntry e = Product("LBC3086/41");
+            SpeakerSheet s = e.Sheet.Clone();
+            s.OctaveSplDb = null;
+            s.HorizontalDeg = null;
+            SpeakerProfileMapping d = e.With(s).Data;
+            Assert.Null(d.SpectrumShapeByBand);
+            Assert.Null(d.CoverageAngleByBandDeg);
+            Assert.Equal(90, d.SensitivityDb);
+            Assert.NotNull(e.Data.SpectrumShapeByBand);   // the product itself did not change
+        }
+
+        // ------------------------------------------------------------------ finding and using
+
+        [Fact]
+        public void FamilyModelCode_FindsTheProduct()
+        {
+            // As in the office's families
+            var family = new SpeakerFamilyData { Manufacturer = "Bosch", Model = "LBC3018/01", PowerW = 6 };
+            var library = SpeakerLibrary.WithCatalogue(null);
+            SpeakerProfileMapping m = SpeakerFamilyData.StartMapping("F : Pinnapealne", family, library, out SpeakerLibraryEntry used);
+            Assert.Equal("Bosch LBC3018/01", used.Name);
+            Assert.Equal(ProfileSourceType.SimpleConical, m.ProfileSource);
+            Assert.Equal(6, m.TapPowerW);
+            Assert.Equal(m.SensitivityDb.Value + 7.8, m.OnAxisSplDb, 1);
+            Assert.Equal("Bosch LBC3018/01", m.Product);
+            Assert.StartsWith("Bosch data sheet V9", m.ProductSource);
+        }
+
+        [Fact]
+        public void OwnSpeaker_ComesBeforeTheBuiltIn()
+        {
+            var own = new SpeakerLibraryEntry { Name = "BOSCH lbc3086/41", Model = "LBC 3086/41", Data = new SpeakerProfileMapping { OnAxisSplDb = 77 } };
+            var all = SpeakerLibrary.WithCatalogue(new[] { own });
+            Assert.Equal(SpeakerCatalogue.All.Count, all.Count);
+            Assert.Same(own, all[0]);
+            var renamed = new SpeakerLibraryEntry { Name = "Office ceiling speaker", Model = "LBC 3086/41" };
+            all = SpeakerLibrary.WithCatalogue(new[] { renamed });
+            Assert.Equal(SpeakerCatalogue.All.Count + 1, all.Count);
+            Assert.Same(renamed, SpeakerLibrary.FindForFamily(all, new SpeakerFamilyData { Manufacturer = "Bosch", Model = "LBC3086/41" }));
+        }
+
+        [Fact]
+        public void Apply_KeepsWhatBelongsToTheInstallation()
+        {
+            var current = new SpeakerProfileMapping { TypeKey = "F : T", ProfileSource = ProfileSourceType.WallMounted, TiltDownDeg = 15, TapPowerW = 1.5 };
+            SpeakerProfileMapping m = SpeakerLibrary.Apply(Product("LB1-UM06E-1"), current);
+            Assert.Equal("F : T", m.TypeKey);
+            Assert.Equal(15, m.TiltDownDeg);
+            Assert.Equal(1.5, m.TapPowerW);
+            Assert.Equal(ProfileSourceType.WallMounted, m.ProfileSource);
+            Assert.Equal(ProfileSourceType.SimpleConical, SpeakerLibrary.Apply(Product("LB1-UM06E-1"), current, SpeakerMounting.Ceiling).ProfileSource);
+            Assert.Equal(ProfileSourceType.SimpleConical, SpeakerLibrary.Apply(Product("LBC3086/41"), current).ProfileSource);
+        }
+
+        [Fact]
+        public void ChangedData_IsNoLongerTheProducts()
+        {
+            SpeakerProfileMapping m = SpeakerLibrary.Apply(Product("LBC3086/41"), null);
+            Assert.True(SpeakerLibrary.HasProductData(m));
+            m.TapPowerW = 1.5;
+            m.TiltDownDeg = 10;
+            m.UpdateLevel();
+            Assert.True(SpeakerLibrary.HasProductData(m));   // the installation's, not the product's
+            m.CoverageAngleByBandDeg[3] = 90;
+            Assert.False(SpeakerLibrary.HasProductData(m));
+            Assert.False(SpeakerLibrary.HasProductData(new SpeakerProfileMapping()));
+        }
+
+        [Fact]
+        public void SavedType_KeepsTheSheetAndSaysWhatIsOwn()
+        {
+            SpeakerProfileMapping m = SpeakerLibrary.Apply(Product("LBC3086/41"), new SpeakerProfileMapping { TypeKey = "F : A" });
+            var type = new SpeakerTypeGroup { TypeKey = "F : A", FamilyName = "F", TypeName = "A", Mapping = m };
+            SpeakerLibraryEntry same = SpeakerLibrary.FromType(type, SpeakerCatalogue.All);
+            Assert.Equal("Bosch LBC3086/41", same.Name);
+            Assert.False(same.IsBuiltIn);
+            Assert.StartsWith("Bosch data sheet V7", same.Sheet.Source);
+            Assert.Null(same.Data.Product);
+
+            m.SensitivityDb = 91;
+            SpeakerLibraryEntry changed = SpeakerLibrary.FromType(type, SpeakerCatalogue.All);
+            Assert.StartsWith("Own values; before them Bosch data sheet V7", changed.Sheet.Source);
+            Assert.Equal(91, changed.SheetOrData.OctaveSplDb.Length == 7 ? SpeakerSheet.PinkNoiseLevelDb(changed.Sheet.OctaveSplDb).Value : 0, 1);
+            Assert.StartsWith("Bosch data sheet V7", Product("LBC3086/41").Sheet.Source);
+        }
+
+        [Fact]
+        public void SavedTypeOfAnotherProduct_GetsNoForeignSheet()
+        {
+            SpeakerProfileMapping m = SpeakerLibrary.Apply(Product("LBC3086/41"), null);
+            var type = new SpeakerTypeGroup
+            {
+                TypeKey = "F : A", FamilyName = "F", TypeName = "A", Mapping = m, FamilyData = new SpeakerFamilyData { Manufacturer = "Audac", Model = "CENA506" }
+            };
+            SpeakerLibraryEntry e = SpeakerLibrary.FromType(type, SpeakerCatalogue.All);
+            Assert.Equal("Audac CENA506", e.Name);
+            Assert.Null(e.Sheet);
+        }
+
+        [Fact]
+        public void Import_NeverReplacesOwnSpeakers()
+        {
+            var mine = new SpeakerLibraryEntry { Name = "A", Model = "mine" };
+            var all = SpeakerLibrary.Import(new[] { mine }, new[] { new SpeakerLibraryEntry { Name = "a", Model = "theirs" }, new SpeakerLibraryEntry { Name = "B" } }, out int added);
+            Assert.Equal(1, added);
+            Assert.Equal(new[] { "A", "B" }, all.Select(e => e.Name));
+            Assert.Same(mine, all[0]);
+        }
+
+        // ------------------------------------------------------------------ stored files
+
+        [Fact]
+        public void LibrarySavedBeforeSheets_LoadsUnchanged()
+        {
+            const string old = @"[{""Name"":""Bosch LB1-UM06E-1"",""Manufacturer"":""Bosch"",""Model"":""LB1-UM06E-1"",
+                ""Data"":{""ProfileSource"":2,""OnAxisSplDb"":92.8,""SensitivityDb"":88.0,""TapPowerW"":3.0,""ConeHalfAngleDeg"":70.0}}]";
+            var e = JsonConvert.DeserializeObject<List<SpeakerLibraryEntry>>(old, SettingsStore.JsonSettings).Single();
+            Assert.Null(e.Sheet);
+            Assert.False(e.IsBuiltIn);
+            Assert.Equal(88, e.Data.SensitivityDb);
+            Assert.Equal(88, e.SheetOrData.Sensitivity1kDb);
+            Assert.Equal(SpeakerMounting.Wall, e.SheetOrData.Mounting);
+            SpeakerProfileMapping m = SpeakerLibrary.Apply(e, null);
+            Assert.Equal(92.8, m.OnAxisSplDb);
+            Assert.Equal(ProfileSourceType.WallMounted, m.ProfileSource);
+        }
+
+        [Fact]
+        public void Sheet_SurvivesTheFile()
+        {
+            SpeakerLibraryEntry e = Product("LBC3018/01");
+            string json = JsonConvert.SerializeObject(new[] { e }, SettingsStore.JsonSettings);
+            SpeakerLibraryEntry back = JsonConvert.DeserializeObject<List<SpeakerLibraryEntry>>(json, SettingsStore.JsonSettings).Single();
+            Assert.False(back.IsBuiltIn);
+            Assert.Equal(e.Sheet.OctaveSplDb, back.Sheet.OctaveSplDb);
+            Assert.Equal(e.Sheet.VerticalDeg, back.Sheet.VerticalDeg);
+            Assert.Equal(e.Sheet.Source, back.Sheet.Source);
+            Assert.DoesNotContain("IsBuiltIn", json);
+            Assert.DoesNotContain("SheetOrData", json);
+        }
+
+        [Fact]
+        public void LibraryFile_ReadExportedAndImported()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "sc_lib_" + Guid.NewGuid().ToString("N"));
+            string old = SpeakerLibraryStore.FilePath;
+            try
+            {
+                SpeakerLibraryStore.FilePath = Path.Combine(dir, "speaker-library.json");
+                Assert.True(SpeakerLibraryStore.TryRead(out var none, out _));
+                Assert.Empty(none);
+                Assert.True(SpeakerLibraryStore.Save(new List<SpeakerLibraryEntry> { Product("LBC3018/01") }, out _));
+                Assert.True(SpeakerLibraryStore.TryRead(out var one, out _));
+                Assert.Single(one);
+                // In use elsewhere: said, so that a change does not start from an empty library and overwrite it
+                using (new FileStream(SpeakerLibraryStore.FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    Assert.False(SpeakerLibraryStore.TryRead(out _, out string why) || string.IsNullOrEmpty(why));
+
+                string file = Path.Combine(dir, "from a colleague.json");
+                Assert.True(SpeakerLibraryStore.Export(file, one, out _));
+                Assert.True(SpeakerLibraryStore.TryImport(file, out var theirs, out _));
+                Assert.Equal("Bosch LBC3018/01", theirs.Single().Name);
+                File.WriteAllText(file, "[]");
+                Assert.False(SpeakerLibraryStore.TryImport(file, out _, out string empty));
+                Assert.Contains("no speakers", empty);
+                File.WriteAllText(file, "name;level");
+                Assert.False(SpeakerLibraryStore.TryImport(file, out _, out string other));
+                Assert.Contains("not a SoundCalcs speaker library", other);
+                Assert.False(SpeakerLibraryStore.TryImport(file + ".missing", out _, out _));
+            }
+            finally
+            {
+                SpeakerLibraryStore.FilePath = old;
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
+
+        // ------------------------------------------------------------------ the list and the card
+
+        [Fact]
+        public void Search_ForgivesSpacesInCodes()
+        {
+            var item = new SpeakerLibraryItem(Product("LBC3086/41"));
+            Assert.True(item.Matches("lbc 3086", ""));
+            Assert.True(item.Matches("bosch ceiling", "Bosch"));
+            Assert.True(item.Matches("LBC3086/41", ""));
+            Assert.True(item.Matches("", ""));
+            Assert.False(item.Matches("lbc 3018", ""));
+            Assert.False(item.Matches("", "TOA"));
+            Assert.False(item.Matches("ceiling horn", ""));
+        }
+
+        [Fact]
+        public void Card_ExplainsBothLevels()
+        {
+            var item = new SpeakerLibraryItem(Product("LBC3086/41"));
+            var values = item.Values.ToDictionary(v => v.Key, v => v.Value);
+            Assert.Equal("90 dB (1 W, 1 m)", values["Level at 1 kHz"]);
+            Assert.StartsWith("93.5 dB (1 W, 1 m), the mean energy", values["Level calculated with"]);
+            Assert.Equal("101.3 dB at 1 m", values["At 6 W"]);
+            Assert.Equal("6 W, at most 9 W", values["Power"]);
+            Assert.Equal("90 Hz to 20 kHz", values["Frequency range"]);
+            Assert.Equal("160° / 50°", item.AnglesText);
+            Assert.Equal(new[] { "dB", "Angle °" }, item.Bands.Select(b => b.Name));
+            Assert.Equal("", item.Remarks);
+            Assert.StartsWith("https://", item.SourceUrl);
+            var cabinet = new SpeakerLibraryItem(Product("LBC3018/01"));
+            Assert.Equal(new[] { "dB", "Horiz. °", "Vert. °" }, cabinet.Bands.Select(b => b.Name));
+            Assert.Equal("–", cabinet.Bands[0].Values[0]);
+            Assert.True(cabinet.HangsEitherWay);
+        }
+
+        [Fact]
+        public void Card_OfASpeakerSavedLongAgo()
+        {
+            var item = new SpeakerLibraryItem(new SpeakerLibraryEntry { Name = "Old", Data = new SpeakerProfileMapping { OnAxisSplDb = 95 } });
+            Assert.True(item.IsOwn);
+            Assert.Null(item.LevelAt1k);
+            Assert.Equal("Entered by hand, no source given", item.Source);
+            Assert.Equal("", item.SourceUrl);
+            Assert.Equal("95 dB at 1 m", item.Values.Single(v => v.Key == "Level calculated with").Value);
+            Assert.Contains("equally loud in every direction", item.Remarks);
+            Assert.All(item.Polar().Curves, c => Assert.All(c.AttenuationDb, a => Assert.Equal(0, a, 6)));
+        }
+
+        [Theory]
+        [InlineData("javascript:alert(1)")]
+        [InlineData("file:///C:/x.exe")]
+        [InlineData("C:\\x.exe")]
+        [InlineData("not an address")]
+        public void SourceAddress_OnlyWebPagesOpen(string url) =>
+            Assert.Equal("", new SpeakerLibraryItem(new SpeakerLibraryEntry { Name = "x", Sheet = new SpeakerSheet { SourceUrl = url } }).SourceUrl);
+
+        [Fact]
+        public void Polar_IsWhatIsCalculated()
+        {
+            SpeakerPolar p = new SpeakerLibraryItem(Product("LBC3086/41")).Polar();
+            Assert.Equal(new[] { "500", "1k", "2k", "4k", "8k" }, p.Curves.Select(c => c.Label));
+            double[] at4k = p.Curves[3].AttenuationDb;
+            Assert.Equal(91, at4k.Length);
+            Assert.Equal(0, at4k[0], 6);
+            Assert.InRange(at4k[12], -6.1, -5.0);        // 24° of the 25° half angle
+            Assert.InRange(at4k[13], -7.5, -6.0);        // 26°
+            Assert.Equal(-12, at4k[90], 1);
+        }
+
+        // ------------------------------------------------------------------ entering a speaker
+
+        [Fact]
+        public void Form_NewSpeakerFromPastedSheet()
+        {
+            var d = new SpeakerDraft(null);
+            Assert.False(d.TryBuild(out _));
+            Assert.Equal("Give the speaker a name.", d.Problem);
+            d.Name = " TOA X-1 ";
+            Assert.StartsWith("Enter the levels per octave band", d.Problem);      // follows the typing after the first try
+            d.Paste("no data here");
+            Assert.StartsWith("Nothing was recognised", d.Note);
+            d.Paste("Hz 125 250 500 1000 2000 4000 8000\nSPL 80 84 88 90 91 90 86\nAngle 180 180 170 150 110 70 50\nRated power 6 / 3 / 1.5 W");
+            Assert.StartsWith("Filled in: levels in 7 bands, opening angles in 7 bands, power", d.Note);
+            Assert.Equal("", d.Problem);
+            d.Mounting = SpeakerMounting.Wall;
+            d.Source = "TOA data sheet, 2023";
+            Assert.True(d.TryBuild(out SpeakerLibraryEntry e));
+            Assert.Equal("TOA X-1", e.Name);
+            Assert.Equal("TOA data sheet, 2023", e.Sheet.Source);
+            Assert.Equal(new double?[] { 80, 84, 88, 90, 91, 90, 86 }, e.Sheet.OctaveSplDb);
+            Assert.Equal(new double[] { 6, 3, 1.5 }, e.Sheet.TapsW);
+            Assert.Equal(ProfileSourceType.WallMounted, e.Data.ProfileSource);
+            Assert.Equal(6, e.Data.TapPowerW);
+            Assert.False(e.IsBuiltIn);
+            Assert.Equal("", d.OldName);
+        }
+
+        [Fact]
+        public void Form_OwnVersionOfABuiltIn()
+        {
+            var d = new SpeakerDraft(Product("LBC3018/01"));
+            Assert.Equal("", d.OldName);
+            Assert.Equal("", d.Levels[0]);
+            Assert.True(d.TryBuild(out SpeakerLibraryEntry same));
+            Assert.Equal(Product("LBC3018/01").Sheet.Source, same.Sheet.Source);
+            Assert.Equal(Product("LBC3018/01").Data.SpectrumShapeByBand, same.Data.SpectrumShapeByBand);
+
+            d.Levels[0] = "72,5";
+            Assert.True(d.TryBuild(out SpeakerLibraryEntry changed));
+            Assert.Equal(72.5, changed.Sheet.OctaveSplDb[0]);
+            Assert.StartsWith("Own values; before them Bosch data sheet V9", changed.Sheet.Source);
+            Assert.Null(Product("LBC3018/01").Sheet.OctaveSplDb[0]);
+        }
+
+        [Theory]
+        [InlineData("4000", "abc", "Level at 4k Hz: “abc” is not a number.")]
+        [InlineData("4000", "900", "Level at 4k Hz: enter a value from 30 to 140 dB.")]
+        [InlineData("4000", "", "Enter the levels from 500 Hz to 4 kHz")]
+        public void Form_SaysWhichFieldIsWrong(string band, string typed, string problem)
+        {
+            var d = new SpeakerDraft(Product("LBC3086/41"));
+            d.Levels[Array.IndexOf(OctaveBands.CenterFrequencies, double.Parse(band))] = typed;
+            Assert.False(d.TryBuild(out _));
+            Assert.StartsWith(problem, d.Problem);
+        }
+
+        [Fact]
+        public void Form_KeepsWhatItDoesNotShow()
+        {
+            var old = new SpeakerLibraryEntry
+            {
+                Name = "Old", Data = new SpeakerProfileMapping { ProfileSource = ProfileSourceType.WallMounted, OnAxisSplDb = 95, ConeHalfAngleDeg = 45, OffAxisAttenuationDb = -20 }
+            };
+            var d = new SpeakerDraft(old) { Name = "Renamed" };
+            Assert.True(d.TryBuild(out SpeakerLibraryEntry e));
+            Assert.Equal("Old", d.OldName);
+            Assert.Equal(95, e.Data.OnAxisSplDb);
+            Assert.Equal(45, e.Data.ConeHalfAngleDeg);
+            Assert.Equal(-20, e.Data.OffAxisAttenuationDb);
+            Assert.Equal(ProfileSourceType.WallMounted, e.Data.ProfileSource);
+        }
+
+        // ------------------------------------------------------------------ text copied from a data sheet
+
+        [Fact]
+        public void Text_TableWithBandsInTheHeader()
+        {
+            SpeakerSheet s = SpeakerSheetText.Parse(@"Acoustical performance specified per octave
+                Octave bands, 1W/1m
+                125 Hz 250 Hz 500 Hz 1000 Hz 2000 Hz 4000 Hz 8000 Hz
+                SPL 1.1 55.1 93.1 93.9 102.0 100.1 97.2 87.4
+                SPL max. 64.7 103.1 103.9 112 110.1 107.2 97.4
+                Q-factor - 1.7 2.8 5.9 11.4 37.2 57.4
+                Efficiency - 1.5 1.1 3.4 1.1 0.2 -
+                H. angle - 360 360 120 72 35 22
+                V. angle - 360 360 125 76 36 24
+                Electrical
+                Maximum power 15 W
+                Rated power 10 / 5 / 2.5 / 1.25 W
+                Sound pressure level at 10 W / 1 W (1 kHz, 1 m) 112 dB / 102 dB (SPL)
+                Effective frequency range (-10 dB) 280 Hz to 5.8 kHz");
+            SpeakerSheet known = Product("LH1-10M10E").Sheet;
+            Assert.Equal(known.OctaveSplDb, s.OctaveSplDb);
+            Assert.Equal(known.HorizontalDeg, s.HorizontalDeg);
+            Assert.Equal(known.VerticalDeg, s.VerticalDeg);
+            Assert.Equal(known.TapsW, s.TapsW);
+            Assert.Equal(10, s.RatedPowerW);
+            Assert.Equal(15, s.MaxPowerW);
+            Assert.Equal(102, s.Sensitivity1kDb);
+            Assert.Equal(280, s.LowHz);
+            Assert.Equal(5800, s.HighHz);
+            Assert.Equal("levels in 7 bands, opening angles in 6 bands, sensitivity at 1 kHz, power, frequency range", SpeakerSheetText.Summary(s));
+        }
+
+        [Fact]
+        public void Text_TableWithABandPerRow()
+        {
+            SpeakerSheet s = SpeakerSheetText.Parse(@"Sound pressure level per octave (dB SPL)
+                1 W / 1 m  Rated power
+                125 Hz 92 100
+                250 Hz 90 98
+                500 Hz 85 93
+                1000 Hz 90 98
+                2000 Hz 96 104
+                4000 Hz 98 106
+                8000 Hz 92 100
+                Opening angle (-6 dB)
+                125 Hz 160°
+                250 Hz 160°
+                500 Hz 180°
+                1000 Hz 160°
+                2000 Hz 90°
+                4000 Hz 50°
+                8000 Hz 40°");
+            SpeakerSheet known = Product("LBC3086/41").Sheet;
+            Assert.Equal(known.OctaveSplDb, s.OctaveSplDb);
+            Assert.Equal(known.HorizontalDeg, s.HorizontalDeg);
+            Assert.Null(s.VerticalDeg);
+        }
+
+        [Fact]
+        public void Text_CopiedFromASpreadsheet()
+        {
+            // No units, tabs, decimal commas, octaves the calculation does not use
+            SpeakerSheet s = SpeakerSheetText.Parse("Hz\t63\t125\t250\t500\t1000\t2000\t4000\t8000\t16000\nSPL (dB)\t70\t92\t90,5\t85\t90\t96\t98\t92\t80\nHorizontal\t360\t160\t160\t180\t160\t90\t50\t40\t20\r\nVertical\t360\t160\t160\t180\t160\t60\t40\t30\t20");
+            Assert.Equal(new double?[] { 92, 90.5, 85, 90, 96, 98, 92 }, s.OctaveSplDb);
+            Assert.Equal(new double?[] { 160, 160, 180, 160, 90, 50, 40 }, s.HorizontalDeg);
+            Assert.Equal(new double?[] { 160, 160, 180, 160, 60, 40, 30 }, s.VerticalDeg);
+        }
+
+        [Fact]
+        public void Text_OneColumnOfAnglesWithBothHeadingsBefore()
+        {
+            SpeakerSheet s = SpeakerSheetText.Parse("Sound pressure level and opening angle\n250 Hz 180\n500 Hz 180\n1 kHz 160\n2 kHz 90\n4 kHz 50");
+            Assert.Null(s.OctaveSplDb);
+            Assert.Equal(new double?[] { null, 180, 180, 160, 90, 50, null }, s.HorizontalDeg);
+        }
+
+        [Theory]
+        [InlineData("Nennleistung 6 / 3 / 1,5 / 0,75 W\nSchalldruckpegel bei 6 W / 1 W (1 kHz, 1 m) 98 dB / 90 dB (SPL)\nÜbertragungsbereich (-10 dB) 90 Hz bis 20 kHz\nÖffnungswinkel bei 1 kHz/4 kHz (-6 dB) 160° / 50°", 6, 90, 90, 20000, 160, 50)]
+        [InlineData("Puissance nominale : 6 W\nSensibilité : 91,5 dB (1 W / 1 m)\nBande passante 70 Hz à 18 kHz", 6, 91.5, 70, 18000, null, null)]
+        [InlineData("Nimivõimsus 10 W\nTundlikkus 92 dB (1 W, 1 m)\nSagedusvahemik 80 Hz – 16 000 Hz", 10, 92, 80, 16000, null, null)]
+        [InlineData("Power taps 20/10/5 W @ 100 V. Sensitivity (1W/1m) 89 dB. Frequency response 65 Hz - 20 kHz", 20, 89, 65, 20000, null, null)]
+        public void Text_SingleLines(string text, double power, double level, double low, double high, int? at1k, int? at4k)
+        {
+            SpeakerSheet s = SpeakerSheetText.Parse(text);
+            Assert.Equal(power, s.RatedPowerW);
+            Assert.Equal(level, s.Sensitivity1kDb);
+            Assert.Equal(low, s.LowHz);
+            Assert.Equal(high, s.HighHz);
+            Assert.Equal(at1k, (int?)s.HorizontalDeg?[3]);
+            Assert.Equal(at4k, (int?)s.HorizontalDeg?[5]);
+            Assert.False(s.HasOctaveLevels);
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData(null)]
+        [InlineData("The quick brown fox, 12 May 2020, page 4 of 7")]
+        [InlineData("125 250 500")]
+        public void Text_WithoutSpeakerData_GivesNothing(string text) => Assert.Null(SpeakerSheetText.Parse(text));
+    }
+}

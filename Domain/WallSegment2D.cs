@@ -18,6 +18,11 @@ namespace SoundCalcs.Domain
         /// <summary>Floor elevation of this wall in meters.</summary>
         public double BaseElevationM { get; set; }
 
+        /// <summary>
+        /// Elevation of the higher part of the storey it stands on (<see cref="FloorCut.RaisedM"/>); null on the main floor.
+        /// </summary>
+        public double? RaisedFloorM { get; set; }
+
         /// <summary>Wall height in meters.</summary>
         public double HeightM { get; set; }
 

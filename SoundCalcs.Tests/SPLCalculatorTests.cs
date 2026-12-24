@@ -499,5 +499,39 @@ namespace SoundCalcs.Tests
             Assert.Throws<OperationCanceledException>(() =>
                 calc.Calculate(input, cts.Token, null));
         }
+
+        // ---------------------------------------------------------------------------
+        // Progress
+        // ---------------------------------------------------------------------------
+
+        [Fact]
+        public void Progress_OnlyGoesUp_AndEndsAtOne()
+        {
+            var positions = new List<Vec3>();
+            for (int i = 1; i <= 2000; i++)
+                positions.Add(new Vec3(1 + i * 0.01, 0, 0));
+            var input = BuildInput(new Vec3(0, 0, 0), new Vec3(1, 0, 0), 90.0, positions);
+
+            var seen = new SlowEverySecondReport();
+            new SPLCalculator().Calculate(input, CancellationToken.None, seen);
+
+            Assert.True(seen.Values.Count > 1);
+            for (int i = 1; i < seen.Values.Count; i++)
+                Assert.True(seen.Values[i] >= seen.Values[i - 1], $"{seen.Values[i]} after {seen.Values[i - 1]}");
+            Assert.Equal(1.0, seen.Values[seen.Values.Count - 1]);
+        }
+
+        /// <summary>Takes its time with every second report, so that another thread's later one can get past it.</summary>
+        private class SlowEverySecondReport : IProgress<double>
+        {
+            public readonly List<double> Values = new List<double>();
+            private int _calls;
+
+            public void Report(double value)
+            {
+                if (Interlocked.Increment(ref _calls) % 2 == 1) Thread.Sleep(5);
+                lock (Values) Values.Add(value);
+            }
+        }
     }
 }

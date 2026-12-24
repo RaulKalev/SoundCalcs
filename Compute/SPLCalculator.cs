@@ -405,13 +405,14 @@ namespace SoundCalcs.Compute
                         });
                     }
 
-                    // Floor reflection (always present)
-                    if (srcPos.Z - floorZ > FlushMountToleranceM)
+                    // Floor reflection (always present), off the floor of the speaker's own room: part of a storey can lie higher
+                    double roomFloorZ = srcRoom >= 0 ? input.Rooms[srcRoom].FloorElevationM : floorZ;
+                    if (srcPos.Z - roomFloorZ > FlushMountToleranceM)
                     {
                         horizImages.Add(new HorizontalImageSource
                         {
-                            ImagePos3D = new Vec3(srcPos.X, srcPos.Y, 2.0 * floorZ - srcPos.Z),
-                            SurfaceZ = floorZ,
+                            ImagePos3D = new Vec3(srcPos.X, srcPos.Y, 2.0 * roomFloorZ - srcPos.Z),
+                            SurfaceZ = roomFloorZ,
                             SourceIndex = s,
                             ReflectionCoeffByBand = floorCoeffs
                         });
@@ -460,6 +461,9 @@ namespace SoundCalcs.Compute
             var resultsBag = new ConcurrentBag<ReceiverResult>();
             var bandDataBag = new ConcurrentBag<ReceiverBandData>();
             int completed = 0;
+            int reported = 0;
+            object reporting = new object();
+            int reportStep = Math.Max(1, totalReceivers / 100);
             int wallHitReceivers = 0;
 
             int cpuCount = Environment.ProcessorCount;
@@ -840,8 +844,19 @@ namespace SoundCalcs.Compute
                     bandDataBag.Add(BuildBandData(receiver.Index, arrivals, tail, tailStart, tailTau, modFreqs, speechFactor));
 
                     int done = Interlocked.Increment(ref completed);
-                    if (done % Math.Max(1, totalReceivers / 100) == 0)
-                        progress?.Report((double)done / totalReceivers);
+                    if (progress != null && done % reportStep == 0)
+                    {
+                        // One thread at a time, and none with a count that another has already passed:
+                        // the progress would step back
+                        lock (reporting)
+                        {
+                            if (done > reported)
+                            {
+                                reported = done;
+                                progress.Report((double)done / totalReceivers);
+                            }
+                        }
+                    }
                 }
             });
 
@@ -1047,9 +1062,12 @@ namespace SoundCalcs.Compute
                     // A wall the path reflects off (or diffracts around): the leg touches it at its bounce point
                     // (a leg end), which is no crossing. A straight leg can't meet the wall anywhere else, except
                     // when the bounce is on another leg: then crossing it costs its TL like any wall (a path
-                    // through a partition that comes back off the partition's far face).
+                    // through a partition that comes back off the partition's far face). At a bounce that goes for
+                    // all but its last millimetre: where two walls overlap a centimetre apart, a path that bounces to
+                    // and fro between them has gone through both.
                     t = SegmentIntersectT(p, d, w.Start, w.End);
-                    if (!(t > trim && t < 1 - trim)) continue;
+                    double bounce = Math.Min(0.25, 0.001 / length);
+                    if (!(t > (trimStart ? trim : bounce) && t < 1 - (trimEnd ? trim : bounce))) continue;
                 }
                 else
                 {
