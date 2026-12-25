@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using SoundCalcs.Domain;
+using SoundCalcs.UI.Language;
 
 namespace SoundCalcs.UI.ViewModels
 {
@@ -19,8 +20,11 @@ namespace SoundCalcs.UI.ViewModels
 
         public string LineStyleName => _group.LineStyleName;
 
+        /// <summary>The name in the window's language; the model's own part of it stays.</summary>
+        public string ShownName => _group.ShownName(UiText.T);
+
         /// <summary>The full name, and the models the walls were found in.</summary>
-        public string SourceTip => LineStyleName + (_group.SegmentCount == 1 ? "\n1 piece" : $"\n{_group.SegmentCount} pieces") +
+        public string SourceTip => ShownName + (_group.SegmentCount == 1 ? "\n1 piece" : $"\n{_group.SegmentCount} pieces") +
             (_group.Models == null || _group.Models.Count == 0 ? "" : $", from {string.Join(", ", _group.Models)}");
 
         /// <summary>The metres of wall, for sorting too.</summary>

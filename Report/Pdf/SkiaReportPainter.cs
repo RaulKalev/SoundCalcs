@@ -503,19 +503,19 @@ namespace SoundCalcs.Report.Pdf
 
         /// <summary>
         /// Column widths by weight, widened where a word would not fit, so that headers and cells wrap between words only, and then
-        /// where a cell would take a second line. The extra width comes from the columns with room to spare: from what is empty beside
-        /// their longest text and, for a word, from their own lines too. Where the words of the cells do not all fit (long names
-        /// without spaces), only the headers' count.
+        /// where cells would take a second line: first for what most cells of a column need, so that one long room name does not
+        /// double the other rows. The extra width comes from the columns with room to spare. Where the words of the cells do not all
+        /// fit (long names without spaces), only the headers' count.
         /// </summary>
         float[] ColumnWidths(TableBlock t)
         {
             float total = t.Columns.Sum(c => Math.Max(0.01f, c.Weight));
             float[] w = t.Columns.Select(c => ContentW * Math.Max(0.01f, c.Weight) / total).ToArray();
-            float[] header, word, line;
+            float[] header, word;
             using (SKPaint p = Text(_bold, 8.6f * t.TextScale, Ink))
                 header = t.Columns.Select(c => WidestWord(c.Header, p)).ToArray();
             word = (float[])header.Clone();
-            line = (float[])header.Clone();
+            List<float>[] cells = t.Columns.Select(c => new List<float>()).ToArray();
             using (SKPaint regular = Text(_regular, TableTextSize(t), Ink))
             using (SKPaint bold = Text(_bold, TableTextSize(t), Ink))
                 foreach (TableRow row in t.Rows.Where(r => !r.IsGroup))
@@ -524,29 +524,35 @@ namespace SoundCalcs.Report.Pdf
                         if (string.IsNullOrEmpty(row.Cells[i])) continue;
                         SKPaint p = IsBold(row, i) ? bold : regular;
                         word[i] = Math.Max(word[i], WidestWord(row.Cells[i], p));
-                        line[i] = Math.Max(line[i], p.MeasureText(row.Cells[i]) + CellMargins);
+                        cells[i].Add(p.MeasureText(row.Cells[i]) + CellMargins);
                     }
             if (word.Sum() > ContentW) word = header;
-            line = line.Zip(word, Math.Max).ToArray();
-            Widen(w, word, line);
+            float[] Fitting(double share) => cells.Select((c, i) => Math.Max(word[i], c.OrderBy(x => x).ElementAtOrDefault((int)Math.Ceiling(share * c.Count) - 1))).ToArray();
+            float[] most = Fitting(0.9), all = Fitting(1);
+            Widen(w, word, all);
             Widen(w, word, word);
-            Widen(w, line, line);
+            Widen(w, most, all);
+            Widen(w, most, most);
+            Widen(w, all, all);
             return w;
         }
 
-        /// <summary>Widens the columns narrower than <paramref name="need"/> with what the others have above <paramref name="keep"/>.</summary>
+        /// <summary>
+        /// Widens the columns narrower than <paramref name="need"/> with what the others have above <paramref name="keep"/> (which is
+        /// at least their need), beginning with those that miss the least: half of what a line needs would help none.
+        /// </summary>
         static void Widen(float[] w, float[] need, float[] keep)
         {
-            float missing = 0, spare = 0;
-            for (int i = 0; i < w.Length; i++)
+            float[] above = w.Select((x, i) => Math.Max(0, x - keep[i])).ToArray();
+            float spare = above.Sum(), left = spare;
+            if (spare <= 0.01f) return;
+            foreach (int i in Enumerable.Range(0, w.Length).Where(i => w[i] < need[i]).OrderBy(i => need[i] - w[i]))
             {
-                missing += Math.Max(0, need[i] - w[i]);
-                spare += Math.Max(0, w[i] - keep[i]);
+                float given = Math.Min(left, need[i] - w[i]);
+                w[i] += given;
+                left -= given;
             }
-            float moved = Math.Min(missing, spare);
-            if (moved <= 0.01f) return;
-            for (int i = 0; i < w.Length; i++)
-                w[i] += Math.Max(0, need[i] - w[i]) * moved / missing - Math.Max(0, w[i] - keep[i]) * moved / spare;
+            for (int i = 0; i < w.Length; i++) w[i] -= above[i] * (spare - left) / spare;
         }
 
         /// <summary>The words of a table that are wider than their column and are therefore split (for the checks).</summary>

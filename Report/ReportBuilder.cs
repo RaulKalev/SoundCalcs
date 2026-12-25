@@ -367,7 +367,7 @@ namespace SoundCalcs.Report
             foreach (WallLineGroup g in area.WallGroups)
             {
                 WallTypeInfo wt = g.WallType ?? WallTypeCatalog.Default;
-                table.AddRow(g.LineStyleName + (g.IsObstacle ? " (" + t.Obstacle + ")" : ""),
+                table.AddRow(g.ShownName(t.Name) + (g.IsObstacle ? " (" + t.Obstacle + ")" : ""),
                     g.HasOwnInsulation ? t.OwnInsulation : t.Name(wt.DisplayName), g.RatingText,
                     t.Name(HeatmapMath.WallSurfaceLabel(wt.Surface)), g.HeightM > 0 ? g.HeightM.ToString("0.0#", Inv) + " m" : t.FullHeight,
                     g.SegmentCount.ToString(Inv), g.TotalLengthM.ToString("0.0", Inv) + " m");
@@ -379,7 +379,7 @@ namespace SoundCalcs.Report
             bands.Columns.Add(new TableColumn(t.Band, 3.4f));
             foreach (string l in OctaveBands.Labels) bands.Columns.Add(new TableColumn(l + " Hz", 1f, CellAlign.Right));
             foreach (var row in area.WallGroups.Where(g => g.Rating > 0)
-                .Select(g => (Name: g.HasOwnInsulation ? g.LineStyleName + " (" + t.OwnInsulation + ")" : t.Name(g.WallType.DisplayName), R: g.EffectiveInsulation))
+                .Select(g => (Name: g.HasOwnInsulation ? g.ShownName(t.Name) + " (" + t.OwnInsulation + ")" : t.Name(g.WallType.DisplayName), R: g.EffectiveInsulation))
                 .GroupBy(x => x.Name).Select(x => x.First()))
                 bands.AddRow(new[] { row.Name }.Concat(row.R.Select(v => v.ToString("0.#", Inv))).ToArray());
             if (bands.Rows.Count > 0) b.Add(bands);
