@@ -70,16 +70,20 @@ namespace SoundCalcs.Domain
             return (wall.HeightM > 0 ? $"{N(wall.HeightM)} m high, " : "Full height, ") + wall.RatingText;
         }
 
-        /// <summary>Which rooms' ceiling height is known.</summary>
+        /// <summary>What is known about the rooms' ceilings.</summary>
         public class Ceilings
         {
             public string Title { get; set; } = "";
             public string Detail { get; set; } = "";
 
-            /// <summary>Whether a height is assumed somewhere, which the results depend on.</summary>
+            /// <summary>Whether something is assumed that the results depend on.</summary>
             public bool IsGuess { get; set; }
+
+            /// <summary>Nothing was found, and nothing has to be done.</summary>
+            public bool IsOpen { get; set; }
         }
 
+        /// <summary>Which rooms' ceiling height is known.</summary>
         public static Ceilings CeilingHeights(IEnumerable<RoomPolygon> rooms, double assumedM)
         {
             List<RoomPolygon> all = (rooms ?? Enumerable.Empty<RoomPolygon>()).ToList();
@@ -88,16 +92,60 @@ namespace SoundCalcs.Domain
             string high = $"counted as {N(assumedM)} m high";
             if (all.Count == 1)
                 return assumed == 0
-                    ? new Ceilings { Title = $"The ceiling is at {N(all[0].CeilingHeightM)} m", Detail = "Open the row below to change it" }
+                    ? new Ceilings { Title = $"The ceiling is at {N(all[0].CeilingHeightM)} m", Detail = "Open the last row to change it" }
                     : new Ceilings { Title = "The height is not known", Detail = $"The room is {high}", IsGuess = true };
-            if (assumed == 0) return new Ceilings { Title = $"Known for all {all.Count} rooms", Detail = "Open the row below to see or change them" };
+            if (assumed == 0) return new Ceilings { Title = $"Height known for all {all.Count} rooms", Detail = "Open the last row to see or change them" };
             return new Ceilings
             {
-                Title = assumed == all.Count ? $"Not known for any of the {all.Count} rooms" : $"Known for {all.Count - assumed} of {all.Count} rooms",
+                Title = assumed == all.Count ? $"Height not known for any of the {all.Count} rooms" : $"Height known for {all.Count - assumed} of {all.Count} rooms",
                 Detail = (assumed == all.Count ? $"All are {high}" : assumed == 1 ? $"The other one is {high}" : $"The other {assumed} are {high}"),
                 IsGuess = true
             };
         }
+
+        /// <summary>What is known about the rooms' ceiling material.</summary>
+        /// <param name="types">The ceilings read from the model.</param>
+        /// <param name="wasRead">The model was read since the area was opened.</param>
+        public static Ceilings CeilingMaterials(IEnumerable<RoomPolygon> rooms, IEnumerable<CeilingTypeUse> types, bool wasRead)
+        {
+            List<RoomPolygon> all = (rooms ?? Enumerable.Empty<RoomPolygon>()).ToList();
+            List<CeilingTypeUse> read = (types ?? Enumerable.Empty<CeilingTypeUse>()).ToList();
+            int unknown = read.Count(t => t.IsUnknown), known = all.Count(r => r.CeilingParts != null);
+            if (unknown > 0)
+                return new Ceilings
+                {
+                    Title = unknown == 1 ? "1 ceiling type is not known" : $"{unknown} ceiling types are not known",
+                    Detail = (unknown == 1 ? "Its name does not say what it is made of. Choose it below. " : "Their names do not say what they are made of. Choose it below. ")
+                        + "Until then the ceiling chosen above counts.",
+                    IsGuess = true
+                };
+            if (known == 0)
+                return read.Count == 0 && !wasRead
+                    ? new Ceilings { Title = "Material not read yet", Detail = "Read from model looks for it. Until then the ceiling chosen above counts.", IsOpen = true }
+                    : new Ceilings { Title = read.Count == 0 ? "The model does not tell the material" : "Material as chosen above", Detail = "The ceiling chosen above counts", IsOpen = read.Count == 0 };
+            if (known == all.Count)
+                return all.Count == 1
+                    ? new Ceilings { Title = SurfaceMaterialCatalog.CeilingText(all[0].CeilingParts, "as chosen above"),
+                        Detail = all[0].CeilingSurfaceSource == CeilingSurfaceSource.Entered ? "Chosen for the room" : "Read from the model" }
+                    : new Ceilings { Title = $"Material known for all {all.Count} rooms", Detail = "Open the rows below to see or change it" };
+            return new Ceilings
+            {
+                Title = $"Material known for {known} of {all.Count} rooms",
+                Detail = all.Count - known == 1 ? "The other one counts as the ceiling chosen above" : $"The other {all.Count - known} count as the ceiling chosen above"
+            };
+        }
+
+        /// <summary>Which rooms the area's own ceiling counts for.</summary>
+        public static string CeilingCountsFor(IEnumerable<RoomPolygon> rooms)
+        {
+            List<RoomPolygon> all = (rooms ?? Enumerable.Empty<RoomPolygon>()).ToList();
+            int used = all.Count(r => r.CeilingParts == null || r.CeilingParts.Any(p => p.Surface == null));
+            return used == all.Count ? "Where the model does not tell it" : used == 0 ? "Not used, every ceiling is known"
+                : $"For {used} of {all.Count} rooms, see Ceilings";
+        }
+
+        /// <summary>The ceilings read from the model, at the end of their folded row.</summary>
+        public static string CeilingTypes(int count, int unknown) => Count(count, "type") + (unknown > 0 ? $", {unknown} not known" : "");
 
         public static string ListeningPoints(double spacingM, double heightM) => $"Every {N(spacingM)} m, {N(heightM)} m above the floor";
 

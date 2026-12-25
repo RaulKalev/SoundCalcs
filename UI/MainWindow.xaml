@@ -1736,7 +1736,8 @@
                                         Style="{StaticResource Input.Combo}"
                                         ToolTip="{t:T 'Ceiling finish: sets how much sound the ceiling reflects and absorbs'}" />
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Ceiling finish'}" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Ceiling'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding CeilingSurfaceHint, Converter={StaticResource Tr}}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -1764,7 +1765,7 @@
                             </StackPanel>
                         </Border>
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Ceiling heights'}" />
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Ceilings'}" />
                         <Border Padding="0,2" Style="{StaticResource Card}">
                             <StackPanel>
                                 <DockPanel Style="{StaticResource SettingRow}">
@@ -1773,7 +1774,7 @@
                                         Click="ReadRooms_Click"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource Button.Secondary}"
-                                        ToolTip="{t:T 'Measure each room’s height up to the ceiling, floor or roof above it in the model and its links. Typed heights are kept'}"
+                                        ToolTip="{t:T 'Measure each room’s height up to the ceiling, floor or roof above it in the model and its links, and read what that is made of. What you typed or chose is kept'}"
                                         Visibility="{Binding RoomRows.Count, Converter={StaticResource CountToVis}}">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="ArrowExpandVertical" Style="{StaticResource ButtonIconLabel}" />
@@ -1806,12 +1807,92 @@
                                 </DockPanel>
                                 <StackPanel Visibility="{Binding RoomRows.Count, Converter={StaticResource CountToVis}}">
                                     <Rectangle Style="{StaticResource Hairline}" />
+                                    <DockPanel Style="{StaticResource SettingRow}">
+                                        <materialDesign:PackIcon
+                                            Width="18"
+                                            Height="18"
+                                            Margin="0,0,12,0"
+                                            VerticalAlignment="Center">
+                                            <materialDesign:PackIcon.Style>
+                                                <Style TargetType="{x:Type materialDesign:PackIcon}">
+                                                    <Setter Property="Kind" Value="CheckCircle" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource Status.Ok}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding CeilingMaterials.IsGuess}" Value="True">
+                                                            <Setter Property="Kind" Value="AlertCircle" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource Status.Warning}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding CeilingMaterials.IsOpen}" Value="True">
+                                                            <Setter Property="Kind" Value="InformationOutline" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource Status.Neutral}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </materialDesign:PackIcon.Style>
+                                        </materialDesign:PackIcon>
+                                        <StackPanel Style="{StaticResource SettingText}">
+                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding CeilingMaterials.Title, Converter={StaticResource Tr}}" />
+                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding CeilingMaterials.Detail, Converter={StaticResource Tr}}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <StackPanel Visibility="{Binding CeilingTypeRows.Count, Converter={StaticResource CountToVis}}">
+                                        <Rectangle Style="{StaticResource Hairline}" />
+                                        <Expander
+                                            Header="{t:T 'Ceilings in the model'}"
+                                            IsExpanded="{Binding IsCeilingTypesOpen, Mode=TwoWay}"
+                                            Style="{StaticResource Fold}"
+                                            Tag="{Binding CeilingTypesText, Converter={StaticResource Tr}}">
+                                            <StackPanel Margin="14,0,14,12">
+                                                <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'What each kind counts as in every room of this area.'}" />
+                                                <DataGrid
+                                                    MaxHeight="260"
+                                                    Margin="0,6,0,0"
+                                                    AutomationProperties.Name="{t:T 'Ceilings in the model'}"
+                                                    HorizontalScrollBarVisibility="Disabled"
+                                                    ItemsSource="{Binding CeilingTypeRows}"
+                                                    Style="{StaticResource DataGrid.Edit}">
+                                                    <DataGrid.Columns>
+                                                        <DataGridTextColumn
+                                                            Width="*"
+                                                            Binding="{Binding Name, Mode=OneWay}"
+                                                            Header="{t:T 'Name in the model'}"
+                                                            IsReadOnly="True">
+                                                            <DataGridTextColumn.ElementStyle>
+                                                                <Style BasedOn="{StaticResource Grid.ReadOnlyText}" TargetType="{x:Type TextBlock}">
+                                                                    <Setter Property="ToolTip" Value="{Binding NameTip}" />
+                                                                </Style>
+                                                            </DataGridTextColumn.ElementStyle>
+                                                        </DataGridTextColumn>
+                                                        <DataGridTextColumn
+                                                            Width="66"
+                                                            Binding="{Binding AreaText, Mode=OneWay, Converter={StaticResource Tr}}"
+                                                            ElementStyle="{StaticResource Grid.ReadOnlyText}"
+                                                            Header="{t:T 'Size'}"
+                                                            IsReadOnly="True" />
+                                                        <DataGridTemplateColumn Width="224" Header="{t:T 'Made of'}">
+                                                            <DataGridTemplateColumn.CellTemplate>
+                                                                <DataTemplate>
+                                                                    <ComboBox
+                                                                        AutomationProperties.Name="{t:T 'Ceiling material'}"
+                                                                        ItemTemplate="{StaticResource Choice.Text}"
+                                                                        ItemsSource="{Binding Choices}"
+                                                                        SelectedItem="{Binding Choice, UpdateSourceTrigger=PropertyChanged}"
+                                                                        Style="{StaticResource Input.Combo.Cell}" />
+                                                                </DataTemplate>
+                                                            </DataGridTemplateColumn.CellTemplate>
+                                                        </DataGridTemplateColumn>
+                                                    </DataGrid.Columns>
+                                                </DataGrid>
+                                            </StackPanel>
+                                        </Expander>
+                                    </StackPanel>
+                                    <Rectangle Style="{StaticResource Hairline}" />
                                     <Expander
-                                        Header="{t:T 'Height and noise room by room'}"
+                                        Header="{t:T 'Ceiling and noise room by room'}"
                                         Style="{StaticResource Fold}"
                                         Tag="{Binding RoomCountText, Converter={StaticResource Tr}}">
                                         <StackPanel Margin="14,0,14,12">
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Type a height to replace the automatic one. Clear it to go back.'}" />
+                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Type a height to replace the automatic one. Clear it to go back.'}" TextWrapping="Wrap" />
                                             <DataGrid
                                                 MaxHeight="260"
                                                 Margin="0,6,0,0"
@@ -1823,25 +1904,46 @@
                                                 Visibility="{Binding RoomRows.Count, Converter={StaticResource CountToVis}}">
                                                 <DataGrid.Columns>
                                                     <DataGridTextColumn
-                                                        Width="112"
+                                                        Width="104"
                                                         Binding="{Binding RoomName, Mode=OneWay}"
                                                         ElementStyle="{StaticResource Grid.EditableText}"
                                                         Header="{t:T 'Room'}"
                                                         IsReadOnly="True" />
                                                     <DataGridTextColumn
-                                                        Width="66"
+                                                        Width="70"
                                                         Binding="{Binding FloorAreaText, Mode=OneWay}"
                                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
                                                         Header="{t:T 'Size'}"
                                                         IsReadOnly="True" />
                                                     <DataGridTextColumn
-                                                        Width="82"
+                                                        Width="84"
                                                         Binding="{Binding CeilingText, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
-                                                        EditingElementStyle="{StaticResource Grid.EditBox.Number}"
-                                                        ElementStyle="{StaticResource Grid.EditableText}">
+                                                        EditingElementStyle="{StaticResource Grid.EditBox.Number}">
                                                         <DataGridTextColumn.Header>
-                                                            <TextBlock Text="{t:T 'Ceiling (m)'}" ToolTip="{t:T 'Height of the ceiling above the floor, 1.5 to 60 m. Clear the cell for the automatic height.'}" />
+                                                            <TextBlock Text="{t:T 'Height (m)'}" ToolTip="{t:T 'Height of the ceiling above the floor, 1.5 to 60 m. Clear the cell for the automatic height.'}" />
                                                         </DataGridTextColumn.Header>
+                                                        <DataGridTextColumn.ElementStyle>
+                                                            <Style BasedOn="{StaticResource Grid.EditableText}" TargetType="{x:Type TextBlock}">
+                                                                <Setter Property="ToolTip" Value="{Binding CeilingSourceTip, Converter={StaticResource Tr}}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsHeightAssumed}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Status.Warning}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </DataGridTextColumn.ElementStyle>
+                                                    </DataGridTextColumn>
+                                                    <DataGridTextColumn
+                                                        Width="*"
+                                                        MinWidth="100"
+                                                        Binding="{Binding MaterialChoice, Mode=OneWay, Converter={StaticResource Tr}}"
+                                                        Header="{t:T 'Made of'}"
+                                                        IsReadOnly="True">
+                                                        <DataGridTextColumn.ElementStyle>
+                                                            <Style BasedOn="{StaticResource Grid.ReadOnlyText}" TargetType="{x:Type TextBlock}">
+                                                                <Setter Property="ToolTip" Value="{Binding MaterialChoice, Converter={StaticResource Tr}}" />
+                                                            </Style>
+                                                        </DataGridTextColumn.ElementStyle>
                                                     </DataGridTextColumn>
                                                     <DataGridTemplateColumn Width="106" Header="{t:T 'Noise'}">
                                                         <DataGridTemplateColumn.CellTemplate>
@@ -1855,22 +1957,29 @@
                                                             </DataTemplate>
                                                         </DataGridTemplateColumn.CellTemplate>
                                                     </DataGridTemplateColumn>
-                                                    <DataGridTextColumn
-                                                        Width="*"
-                                                        MinWidth="78"
-                                                        Binding="{Binding CeilingSourceText, Mode=OneWay, Converter={StaticResource Tr}}"
-                                                        Header="{t:T 'Height from'}"
-                                                        IsReadOnly="True">
-                                                        <DataGridTextColumn.ElementStyle>
-                                                            <Style BasedOn="{StaticResource Grid.ReadOnlyText}" TargetType="{x:Type TextBlock}">
-                                                                <Setter Property="ToolTip" Value="{Binding CeilingSourceTip, Converter={StaticResource Tr}}" />
-                                                            </Style>
-                                                        </DataGridTextColumn.ElementStyle>
-                                                    </DataGridTextColumn>
                                                 </DataGrid.Columns>
                                             </DataGrid>
-                                            <!--  The selected room's own noise per band  -->
+                                            <!--  The selected room: where its ceiling comes from, and its own noise per band  -->
                                             <StackPanel Margin="0,14,0,0" Visibility="{Binding HasSelectedRoomRow, Converter={StaticResource BoolToVis}}">
+                                                <DockPanel>
+                                                    <ComboBox
+                                                        Width="236"
+                                                        VerticalAlignment="Center"
+                                                        AutomationProperties.Name="{t:T 'Room ceiling material'}"
+                                                        DockPanel.Dock="Right"
+                                                        ItemTemplate="{StaticResource Choice.Text}"
+                                                        ItemsSource="{Binding SelectedRoomRow.MaterialChoices}"
+                                                        SelectedItem="{Binding SelectedRoomRow.MaterialChoice, UpdateSourceTrigger=PropertyChanged}"
+                                                        Style="{StaticResource Input.Combo}"
+                                                        ToolTip="{t:T 'What this room’s ceiling is made of. The first in the list is the automatic one'}" />
+                                                    <TextBlock
+                                                        Margin="0,0,16,0"
+                                                        VerticalAlignment="Center"
+                                                        Style="{StaticResource Type.RowLabel}"
+                                                        Text="{Binding SelectedRoomRow.RoomName, Converter={StaticResource Tr}, ConverterParameter='Ceiling of {0}'}"
+                                                        TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                                <TextBlock Margin="0,4,0,14" Style="{StaticResource Type.RowHint}" Text="{Binding SelectedRoomRow.CeilingDetail, Converter={StaticResource Tr}}" TextWrapping="Wrap" />
                                                 <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding SelectedRoomRow.RoomName, Converter={StaticResource Tr}, ConverterParameter='Noise in {0}'}" TextTrimming="CharacterEllipsis" />
                                                 <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Empty while the room uses the area’s noise. Type a value to give it its own.'}" TextWrapping="Wrap" />
                                                 <Grid x:Name="RoomNoiseTable" Margin="0,8,0,0">
@@ -2643,13 +2752,136 @@
                                                     Style="{StaticResource Type.RowHint}"
                                                     Text="{Binding RoomResults.CriteriaLine, Converter={StaticResource Tr}}"
                                                     TextWrapping="Wrap" />
-                                                <TextBlock
-                                                    Style="{StaticResource Type.RowHint}"
-                                                    Text="{Binding RoomResults.SuggestionLine, Converter={StaticResource Tr}}"
-                                                    TextWrapping="Wrap"
-                                                    Visibility="{Binding RoomResults.SuggestionLine, Converter={StaticResource NotEmptyToVis}}" />
                                             </StackPanel>
                                         </DockPanel>
+                                        <!--  Suggested speakers become real ones of the model  -->
+                                        <StackPanel Visibility="{Binding PlaceOptions.HasSuggested, Converter={StaticResource BoolToVis}}">
+                                            <Rectangle Style="{StaticResource Hairline}" />
+                                            <DockPanel Margin="14,8,14,8">
+                                                <Button
+                                                    Margin="16,0,0,0"
+                                                    VerticalAlignment="Center"
+                                                    Click="PlaceSuggested_Click"
+                                                    DockPanel.Dock="Right"
+                                                    IsEnabled="{Binding CanEditAreas}"
+                                                    Style="{StaticResource Button.Secondary}"
+                                                    ToolTip="{t:T 'Place these speakers in the open model as real speaker families. One Undo in Revit takes them all back.'}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <materialDesign:PackIcon Kind="MapMarkerPlusOutline" Style="{StaticResource ButtonIconLabel}" />
+                                                        <TextBlock Text="{t:T 'Place in Revit'}" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <materialDesign:PackIcon
+                                                    Width="16"
+                                                    Height="16"
+                                                    Margin="6,0,16,0"
+                                                    VerticalAlignment="Center"
+                                                    DockPanel.Dock="Left"
+                                                    Foreground="{DynamicResource Accent}"
+                                                    Kind="LightbulbOutline" />
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    Style="{StaticResource Type.Secondary}"
+                                                    Text="{Binding PlaceOptions.Line, Converter={StaticResource Tr}}"
+                                                    TextWrapping="Wrap" />
+                                            </DockPanel>
+                                            <Rectangle Style="{StaticResource Hairline}" />
+                                            <Expander
+                                                Header="{t:T 'How they are placed'}"
+                                                IsExpanded="{Binding PlaceOptions.IsOpen, Mode=TwoWay}"
+                                                Style="{StaticResource Fold}"
+                                                Tag="{Binding PlaceOptions.Summary, Converter={StaticResource Tr}}">
+                                                <StackPanel>
+                                                    <ItemsControl AutomationProperties.Name="{t:T 'Family types to place'}" ItemsSource="{Binding PlaceOptions.Types}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <StackPanel>
+                                                                    <DockPanel Style="{StaticResource SettingRow}">
+                                                                        <ComboBox
+                                                                            Width="220"
+                                                                            VerticalAlignment="Center"
+                                                                            AutomationProperties.Name="{Binding Label, Converter={StaticResource Tr}}"
+                                                                            DisplayMemberPath="Name"
+                                                                            DockPanel.Dock="Right"
+                                                                            ItemsSource="{Binding Choices}"
+                                                                            SelectedItem="{Binding Choice}"
+                                                                            Style="{StaticResource Input.Combo}" />
+                                                                        <StackPanel Style="{StaticResource SettingText}">
+                                                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding Label, Converter={StaticResource Tr}}" />
+                                                                            <TextBlock Text="{Binding Detail, Converter={StaticResource Tr}}" TextWrapping="Wrap">
+                                                                                <TextBlock.Style>
+                                                                                    <Style BasedOn="{StaticResource Type.RowHint}" TargetType="{x:Type TextBlock}">
+                                                                                        <Style.Triggers>
+                                                                                            <DataTrigger Binding="{Binding NeedsCare}" Value="True">
+                                                                                                <Setter Property="Foreground" Value="{DynamicResource Status.Warning}" />
+                                                                                            </DataTrigger>
+                                                                                        </Style.Triggers>
+                                                                                    </Style>
+                                                                                </TextBlock.Style>
+                                                                            </TextBlock>
+                                                                        </StackPanel>
+                                                                    </DockPanel>
+                                                                    <Rectangle Style="{StaticResource Hairline}" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <DockPanel Style="{StaticResource SettingRow}" Visibility="{Binding PlaceOptions.HasCeilingSpeakers, Converter={StaticResource BoolToVis}}">
+                                                        <Button
+                                                            Margin="16,0,0,0"
+                                                            VerticalAlignment="Center"
+                                                            Click="ShowTile_Click"
+                                                            DockPanel.Dock="Right"
+                                                            Style="{StaticResource Button.Secondary}"
+                                                            ToolTip="{t:T 'Click two opposite corners of one ceiling tile in the plan, in each room that needs it'}"
+                                                            Content="{t:T 'Show a tile…'}" />
+                                                        <StackPanel Style="{StaticResource SettingText}">
+                                                            <CheckBox
+                                                                Content="{t:T 'In the middle of ceiling tiles'}"
+                                                                IsChecked="{Binding PlaceOptions.InTiles}"
+                                                                Style="{StaticResource Input.Check}" />
+                                                            <TextBlock
+                                                                Margin="24,2,0,0"
+                                                                Style="{StaticResource Type.RowHint}"
+                                                                Text="{Binding PlaceOptions.TilesHint, Converter={StaticResource Tr}}"
+                                                                TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                    <StackPanel Visibility="{Binding PlaceOptions.HasOld, Converter={StaticResource BoolToVis}}">
+                                                        <Rectangle Style="{StaticResource Hairline}" />
+                                                        <StackPanel Margin="14,10,14,10">
+                                                            <CheckBox
+                                                                Content="{t:T 'Delete the speakers that are there now'}"
+                                                                IsChecked="{Binding PlaceOptions.ReplacesOld}"
+                                                                Style="{StaticResource Input.Check}" />
+                                                            <TextBlock
+                                                                Margin="24,2,0,0"
+                                                                Style="{StaticResource Type.RowHint}"
+                                                                Text="{Binding PlaceOptions.OldHint, Converter={StaticResource Tr}}"
+                                                                TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Expander>
+                                        </StackPanel>
+                                        <StackPanel Visibility="{Binding PlacedText, Converter={StaticResource NotEmptyToVis}}">
+                                            <Rectangle Style="{StaticResource Hairline}" />
+                                            <DockPanel Margin="14,8,14,8">
+                                                <materialDesign:PackIcon
+                                                    Width="16"
+                                                    Height="16"
+                                                    Margin="6,0,16,0"
+                                                    VerticalAlignment="Center"
+                                                    DockPanel.Dock="Left"
+                                                    Foreground="{DynamicResource Status.Ok}"
+                                                    Kind="CheckCircle" />
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    Style="{StaticResource Type.Secondary}"
+                                                    Text="{Binding PlacedText, Converter={StaticResource Tr}}"
+                                                    TextWrapping="Wrap" />
+                                            </DockPanel>
+                                        </StackPanel>
                                         <!--  Why, when more speakers would not help, and where that is set  -->
                                         <StackPanel Visibility="{Binding RoomResults.EchoLine, Converter={StaticResource NotEmptyToVis}}">
                                             <Rectangle Style="{StaticResource Hairline}" />

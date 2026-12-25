@@ -393,9 +393,10 @@ namespace SoundCalcs.Compute
                     }
                     if (roomCeilingZ - srcPos.Z > FlushMountToleranceM && srcRoom >= 0)
                     {
+                        double[] roomCeiling = input.Rooms[srcRoom].CeilingAbsorption(ceilingAbsorption);
                         double[] ceilCoeffs = new double[numBands];
                         for (int k = 0; k < numBands; k++)
-                            ceilCoeffs[k] = 1.0 - ceilingAbsorption[k];
+                            ceilCoeffs[k] = 1.0 - roomCeiling[k];
                         horizImages.Add(new HorizontalImageSource
                         {
                             ImagePos3D = new Vec3(srcPos.X, srcPos.Y, 2.0 * roomCeilingZ - srcPos.Z),
@@ -431,7 +432,7 @@ namespace SoundCalcs.Compute
                 {
                     double[] roomRt = input.Rooms[r].RT60ByBand;
                     double[] rt = roomRt != null && roomRt.Length == numBands ? roomRt : t60;
-                    lattice[r] = ShoeboxLattice.TryCreate(input.Rooms[r], walls, floorAbsorption, ceilingAbsorption,
+                    lattice[r] = ShoeboxLattice.TryCreate(input.Rooms[r], walls, floorAbsorption, input.Rooms[r].CeilingAbsorption(ceilingAbsorption),
                         rt, airAbsorption, DefaultCeilingHeightM);
                 }
                 FileLogger.Log($"[SPLCalc] Shoebox lattice rooms: {lattice.Count(l => l != null)}/{numRooms}");

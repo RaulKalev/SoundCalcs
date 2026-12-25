@@ -112,8 +112,11 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   that holds the A/B line.
 - The **Room** page says first what decides the result: what the floor and the ceiling are made of. Open are the reverberation (*Automatic* estimates it for each room
   from its size and surfaces, *Own values* opens the octave bands), the background noise as a named curve, floor, ceiling and
-  people, and the **ceiling heights**: how many are known, what is assumed for the rest and *Read from model*. Folded are the
-  heights and noise room by room, the values per octave band, the listening points and the air humidity. A field that is out
+  people, and the **ceilings**: how many heights and materials are known, what counts for the rest and *Read from model*. The
+  ceiling chosen for the area counts only where the model does not tell, and its hint says for how many rooms. Folded are the
+  *Ceilings in the model* (one row per type name with what it counts as, unknown ones first; opens by itself when there are any),
+  the ceiling and noise room by room (the selected room's material is chosen under the table, where there is room to say where
+  it came from), the values per octave band, the listening points and the air humidity. A field that is out
   of range opens its fold. A new area starts with *Automatic* (`AnalysisSettings.ForNewArea`); an area that exists keeps
   what it has. The texts at the folds' right ends are `Domain/PageSummaries.cs` (unit tested).
 - **Speaker library** (its own window; *Open…* on the Speakers page to look, *Choose…* on a type to pick one for it):
@@ -190,13 +193,22 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   suggestion and the Results page disagree. Its button is secondary, *Calculate* stays the page's one primary action.
   The result is always a new area, so nothing has to be confirmed or undone; Results says under each room what was
   suggested and what is in the way of the targets, and once above the rooms that these speakers are not in the model.
+- **Place in Revit** (Results, beside that line; secondary, *Draw in Revit* stays the page's primary action) makes real
+  speakers of the suggested ones. The same type is chosen by itself, so usually one click is enough; *How they are
+  placed* (folded, its caption says what will happen) holds the family type, *In the middle of ceiling tiles* with
+  *Show a tile…*, and *Delete the speakers that are there now*, which is never ticked by itself. What is missing opens
+  the fold and says so. Afterwards a green line says what was placed and what did not go as asked, the area is
+  calculated again from where the speakers really stand, and *Remove them* in the status line takes them out of the
+  model again. When old speakers were deleted, only Revit's own Undo can bring them back, and the line says so.
+  Undoing the placing in Revit brings the suggestion back in the window too, unless the speaker list was changed after it.
 - **Report dialog** (Results → *Create PDF report…*, a window of its own with the same palette and styles): areas and
   their rooms on the left as a checklist (an area's glyph and caption say whether its results are current; areas
   without results cannot be ticked; each room shows its area, mean STI and pass/fail in the status colours), with
   *Calculate N areas* for the ones that are not current. The middle column holds grouped cards: project details
-  (cover and header fields, logo, description), contents (one checkbox per section), quantities (a small grid: SPL, dBA, STI, C80 and
-  octave bands against *Tables, CSV* / *Plans* / *Value charts*), requirements (each with its checkbox and value; share of points; rooms without speakers) and page (language,
-  paper as segmented controls). The right column is the preview: the pages exactly as the PDF prints them, on the
+  (cover and header fields, logo, description), contents (one checkbox per section, and *Small rooms in one table* with the
+  largest area that counts as small), quantities (a small grid: SPL, dBA, STI, C80 and octave bands against *Tables, CSV* /
+  *Plans* / *Value charts*), requirements (each with its checkbox and value; share of points; rooms without speakers) and
+  page (language, paper as segmented controls). The right column is the preview: the pages exactly as the PDF prints them, on the
   viewer canvas colour with a soft page shadow, *Updating…* while it rebuilds (half a second after the last edit),
   page arrows, Page Up/Down and the wheel to page. The footer has *Also save CSV tables*, the result of the last save
   with *Open*, and *Close* / *Save PDF…* (primary). Everything chosen is stored with the project.
@@ -204,6 +216,11 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   headings with a short accent rule, the project and section in the header, title, revision, date and page numbers
   in the footer, contents with links, tables with a light header band and hairlines, pass/fail cells in the status
   colours, plans drawn as in the viewer, room outlines, walls, speakers (blue, labelled S1…), a legend and a scale bar.
+- **Small rooms share a table** (`Report/SmallRoomTable.cs`): a room of up to 20 m² (the user's limit) and any room that is not
+  judged because it has no speakers gets a row in one table per area instead of about two pages: size, ceiling, noise,
+  reverberation, the averages, the value of each requirement (red where it is missed, grey where the room is not judged)
+  and the result. An area of one room keeps that room's pages. The summary still lists every room. Requirements and
+  calculation method share a page.
 - **The picture of a result** (`Visualization/PlanPicture.cs`, drawn by `PlanPainter`) is the same in the viewer, the Revit
   view and the report, so a colour means one thing everywhere:
   - Colours are flat and change in steps at round values, red (low) over yellow to green (high): STI always every 0.05 with the

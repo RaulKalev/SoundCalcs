@@ -20,17 +20,17 @@ namespace SoundCalcs.Tests
 
             PageSummaries.Ceilings some = PageSummaries.CeilingHeights(new[] { known, guess, guess, typed }, 3);
             Assert.True(some.IsGuess);
-            Assert.Equal("Known for 2 of 4 rooms", some.Title);
+            Assert.Equal("Height known for 2 of 4 rooms", some.Title);
             Assert.Equal("The other 2 are counted as 3 m high", some.Detail);
             Assert.Equal("The other one is counted as 3 m high", PageSummaries.CeilingHeights(new[] { known, guess }, 3).Detail);
 
             PageSummaries.Ceilings none = PageSummaries.CeilingHeights(new[] { guess, guess }, 3);
             Assert.True(none.IsGuess);
-            Assert.Equal("Not known for any of the 2 rooms", none.Title);
+            Assert.Equal("Height not known for any of the 2 rooms", none.Title);
 
             PageSummaries.Ceilings all = PageSummaries.CeilingHeights(new[] { known, typed }, 3);
             Assert.False(all.IsGuess);
-            Assert.Equal("Known for all 2 rooms", all.Title);
+            Assert.Equal("Height known for all 2 rooms", all.Title);
 
             Assert.Equal("The ceiling is at 4.35 m", PageSummaries.CeilingHeights(new[] { typed }, 3).Title);
             Assert.Equal("The height is not known", PageSummaries.CeilingHeights(new[] { guess }, 3).Title);

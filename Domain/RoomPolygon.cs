@@ -18,6 +18,7 @@ namespace SoundCalcs.Domain
             c.Holes = (Holes ?? new List<List<Vec2>>()).Select(h => new List<Vec2>(h)).ToList();
             c.RT60ByBand = (double[])RT60ByBand?.Clone();
             c.BackgroundNoiseByBand = (double[])BackgroundNoiseByBand?.Clone();
+            c.CeilingParts = CeilingParts?.Select(p => p.Clone()).ToList();
             return c;
         }
 
@@ -230,6 +231,33 @@ namespace SoundCalcs.Domain
 
         /// <summary>Where <see cref="CeilingHeightM"/> came from; null in jobs from before it was recorded.</summary>
         public CeilingHeightSource? CeilingSource { get; set; }
+
+        /// <summary>
+        /// What the room's ceiling is made of, in shares that add up to 1; a part without a material counts as the job's
+        /// ceiling. Null = all of it does. Set by <see cref="JobInputBuilder.ApplyRoomSettings"/>.
+        /// </summary>
+        public List<CeilingPart> CeilingParts { get; set; }
+
+        /// <summary>Where <see cref="CeilingParts"/> came from; null in jobs from before it was recorded.</summary>
+        public CeilingSurfaceSource? CeilingSurfaceSource { get; set; }
+
+        /// <summary>
+        /// Absorption of the room's ceiling per band, its parts weighted by their shares;
+        /// <paramref name="areaCeiling"/> where the material is not known.
+        /// </summary>
+        public double[] CeilingAbsorption(double[] areaCeiling)
+        {
+            if (CeilingParts == null || CeilingParts.Count == 0) return areaCeiling;
+            double total = CeilingParts.Sum(p => p.Share);
+            if (!(total > 0)) return areaCeiling;
+            var result = new double[areaCeiling.Length];
+            foreach (CeilingPart p in CeilingParts)
+            {
+                double[] a = p.Surface.HasValue ? OctaveBands.AbsorptionPresets[p.Surface.Value] : areaCeiling;
+                for (int k = 0; k < result.Length; k++) result[k] += a[k] * (p.Share / total);
+            }
+            return result;
+        }
 
         /// <summary>The room's own background noise per band (dB); null = the job's.</summary>
         public double[] BackgroundNoiseByBand { get; set; }

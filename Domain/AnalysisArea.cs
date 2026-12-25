@@ -38,8 +38,11 @@ namespace SoundCalcs.Domain
         /// <summary>The room the calculation is limited to; null = the whole boundary.</summary>
         public RoomSelection SelectedRoom { get; set; }
 
-        /// <summary>Ceiling height and background noise per room (see <see cref="Domain.RoomSettings"/>).</summary>
+        /// <summary>Ceiling height and material and background noise per room (see <see cref="Domain.RoomSettings"/>).</summary>
         public List<RoomSettings> RoomSettings { get; set; } = new List<RoomSettings>();
+
+        /// <summary>Materials the user chose for ceilings by their name in the model.</summary>
+        public List<CeilingTypeChoice> CeilingTypes { get; set; } = new List<CeilingTypeChoice>();
 
         public List<SpeakerTypeGroup> SpeakerGroups { get; set; } = new List<SpeakerTypeGroup>();
         public SpeakerLineFilterType SpeakerLineFilter { get; set; } = SpeakerLineFilterType.Both;
@@ -106,6 +109,7 @@ namespace SoundCalcs.Domain
             c.BoundaryLineIds = new List<int>(BoundaryLineIds ?? new List<int>());
             c.SelectedRoom = SelectedRoom?.Clone();
             c.RoomSettings = (RoomSettings ?? new List<RoomSettings>()).Select(r => r.Clone()).ToList();
+            c.CeilingTypes = (CeilingTypes ?? new List<CeilingTypeChoice>()).Select(t => t.Clone()).ToList();
             c.SpeakerGroups = (SpeakerGroups ?? new List<SpeakerTypeGroup>()).Select(g => g.Clone()).ToList();
             c.SuggestedRooms = SuggestedRooms?.Select(r => r.Clone()).ToList();
             return c;
@@ -199,6 +203,8 @@ namespace SoundCalcs.Domain
                 if (a.BoundaryLineIds == null) a.BoundaryLineIds = new List<int>();
                 if (a.RoomSettings == null) a.RoomSettings = new List<RoomSettings>();
                 a.RoomSettings.RemoveAll(r => r == null);
+                if (a.CeilingTypes == null) a.CeilingTypes = new List<CeilingTypeChoice>();
+                a.CeilingTypes.RemoveAll(t => t == null);
                 if (a.SpeakerGroups == null) a.SpeakerGroups = new List<SpeakerTypeGroup>();
                 foreach (WallLineGroup g in a.WallGroups)
                     g.WallType = WallTypeCatalog.FindByKey(g.WallType?.Key ?? "");
@@ -264,6 +270,15 @@ namespace SoundCalcs.Domain
                 if (r.CeilingHeightM.HasValue) N(r.CeilingHeightM.Value);
                 else if (r.ModelHeightM.HasValue) { S(r.ModelHeightSource.ToString()); N(r.ModelHeightM.Value); }
                 B(r.BackgroundNoiseByBand);
+                // What the ceiling counts as, not its name; a room whose ceiling is the area's keeps its earlier fingerprint
+                if (r.CeilingSurface.HasValue) { sb.Append("c:"); S(r.CeilingSurface.ToString()); }
+                else if (r.ModelCeiling != null)
+                {
+                    var parts = r.ModelCeiling.Select(p => (Surface: CeilingTypeChoice.Resolve(a.CeilingTypes, p.Name, p.Surface), p.Share)).ToList();
+                    if (parts.All(p => p.Surface == null)) continue;
+                    sb.Append("c:"); S(r.ModelCeilingSource.ToString());
+                    foreach (var p in parts) { S(p.Surface?.ToString()); N(p.Share); }
+                }
             }
             foreach (WallLineGroup g in a.WallGroups ?? new List<WallLineGroup>())
             {

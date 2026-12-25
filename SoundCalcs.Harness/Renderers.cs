@@ -103,6 +103,52 @@ namespace SoundCalcs.Harness
             });
         }
 
+        /// <summary>
+        /// Where suggested speakers were placed: the ceilings' tiles, what is in them, and each speaker with the ring it was suggested at.
+        /// </summary>
+        public static void RenderPlacement(AcousticJobInput input, IEnumerable<(RoomPolygon Room, TileGrid Tiles)> ceilings, IEnumerable<CeilingItem> items,
+            IEnumerable<Vec3> suggested, IEnumerable<Vec3> placed, string title, string path)
+        {
+            PlanOnCanvas view = Pictures.Fit(input.Walls.SelectMany(w => new[] { w.Start, w.End }).ToList(), new SKRect(40 * Unit, 56 * Unit, Width - 40 * Unit, Height - 40 * Unit));
+            Pictures.Save(path, Width, Height, Canvas, canvas =>
+            {
+                using (var line = new SKPaint { Color = new SKColor(0x55, 0x55, 0x5E), StrokeWidth = Unit, IsAntialias = true })
+                    foreach (var (room, t) in ceilings)
+                    {
+                        using (var outline = new SKPath())
+                        {
+                            outline.AddPoly(room.Vertices.Select(view.At).ToArray());
+                            int saved = canvas.Save();
+                            canvas.ClipPath(outline, SKClipOperation.Intersect, true);
+                            for (int i = -200; i <= 200; i++)
+                            {
+                                canvas.DrawLine(view.At(t.ToWorld(i * t.SizeAlong, -100)), view.At(t.ToWorld(i * t.SizeAlong, 100)), line);
+                                canvas.DrawLine(view.At(t.ToWorld(-100, i * t.SizeAcross)), view.At(t.ToWorld(100, i * t.SizeAcross)), line);
+                            }
+                            canvas.RestoreToCount(saved);
+                        }
+                    }
+                using (var item = new SKPaint { Color = new SKColor(0xC9, 0xB4, 0x58, 0xA0) })
+                    foreach (CeilingItem i in items)
+                    {
+                        SKPoint a = view.At(i.Min), b = view.At(i.Max);
+                        canvas.DrawRect(new SKRect(a.X + 2, b.Y + 2, b.X - 2, a.Y - 2), item);
+                    }
+                using (var wall = new SKPaint { Color = WallColour, StrokeWidth = 3 * Unit, IsAntialias = true })
+                    foreach (ComputeWall w in input.Walls) canvas.DrawLine(view.At(w.Start), view.At(w.End), wall);
+                float r = 6 * Unit;
+                using (var ring = new SKPaint { Color = Bright, Style = SKPaintStyle.Stroke, StrokeWidth = Unit, IsAntialias = true })
+                using (var fill = new SKPaint { Color = SpeakerColour, IsAntialias = true })
+                    foreach (var (from, to) in suggested.Zip(placed, (a, b) => (view.At(new Vec2(a.X, a.Y)), view.At(new Vec2(b.X, b.Y)))))
+                    {
+                        canvas.DrawLine(from, to, ring);
+                        canvas.DrawCircle(from, r, ring);
+                        canvas.DrawCircle(to, r, fill);
+                    }
+                Head(canvas, 0, 0, title, "Rings: as suggested. Blue: as placed. Yellow: luminaires.");
+            });
+        }
+
         static LegendPainter Legend(PlanPicture picture, PlanDisplay display) =>
             new LegendPainter(picture, display, null, new[] { string.Format(new ReportText(ReportLanguage.English).PointsEvery, picture.Spacing) })
                 { Panel = new SKColor(0x24, 0x24, 0x27, 0xE0), Text = Bright, Dim = Dim };

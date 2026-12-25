@@ -140,7 +140,7 @@ namespace SoundCalcs.Revit
         /// The element's text and number parameters for <see cref="SpeakerFamilyData"/>: powers in W, angles in degrees,
         /// plain numbers as they are. Other quantities, Yes/No and empty parameters are left out.
         /// </summary>
-        private static List<FamilyParameterValue> ReadValues(Element elem)
+        internal static List<FamilyParameterValue> ReadValues(Element elem)
         {
             var values = new List<FamilyParameterValue>();
             if (elem == null) return values;
@@ -298,8 +298,8 @@ namespace SoundCalcs.Revit
         };
 
         /// <summary>
-        /// What is above each room: rays go up from points spread over the room and hit ceilings, floors and roofs of
-        /// the host and of every loaded link (IFC links included). Also the Revit room at the room's middle. The rays
+        /// What is above each room and what it is made of: rays go up from points spread over the room and hit ceilings,
+        /// floors and roofs of the host and of every loaded link (IFC links included). Also the Revit room at the room's middle. The rays
         /// need a 3D view; a temporary one is used and rolled back, because the user's views can hide categories or
         /// have a section box. Changes nothing in the model. Must run in an external event.
         /// </summary>
@@ -310,18 +310,21 @@ namespace SoundCalcs.Revit
 
             // A model that can't be changed gets no temporary view: the Revit rooms are still read
             if (_doc.IsReadOnly) return result;
-            using (var tx = new Transaction(_doc, "SoundCalcs: read ceiling heights"))
+            using (var tx = new Transaction(_doc, "SoundCalcs: read ceilings"))
             {
                 tx.Start();
                 try
                 {
-                    View3D view = TemporaryView3D();
+                    View3D view = TemporaryView3D(_doc, CeilingCategories);
                     if (view != null)
                     {
                         _doc.Regenerate();
                         var filter = new ElementMulticategoryFilter(CeilingCategories.Select(c => (BuiltInCategory)c).ToList());
                         using (var intersector = new ReferenceIntersector(filter, FindReferenceTarget.All, view) { FindReferencesInRevitLinks = true })
-                            for (int i = 0; i < rooms.Count; i++) CastRays(intersector, rooms[i], result[i]);
+                        {
+                            var reader = new CeilingReader(_doc);
+                            for (int i = 0; i < rooms.Count; i++) CastRays(intersector, reader, rooms[i], result[i]);
+                        }
                     }
                 }
                 finally
@@ -332,54 +335,63 @@ namespace SoundCalcs.Revit
             return result;
         }
 
-        private View3D TemporaryView3D()
+        /// <summary>
+        /// A 3D view for rays that shows only <paramref name="visible"/> (category ids), in the links too: the rays pass by every
+        /// visible element, and the pipes and cables of a whole building take most of the time. The caller takes it back. Null when
+        /// the model has no 3D view type.
+        /// </summary>
+        internal static View3D TemporaryView3D(Document doc, ICollection<int> visible)
         {
             ViewFamilyType type;
-            using (var types = new FilteredElementCollector(_doc))
+            using (var types = new FilteredElementCollector(doc))
                 type = types.OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>()
                     .FirstOrDefault(t => t.ViewFamily == ViewFamily.ThreeDimensional);
             if (type == null) return null;
-            View3D view = View3D.CreateIsometric(_doc, type.Id);
+            View3D view = View3D.CreateIsometric(doc, type.Id);
             // The view type's default template could hide what the rays look for
             view.ViewTemplateId = ElementId.InvalidElementId;
-            // Only what a ceiling can be stays visible, in the links too: the rays pass by every visible element, and
-            // the pipes and cables of a whole building take most of the time
             view.AreAnnotationCategoriesHidden = view.AreImportCategoriesHidden = view.AreAnalyticalModelCategoriesHidden = true;
-            foreach (Category c in _doc.Settings.Categories)
+            foreach (Category c in doc.Settings.Categories)
             {
                 int id = RevitCompat.GetIdValue(c.Id);
-                if (c.CategoryType == CategoryType.Model && !CeilingCategories.Contains(id) && id != (int)BuiltInCategory.OST_RvtLinks &&
+                if (c.CategoryType == CategoryType.Model && !visible.Contains(id) && id != (int)BuiltInCategory.OST_RvtLinks &&
                     view.CanCategoryBeHidden(c.Id))
                     view.SetCategoryHidden(c.Id, true);
             }
             return view;
         }
 
-        private void CastRays(ReferenceIntersector intersector, RoomPolygon room, ModelRoomInfo info)
+        private static void CastRays(ReferenceIntersector intersector, CeilingReader reader, RoomPolygon room, ModelRoomInfo info)
         {
             const double startM = 1.0;   // above the floor's own surface and its finish
-            foreach (Vec2 p in room.InteriorPoints(7))
+            // More in a large room: its ceiling can be made up of several kinds
+            int rays = Math.Max(7, Math.Min(19, (int)(5 + room.EffectiveAreaM2 / 50)));
+            foreach (Vec2 p in room.InteriorPoints(rays))
             {
                 info.RayCount++;
                 var origin = new XYZ(UnitConversion.MToFt(p.X), UnitConversion.MToFt(p.Y), UnitConversion.MToFt(room.FloorElevationM + startM));
-                double nearest = double.MaxValue;
-                bool ceiling = false;
+                var met = new List<(double HeightM, int Category, Reference Reference)>();
                 foreach (ReferenceWithContext hit in intersector.Find(origin, XYZ.BasisZ))
                 {
                     double heightM = startM + UnitConversion.FtToM(hit.Proximity);
-                    if (heightM < ModelRoomInfo.MinCeilingM || heightM >= nearest) continue;
-                    int category = CategoryOf(hit.GetReference());
-                    if (!CeilingCategories.Contains(category)) continue;
-                    nearest = heightM;
-                    ceiling = category == (int)BuiltInCategory.OST_Ceilings;
+                    if (heightM < ModelRoomInfo.MinCeilingM) continue;
+                    Reference reference = hit.GetReference();
+                    Element e = reader.ElementOf(reference, out _);
+                    int category = e?.Category == null ? 0 : RevitCompat.GetIdValue(e.Category.Id);
+                    if (CeilingCategories.Contains(category)) met.Add((heightM, category, reference));
                 }
-                if (nearest < double.MaxValue) info.Hits.Add((nearest, ceiling));
+                if (met.Count == 0) continue;
+                // Only the lowest, and what lies at the same height, can count
+                double nearest = met.Min(m => m.HeightM);
+                info.Add(met.Where(m => m.HeightM <= nearest + ModelRoomInfo.SameCeilingM).OrderBy(m => m.HeightM)
+                    .Select(m => reader.Read(m.Reference, m.HeightM, m.Category == (int)BuiltInCategory.OST_Ceilings)));
             }
         }
 
-        private int CategoryOf(Reference reference)
+        /// <summary>Category of what a ray hit, also in a linked model; 0 = none.</summary>
+        internal static int CategoryOf(Document doc, Reference reference)
         {
-            Element e = _doc.GetElement(reference.ElementId);
+            Element e = doc.GetElement(reference.ElementId);
             if (e is RevitLinkInstance link) e = link.GetLinkDocument()?.GetElement(reference.LinkedElementId);
             return e?.Category == null ? 0 : RevitCompat.GetIdValue(e.Category.Id);
         }
@@ -404,7 +416,10 @@ namespace SoundCalcs.Revit
             info.RevitRoomName = found.Name;
             info.RevitRoomAreaM2 = found.Polygon.Area;
             if (doc?.GetElement(RevitCompat.ToElementId(found.ElementId)) is Room r)
+            {
                 info.RevitRoomHeightM = UnitConversion.FtToM(r.UnboundedHeight) - raised;
+                info.RevitRoomCeilingFinish = r.get_Parameter(BuiltInParameter.ROOM_FINISH_CEILING)?.AsString() ?? "";
+            }
         }
 
         private static RoomSelection RoomAt(Document doc, Transform xform, XYZ p, int linkInstanceId)

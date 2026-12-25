@@ -91,6 +91,16 @@ namespace SoundCalcs.Report
         public bool IncludeRoomDetails { get; set; } = true;
         public bool IncludeValueCharts { get; set; } = true;
         public bool IncludeSpeakerContributions { get; set; } = true;
+
+        /// <summary>
+        /// Small rooms, and rooms that are not judged because they have no speakers, get a row each in one table per area
+        /// instead of pages of their own (<see cref="SmallRoomTable"/>).
+        /// </summary>
+        public bool SmallRoomsInTable { get; set; } = true;
+
+        /// <summary>Largest floor area of a small room, m².</summary>
+        public double SmallRoomMaxM2 { get; set; } = 20;
+
         public bool IncludeCriteria { get; set; } = true;
         public bool IncludeMethod { get; set; } = true;
 

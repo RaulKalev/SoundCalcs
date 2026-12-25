@@ -149,6 +149,18 @@ namespace SoundCalcs.Report
             NoProduct = et ? "toodet pole valitud" : "no product chosen";
 
             RoomResults = et ? "Ruumide tulemused" : "Room results";
+            SmallRooms = et ? "Väikesed ruumid" : "Small rooms";
+            RoomsWithoutSpeakers = et ? "Kõlariteta ruumid" : "Rooms without speakers";
+            SmallRoomsAndNoSpeakers = et ? "Väikesed ja kõlariteta ruumid" : "Small rooms and rooms without speakers";
+            SmallRoomsIntro = et ? "Väike on kuni {0:0.#} m² ruum." : "Small rooms are those of up to {0:0.#} m².";
+            SmallRoomsRed = et ? "Punane väärtus ei vasta veeru päises olevale nõudele." : "A red value misses the requirement at the head of its column.";
+            SmallRoomsGrey = et
+                ? "Kõlariteta ruume ei hinnata: hall väärtus näitab teistest ruumidest kostvat heli."
+                : "Rooms without speakers are not assessed: grey values are the sound that reaches them from other rooms.";
+            CeilingShort = et ? "Lagi m" : "Ceiling m";
+            NoiseShort = et ? "Müra dBA" : "Noise dBA";
+            Rt60Short = et ? "T60\u00A0s 500\u00A0Hz" : "RT60\u00A0s 500\u00A0Hz";
+            CeilingAssumedNote = et ? "Lae kõrgus on eeldatud." : "The ceiling height is assumed.";
             Ceiling = et ? "Lae kõrgus" : "Ceiling height";
             NoiseUsed = et ? "Taustamüra" : "Background noise";
             WholeArea = et ? "kogu ala" : "whole area";
@@ -258,6 +270,9 @@ namespace SoundCalcs.Report
         public readonly string RoomResults, Ceiling, NoiseUsed, WholeArea, Enclosure, Rt60Used, Estimated, Entered, Quantity, StiDistribution,
             CriteriaHeading, Criterion, Target, Value, ValueChart, ValueChartCaption, ValueChartCaptionAll, Contributions,
             ContributionsIntro, ContributionsSkipped, Share, Speaker, Distance;
+        /// <summary>The table of rooms without pages of their own (<see cref="SmallRoomTable"/>).</summary>
+        public readonly string SmallRooms, RoomsWithoutSpeakers, SmallRoomsAndNoSpeakers, SmallRoomsIntro, SmallRoomsRed, SmallRoomsGrey,
+            CeilingShort, NoiseShort, Rt60Short, CeilingAssumedNote;
         public readonly string Criteria, CriteriaIntro, CritStiMin, CritStiMean, CritSplSpread, CritSplMinA, CritSnr,
             ShortStiMin, ShortStiMean, ShortSplSpread, ShortSplMinA, ShortSnr, CritCoverage, CritSkipNoSpeakers, CritStandard, StiScale;
         public readonly string Method;
@@ -298,6 +313,49 @@ namespace SoundCalcs.Report
                 case CeilingHeightSource.Assumed: return et ? "eeldus" : "assumed";
                 default: return "";
             }
+        }
+
+        /// <summary>Where a ceiling's material came from, in a few words; empty when not recorded.</summary>
+        public string CeilingSurfaceSourceName(CeilingSurfaceSource? source)
+        {
+            bool et = Language == ReportLanguage.Estonian;
+            switch (source)
+            {
+                case CeilingSurfaceSource.Area: return et ? "valitud kogu alale" : "chosen for the whole area";
+                case CeilingSurfaceSource.ModelSlab: return CeilingSourceName(CeilingHeightSource.ModelSlab);
+                case CeilingSurfaceSource.RoomFinish: return et ? "Reviti ruumi laeviimistlus" : "ceiling finish of the Revit room";
+                case CeilingSurfaceSource.ModelCeiling: return CeilingSourceName(CeilingHeightSource.ModelCeiling);
+                case CeilingSurfaceSource.Entered: return et ? "valitud ruumile" : "chosen for the room";
+                default: return "";
+            }
+        }
+
+        /// <summary>The ceiling chosen for the area, and how many rooms it counted for.</summary>
+        public string AreaCeiling(WallAbsorptionPreset surface, int used, int rooms)
+        {
+            bool et = Language == ReportLanguage.Estonian;
+            if (rooms > 0 && used == 0) return et ? "igal ruumil oma" : "each room's own";
+            return CeilingName(surface) + (used >= rooms ? "" : et ? $" ({used} ruumis {rooms}-st, teistel oma)" : $" (in {used} of {rooms} rooms, the others have their own)");
+        }
+
+        public string CeilingName(WallAbsorptionPreset surface)
+        {
+            if (Language == ReportLanguage.Estonian)
+                switch (surface)
+                {
+                    case WallAbsorptionPreset.Drywall: return "Kipsplaat";
+                    case WallAbsorptionPreset.PerforatedGypsum: return "Perforeeritud kipsplaat";
+                    case WallAbsorptionPreset.Concrete: return "Betoon või krohv";
+                    case WallAbsorptionPreset.AcousticTile: return "Akustiline ripplagi";
+                    case WallAbsorptionPreset.MineralWoolTile: return "Akustiline ripplagi (A-klass)";
+                    case WallAbsorptionPreset.AcousticPanel: return "Akustikapaneelid";
+                    case WallAbsorptionPreset.WoodWool: return "TEP-plaat";
+                    case WallAbsorptionPreset.WoodWoolOnMineralWool: return "TEP-plaat mineraalvillal";
+                    case WallAbsorptionPreset.Wood: return "Puit";
+                    case WallAbsorptionPreset.WoodSlats: return "Puitliistud mineraalvilla ees";
+                    case WallAbsorptionPreset.Glass: return "Klaas";
+                }
+            return SurfaceMaterialCatalog.CeilingName(surface);
         }
 
         /// <summary>Name of a quantity with its unit, e.g. "SPL (dBA)".</summary>

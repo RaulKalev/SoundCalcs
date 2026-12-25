@@ -149,6 +149,18 @@ namespace SoundCalcs.Domain
                 { WallAbsorptionPreset.Curtain,        new[] { 0.07, 0.31, 0.49, 0.75, 0.70, 0.60, 0.60 } },
                 // An opening absorbs everything that reaches it: no reflection
                 { WallAbsorptionPreset.Open,           new[] { 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00 } },
+                // Ceilings hanging 200 mm below the slab, practical coefficients (EN ISO 354 / 11654) from the makers' sheets;
+                // no sheet has 8 kHz, which counts as 4 kHz.
+                // Ecophon Gedina A 15 mm, sheet of 2024-08-28 (ecophon.com): αw 0.95, class A
+                { WallAbsorptionPreset.MineralWoolTile,       new[] { 0.45, 0.90, 1.00, 0.85, 0.95, 0.95, 0.95 } },
+                // Gyptone Quattro 41 without wool, test report BTC 21661A of 2021-02-09 (british-gypsum.com): αw 0.60, class C
+                { WallAbsorptionPreset.PerforatedGypsum,      new[] { 0.45, 0.75, 0.85, 0.65, 0.55, 0.45, 0.45 } },
+                // Troldtekt 25 mm fine, "Sound absorption values" of November 2025 (troldtekt.com), p. 9: αw 0.60, class C
+                { WallAbsorptionPreset.WoodWool,              new[] { 0.25, 0.50, 0.60, 0.50, 0.70, 0.90, 0.90 } },
+                // The same with 45 mm of mineral wool on it, p. 10: αw 0.90, class A
+                { WallAbsorptionPreset.WoodWoolOnMineralWool, new[] { 0.50, 1.00, 1.00, 0.95, 0.80, 1.00, 1.00 } },
+                // Derako grill, 15 mm slats 25 mm apart, 40 mm wool, 100 mm deep in all; Peutz A 1906-1E-RA of 2009-06-02 (derako.com): αw 0.90
+                { WallAbsorptionPreset.WoodSlats,             new[] { 0.21, 0.62, 0.95, 0.98, 0.93, 0.79, 0.79 } },
             };
 
         /// <summary>
@@ -208,6 +220,12 @@ namespace SoundCalcs.Domain
         // Appended so existing serialized values keep their meaning
         Wood,
         Curtain,
-        Open
+        Open,
+        // Ceilings
+        MineralWoolTile,
+        PerforatedGypsum,
+        WoodWool,
+        WoodWoolOnMineralWool,
+        WoodSlats
     }
 }

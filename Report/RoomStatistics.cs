@@ -56,6 +56,10 @@ namespace SoundCalcs.Report
         /// <summary>Where the ceiling height came from; null when not recorded.</summary>
         public CeilingHeightSource? CeilingSource { get; set; }
 
+        /// <summary>What the ceiling counted as (a part without a material as the area's), and where that came from; null when not recorded.</summary>
+        public List<CeilingPart> CeilingParts { get; set; }
+        public CeilingSurfaceSource? CeilingSurfaceSource { get; set; }
+
         /// <summary>Background noise per band used in this room, and whether it is the room's own rather than the area's.</summary>
         public double[] BackgroundByBand { get; set; }
         public bool OwnBackground { get; set; }
@@ -103,6 +107,15 @@ namespace SoundCalcs.Report
             for (int i = 0; i < rooms.Count; i++)
                 if (rooms[i].ContainsPoint(p)) return i;
             return -1;
+        }
+
+        static List<CeilingPart> CeilingOf(RoomPolygon room, AcousticJobInput input)
+        {
+            WallAbsorptionPreset? area = input?.Environment?.CeilingSurface;
+            if (room == null || area == null) return null;
+            List<CeilingPart> parts = (room.CeilingParts ?? new List<CeilingPart> { new CeilingPart() }).Select(p => p.Clone()).ToList();
+            foreach (CeilingPart p in parts) p.Surface = p.Surface ?? area;
+            return parts;
         }
 
         /// <summary>A-weighted sum of a per-band level spectrum in dBA.</summary>
@@ -153,6 +166,8 @@ namespace SoundCalcs.Report
                     Rt60Estimated = room?.RT60ByBand != null,
                     ReceiverCount = idx.Count,
                     CeilingSource = room?.CeilingSource,
+                    CeilingParts = CeilingOf(room, input),
+                    CeilingSurfaceSource = room?.CeilingSurfaceSource,
                     BackgroundByBand = (double[])(room?.BackgroundNoiseByBand ?? jobNoise).Clone(),
                     OwnBackground = room?.BackgroundNoiseByBand != null,
                     BackgroundDbA = AWeightedDb(room?.BackgroundNoiseByBand ?? jobNoise),

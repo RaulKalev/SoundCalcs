@@ -62,6 +62,7 @@ namespace SoundCalcs.UI.ViewModels
             foreach (SpeakerLibraryEntry e in SpeakerLibrary.WithCatalogue(own)) SpeakerLibraryEntries.Add(e);
             OnPropertyChanged(nameof(LibrarySummary));
             RefreshLayoutOptions();
+            RefreshPlaceOptions();
         }
 
         /// <summary>

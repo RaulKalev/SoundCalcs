@@ -364,6 +364,31 @@
                                     ToolTip="{t:T 'Each speaker’s level at the room centre: one extra model run per speaker'}">
                                     <TextBlock Text="{t:T 'Speaker contributions per room'}" TextWrapping="Wrap" />
                                 </CheckBox>
+                                <DockPanel Margin="14,4,8,4">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            Width="56"
+                                            AutomationProperties.Name="{t:T 'Largest small room'}"
+                                            IsEnabled="{Binding Options.SmallRoomsInTable}"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding Options.SmallRoomMaxM2, UpdateSourceTrigger=LostFocus}"
+                                            ToolTip="{t:T 'Largest floor area of a small room'}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="{t:T 'm²'}" />
+                                    </StackPanel>
+                                    <CheckBox
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding Options.SmallRoomsInTable}"
+                                        Style="{StaticResource Input.Check}"
+                                        ToolTip="{t:T 'Off: every room gets its own statistics, value charts and speaker contributions, about two pages each'}">
+                                        <StackPanel>
+                                            <TextBlock Text="{t:T 'Small rooms in one table, up to'}" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Also rooms without speakers'}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </CheckBox>
+                                </DockPanel>
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeCriteria}"
