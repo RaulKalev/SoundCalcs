@@ -73,6 +73,8 @@ namespace SoundCalcs.Tests
         [InlineData("wood wool boards", "TEP-plaat")]
         [InlineData("the Revit room's ceiling finish", "Reviti ruumi laeviimistlus")]
         [InlineData("Height: from the model.\nMaterial: Concrete, glass.", "Kõrgus: from the model.\nMaterjal: Concrete, glass.")]
+        [InlineData("Height: not found in the model and no ceiling speaker: 3 m is assumed.\nMaterial: VL-05.", "Kõrgus: mudelist ei leitud ja laekõlarit pole: eeldatakse 3 m.\nMaterjal: VL-05.")]
+        [InlineData("5 types", "5 tüüpi")]
         [InlineData("Placed 25 %", "Placed 25 %")]
         [InlineData("1 speaker placed in Revit, in a ceiling tile. 2 old ones deleted. One Undo in Revit takes everything back.", "Revitisse paigutati 1 kõlar laeplaadi keskele. Kustutati 2 vana. Üks Undo Revitis võtab kõik tagasi.")]
         [InlineData("'Speaker wall' goes into a wall, but this layout is on the ceiling. Choose another family.", "„Speaker wall“ käib seina sisse, aga see paigutus on laes. Vali teine perekond.")]
