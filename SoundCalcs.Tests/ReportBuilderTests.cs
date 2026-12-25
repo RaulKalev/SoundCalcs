@@ -53,8 +53,101 @@ namespace SoundCalcs.Tests
         static ReportRequest Request(params ReportAreaData[] areas) => new ReportRequest
         {
             Areas = areas.ToList(),
-            Options = new ReportOptions { IncludeSpeakerContributions = false }
+            Options = new ReportOptions { IncludeSpeakerContributions = false, SmallRoomsInTable = false }
         };
+
+        /// <summary>Titles of the rooms with pages of their own, and the table of the others (null = none).</summary>
+        static (List<string> Own, TableBlock Table) RoomPages(ReportRequest req)
+        {
+            List<ReportBlock> blocks = ReportBuilder.Build(req).Document.Blocks;
+            return (blocks.OfType<HeadingBlock>().Where(h => h.Level == 3 && h.Text != "Speaker positions").Select(h => h.Text).ToList(),
+                blocks.OfType<TableBlock>().SingleOrDefault(tb => tb.Columns.Any(c => c.Header == "Ceiling m")));
+        }
+
+        [Fact]
+        public void SmallRooms_ShareOneTable()
+        {
+            var req = Request(Area("1"));                            // two rooms of 16 m², only A has a speaker
+            var (own, table) = RoomPages(req);
+            Assert.Equal(new[] { "A", "B" }, own);
+            Assert.Null(table);
+
+            req.Options.SmallRoomsInTable = true;                    // the default: both are small
+            (own, table) = RoomPages(req);
+            Assert.Empty(own);
+            Assert.Equal(new[] { "A", "B" }, table.Rows.Select(r => r.Cells[0]));
+            Assert.Equal(new[] { "Pass", "Not assessed" }, table.Rows.Select(r => r.Cells.Last()));
+            Assert.All(table.Rows, r => Assert.Equal(table.Columns.Count, r.Cells.Length));
+            Assert.True(new ReportOptions().SmallRoomsInTable);
+
+            req.Options.SmallRoomMaxM2 = 15;                         // B has no speaker, so it needs no pages at any size
+            (own, table) = RoomPages(req);
+            Assert.Equal(new[] { "A" }, own);
+            Assert.Equal("B", table.Rows.Single().Cells[0]);
+
+            req.Criteria.SkipRoomsWithoutSpeakers = false;           // now B is judged like every other room
+            (own, table) = RoomPages(req);
+            Assert.Equal(new[] { "A", "B" }, own);
+            Assert.Null(table);
+        }
+
+        [Fact]
+        public void SmallRooms_ASingleRoomKeepsItsPages()
+        {
+            var req = Request(Area("1"));
+            req.Options.SmallRoomsInTable = true;
+            req.Options.ExcludedRooms = new List<string> { ReportOptions.RoomKey("1", "Boundary – B") };
+            var (own, table) = RoomPages(req);
+            Assert.Equal(new[] { "A" }, own);
+            Assert.Null(table);
+        }
+
+        [Fact]
+        public void SmallRooms_TableMarksWhatIsMissed()
+        {
+            var req = Request(Area("1", stiA: 0.40));                // STI 0.40..0.43 in A misses 0.50
+            req.Options.SmallRoomsInTable = true;
+            TableBlock table = RoomPages(req).Table;
+            int Col(string name) => table.Columns.FindIndex(c => c.Header.Replace('\u00A0', ' ') == name);
+            TableRow a = table.Rows[0], b = table.Rows[1];
+            Assert.Equal("0.40", a.Cells[Col("STI ≥ 0.50")]);
+            Assert.Equal(new[] { Col("STI ≥ 0.50"), Col("Result") }, a.Status.Select((s, i) => (s, i)).Where(x => x.s == CellStatus.Fail).Select(x => x.i));
+            Assert.Equal("73.0", a.Cells[Col("Level ≥ 65 dBA")]);
+
+            // B is not judged: the same numbers, in grey
+            Assert.Equal("0.20", b.Cells[Col("STI ≥ 0.50")]);
+            Assert.Equal(CellStatus.Muted, b.Status[Col("STI ≥ 0.50")]);
+            Assert.DoesNotContain(CellStatus.Fail, b.Status);
+        }
+
+        [Fact]
+        public void SmallRooms_TitleSaysWhatIsInTheTable()
+        {
+            var t = new ReportText(ReportLanguage.English);
+            var req = Request(Area("1"));
+            req.Options.SmallRoomsInTable = true;
+            string Title() => SmallRoomTable.Title(ReportBuilder.Analyse(req).Single(), req.Options, t);
+            string Intro() => SmallRoomTable.Intro(ReportBuilder.Analyse(req).Single(), req.Options, t);
+            Assert.Equal("Small rooms", Title());
+            Assert.StartsWith("Small rooms are those of up to 20 m².", Intro());
+            req.Options.SmallRoomMaxM2 = 15;
+            Assert.Equal("Rooms without speakers", Title());
+            Assert.DoesNotContain("m²", Intro());
+        }
+
+        [Fact]
+        public void SmallRooms_AssumedCeilingIsMarked()
+        {
+            ReportAreaData area = Area("1");
+            area.Input.Rooms[1].CeilingSource = CeilingHeightSource.Assumed;
+            var req = Request(area);
+            req.Options.SmallRoomsInTable = true;
+            var a = ReportBuilder.Analyse(req).Single();
+            var t = new ReportText(ReportLanguage.English);
+            Assert.Equal("* The ceiling height is assumed.", SmallRoomTable.Footnote(a, t));
+            Assert.EndsWith("*", RoomPages(req).Table.Rows[1].Cells[2]);
+            Assert.False(RoomPages(req).Table.Rows[0].Cells[2].EndsWith("*"));
+        }
 
         [Theory]
         [InlineData(ReportLanguage.English, "Speaker data", "values changed in the project")]
@@ -133,7 +226,7 @@ namespace SoundCalcs.Tests
             req.Options = new ReportOptions
             {
                 IncludeCover = false, IncludeContents = false, IncludeValueCharts = false, IncludeMethod = false,
-                IncludeSpeakerContributions = false, PlanModes = new List<VisualizationMode>(), Language = ReportLanguage.Estonian
+                IncludeSpeakerContributions = false, SmallRoomsInTable = false, PlanModes = new List<VisualizationMode>(), Language = ReportLanguage.Estonian
             };
             doc = ReportBuilder.Build(req).Document;
             Assert.Empty(doc.Blocks.OfType<FigureBlock>());

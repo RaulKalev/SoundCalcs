@@ -60,7 +60,7 @@ namespace SoundCalcs.Report
 
     public class HeadingBlock : ReportBlock
     {
-        /// <summary>1 = section (starts a page, named in the page header), 2 = subsection, 3 = minor heading.</summary>
+        /// <summary>1 = section (named in the page header), 2 = subsection, 3 = minor heading.</summary>
         public int Level { get; set; } = 1;
         public string Text { get; set; } = "";
         public bool PageBreakBefore { get; set; }

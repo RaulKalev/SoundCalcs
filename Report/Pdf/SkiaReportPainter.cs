@@ -319,7 +319,7 @@ namespace SoundCalcs.Report.Pdf
         // ------------------------------------------------------------------ headings and text
 
         static float HeadingSize(int level) => level == 1 ? 17f : level == 2 ? 13f : 10.8f;
-        static float HeadingBefore(int level) => level == 1 ? 6f : level == 2 ? 14f : 10f;
+        static float HeadingBefore(int level) => level == 1 ? 24f : level == 2 ? 14f : 10f;
         static float HeadingAfter(int level) => level == 1 ? 12f : level == 2 ? 6f : 4f;
 
         float HeadingHeight(HeadingBlock h)
@@ -334,13 +334,13 @@ namespace SoundCalcs.Report.Pdf
             float height = HeadingHeight(h);
             EnsureSpace(height + MinHeight(next));
             Page page = CurrentPage();
+            bool atTop = page.Empty;
             if (h.Level == 1)
             {
                 _section = h.Text;
-                page.Section = h.Text;
+                page.Section = atTop || page.Section.Length == 0 ? h.Text : page.Section + " · " + h.Text;
             }
             _anchorPages[h.Anchor] = _pages.IndexOf(page);
-            bool atTop = page.Empty;
             float y = _y + (atTop ? 0 : HeadingBefore(h.Level));
             float size = HeadingSize(h.Level);
             HeadingBlock hb = h;

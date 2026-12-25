@@ -93,18 +93,34 @@ namespace SoundCalcs.Harness
 
             // Value charts: one number per receiver of the room, one min and one max
             var charts = doc.Blocks.OfType<FigureBlock>().Where(f => f.Figure.Display == PlanDisplay.Values).ToList();
-            int expectedCharts = area.Rooms.Count * req.Options.ValueChartModes.Distinct().Count();
-            ctx.Assert("report: a value chart per room and quantity", charts.Count == expectedCharts, $"{charts.Count} charts, expected {expectedCharts}");
+            List<RoomStatistics> ownPages = area.Rooms.Where((r, i) => !area.TableRooms.Contains(i)).ToList();
+            int expectedCharts = ownPages.Count * req.Options.ValueChartModes.Distinct().Count();
+            ctx.Assert("report: a value chart per quantity for each room with pages of its own", charts.Count == expectedCharts, $"{charts.Count} charts, expected {expectedCharts}");
             int bad = 0;
             for (int i = 0; i < charts.Count && i < expectedCharts; i++)
             {
-                RoomStatistics room = area.Rooms[i / req.Options.ValueChartModes.Distinct().Count()];
+                RoomStatistics room = ownPages[i / req.Options.ValueChartModes.Distinct().Count()];
                 PlanFigure fig = charts[i].Figure;
                 List<FigureValue> values = fig.Picture.Surfaces.SelectMany(s => s.Values).ToList();
                 if (values.Count != room.ReceiverCount || values.Count(v => v.IsMin) != 1 ||
                     values.Count(v => v.IsMax) != (room.ReceiverCount > 1 ? 1 : 0)) bad++;
             }
             ctx.Assert("report: value charts list every point of their room, with one min and one max", bad == 0, $"{bad} chart(s) wrong");
+
+            // A room is not lost between the pages and the table of small rooms: each is in one of them, once
+            TableBlock small = area.TableRooms.Count == 0 ? null : doc.Blocks.OfType<TableBlock>().Single(t => t.Columns.Any(c => c.Header == new ReportText(lang).CeilingShort));
+            var places = doc.Blocks.OfType<HeadingBlock>().Where(h => h.Level == 3).Select(h => h.Text).Concat(small?.Rows.Select(r => r.Cells[0]) ?? new string[0]).ToList();
+            var lost = area.Rooms.Select(r => PlanFigureBuilder.RoomDisplayName(r.Name)).GroupBy(n => n).Where(g => places.Count(p => p == g.Key) != g.Count()).Select(g => g.Key).ToList();
+            ctx.Assert("report: every room has its own pages or a row in the table of small rooms", lost.Count == 0, string.Join(", ", lost));
+            if (small != null)
+            {
+                // The table must give the same verdict, and mark the requirements that are missed
+                bool same = true;
+                foreach (var (row, i) in area.TableRooms.OrderBy(i => i).Select((room, k) => (small.Rows[k], room)))
+                    same &= row.Status.Take(row.Cells.Length - 1).Count(s => s == CellStatus.Fail) == area.Assessments[i].Results.Count(r => !r.Passed)
+                            && row.Cells.Last() == CriteriaEvaluator.OutcomeText(area.Assessments[i].Outcome, new ReportText(lang));
+                ctx.Assert("report: the table of small rooms marks every missed requirement", same, $"{area.TableRooms.Count} rooms");
+            }
 
             // Speaker contributions add up to the job's level (the model is additive in energy over speakers)
             foreach (var rc in area.Contributions.Values)
