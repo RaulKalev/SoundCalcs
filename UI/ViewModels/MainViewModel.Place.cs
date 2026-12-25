@@ -131,16 +131,16 @@ namespace SoundCalcs.UI.ViewModels
             }
             if (!FromCurrentProject(_layoutProjectKey, _layoutProjectName, "floor", out string why)) { SayProblem(why); return; }
 
-            foreach (SpeakerGroupViewModel g in SpeakerGroups) g.GetMapping();   // stamps the type key on the mapping
             var request = new PlacementRequest
             {
-                Groups = SpeakerGroups.Select(g => g.GetGroup().Clone()).ToList(), Rooms = RoomsWithSettings(), TypeIds = PlaceOptions.TypeIds(),
+                Groups = CurrentSpeakers(), Rooms = RoomsWithSettings(), TypeIds = PlaceOptions.TypeIds(),
                 InTiles = PlaceOptions.InTiles, ShownTiles = PlaceOptions.ShownTiles.ToList(), Replaced = PlaceOptions.ToDelete, AbLineParameterName = AbLineParameterName
             };
             string areaId = _project.ActiveArea.Id;
             CurrentProject(out string projectKey, out _);
             SetPlacing(true);
             PlacedText = "";
+            _placed = null;
             StatusMessage = "Placing the speakers in Revit...";
             _dispatcher.Enqueue(app =>
             {
@@ -155,6 +155,7 @@ namespace SoundCalcs.UI.ViewModels
                     {
                         var watch = System.Diagnostics.Stopwatch.StartNew();
                         result = new SpeakerPlacer(doc, doc.ActiveView).Place(request);
+                        if (_placedWatcher == null) _placedWatcher = new ModelWatcher(app.Application, PlacedInModel, PlacedChanged);
                         FileLogger.Log($"Placed {result.Placed.Count} speakers in {watch.Elapsed.TotalSeconds:F1} s as {string.Join(", ", result.PlacedAs.Values.Distinct())}: " +
                             $"{result.Plan.InTiles} in tiles, {result.Deleted.Count} old ones deleted. {result.Plan.Notes}");
                     }
@@ -195,6 +196,12 @@ namespace SoundCalcs.UI.ViewModels
             SaveSettingsCore();
             RefreshPreflight();
             UpdateRoomRows();
+            var ids = result.Placed.Select(s => s.ElementId).ToList();
+            _placed = new PlacedLayout
+            {
+                AreaId = _project.ActiveArea.Id, Model = _projectDocument, Ids = ids, Deleted = result.Deleted, After = CurrentSpeakers(),
+                Before = before, BeforeIds = beforeIds, ProjectKey = key, ProjectName = name
+            };
 
             int placed = result.Placed.Count, inTiles = result.Plan.InTiles;
             string text = PageSummaries.Count(placed, "speaker") + " placed in Revit" +
@@ -202,7 +209,6 @@ namespace SoundCalcs.UI.ViewModels
             if (result.Deleted.Count > 0) text += $" {PageSummaries.Count(result.Deleted.Count, "old one")} deleted.";
             if (result.Plan.Notes.Length > 0) text += " " + result.Plan.Notes;
             if (result.WithoutLine > 0) text += $" The line could not be written to {result.WithoutLine}: check the parameter on the Speakers page.";
-            var ids = result.Placed.Select(s => s.ElementId).ToList();
             // What was deleted comes back only by Revit's own Undo, which takes the new ones away too
             if (result.Deleted.Count > 0) text += " One Undo in Revit takes everything back.";
             PlacedText = text;
@@ -215,6 +221,7 @@ namespace SoundCalcs.UI.ViewModels
         {
             StatusMessage = "Removing the speakers from Revit...";
             string areaId = _project?.ActiveArea?.Id;
+            _placed = null;
             CurrentProject(out string projectKey, out _);
             _dispatcher.Enqueue(app =>
             {
@@ -241,6 +248,52 @@ namespace SoundCalcs.UI.ViewModels
                     CalculatePlaced();
                 });
             });
+        }
+
+        // ---- Undo in Revit ----
+
+        /// <summary>What was placed last, and the speaker list before and after it.</summary>
+        private class PlacedLayout
+        {
+            public string AreaId, ProjectKey, ProjectName;
+            public Document Model;
+            public List<int> Ids, Deleted, BeforeIds;
+            public List<SpeakerTypeGroup> After;
+            public List<SpeakerGroupViewModel> Before;
+        }
+
+        private PlacedLayout _placed;
+        private ModelWatcher _placedWatcher;
+
+        private ModelInterest PlacedInModel() => _closed || _placed == null ? null
+            : new ModelInterest { Document = _placed.Model, ElementIds = new HashSet<int>(_placed.Ids), Category = RevitDataCollector.ParseCategory(SpeakerCategoryName) };
+
+        /// <summary>Called by Revit when something changed near the placed speakers: taken back is when they are gone and the old ones are there.</summary>
+        private void PlacedChanged()
+        {
+            PlacedLayout placed = _placed;
+            bool Exists(int id) => placed.Model.GetElement(RevitCompat.ToElementId(id)) != null;
+            if (placed == null || placed.Ids.Any(Exists) || !placed.Deleted.All(Exists)) return;
+            _uiDispatcher?.BeginInvoke(new Action(() => TakeBack(placed)));
+        }
+
+        /// <summary>The user undid the placing in Revit: the list holds the suggestion again, unless it was changed after the placing.</summary>
+        private void TakeBack(PlacedLayout placed)
+        {
+            if (_closed || _placed != placed) return;
+            _placed = null;
+            if (_project?.ActiveArea?.Id != placed.AreaId) return;
+            PlacedText = "";
+            if (!CanEditAreas || !ModelSync.SameSpeakers(placed.After, CurrentSpeakers())) return;
+            RestoreSpeakers(placed.Before, placed.BeforeIds, placed.ProjectKey, placed.ProjectName);
+            StatusMessage = "The placed speakers are gone from Revit. The layout is a suggestion again.";
+            CalculatePlaced();
+        }
+
+        private List<SpeakerTypeGroup> CurrentSpeakers()
+        {
+            foreach (SpeakerGroupViewModel g in SpeakerGroups) g.GetMapping();   // stamps the type key on the mapping
+            return SpeakerGroups.Select(g => g.GetGroup().Clone()).ToList();
         }
 
         /// <summary>The speakers stand a little elsewhere than the results were calculated for. Gives way to whatever the user does.</summary>

@@ -51,12 +51,12 @@ namespace SoundCalcs.Revit
 
     /// <summary>
     /// Places the speakers of a suggested layout in the open model as the family allows it: on a level, on the face of a ceiling or a
-    /// wall (also of a linked model), or in a ceiling or a wall of the open model. All of them or none, in one transaction, so one Undo
-    /// in Revit takes them back. Where each goes is decided in <see cref="SpeakerPlacement"/>. Call on the Revit API thread.
+    /// wall (also of a linked model), or in a ceiling of the open model. All of them or none, in one transaction, so one Undo in Revit
+    /// takes them back. Where each goes is decided in <see cref="SpeakerPlacement"/>. Call on the Revit API thread.
     /// </summary>
     public class SpeakerPlacer
     {
-        private const int HostedInWall = 1, HostedInCeiling = 3;     // values of FAMILY_HOSTING_BEHAVIOR
+        private const int HostedInCeiling = 3;      // value of FAMILY_HOSTING_BEHAVIOR
         private const string NoPoint = "Revit gives no insertion point for this family, so SoundCalcs could not calculate with it.";
 
         private readonly Document _doc;
@@ -93,12 +93,14 @@ namespace SoundCalcs.Revit
                 case FamilyPlacementType.OneLevelBased:
                 case FamilyPlacementType.WorkPlaneBased:
                     return null;
-                case FamilyPlacementType.OneLevelBasedHosted when Hosting(family) == HostedInWall || Hosting(family) == HostedInCeiling:
+                case FamilyPlacementType.OneLevelBasedHosted when Hosting(family) == HostedInCeiling:
                     return null;
                 default:
                     return "A family of this kind cannot be placed from here. Use one that stands on a level or on a face.";
             }
         }
+
+        private static bool OnLevel(Family family) => family.FamilyPlacementType == FamilyPlacementType.OneLevelBased;
 
         private static int Hosting(Family family) => family.get_Parameter(BuiltInParameter.FAMILY_HOSTING_BEHAVIOR)?.AsInteger() ?? 0;
 
@@ -116,23 +118,33 @@ namespace SoundCalcs.Revit
                 if (levels.Count == 0) throw new PlacingRefusedException("The model has no level to place the speakers on.");
 
                 var existing = symbols.ToDictionary(s => s.Key, s => InstancesOf(s.Value));
-                using (var model = new PlacementModel(_doc, _like, wanted.Replaced))
+                // One on a face or in a ceiling is where the ceiling is, however the others of its type hang
+                var free = existing.ToDictionary(s => s.Key, s => OnLevel(symbols[s.Key].Family) ? s.Value : new List<SpeakerInstance>());
+                var faces = new Dictionary<PlacementSpot, (Reference Face, XYZ Point)>();
+                // The view the model is looked at in is taken back whole: deleting it leaves elements of its own behind
+                using (var looking = new SubTransaction(_doc))
                 {
-                    result.Plan = SpeakerPlacement.Plan(wanted.Groups.Where(g => symbols.ContainsKey(g.TypeKey)), wanted.Rooms, existing, wanted.InTiles, wanted.ShownTiles, model);
-                    List<(PlacementSpot Spot, FamilyInstance Made)> made = Create(result.Plan, symbols, levels,
-                        existing.Values.SelectMany(s => s).Concat(wanted.Groups.SelectMany(g => g.Instances)).Select(s => s.LevelName).ToList(), model);
-                    foreach (var (spot, speaker) in made.Where(m => m.Spot.AbLine.Length > 0))
+                    looking.Start();
+                    using (var model = new PlacementModel(_doc, _like, wanted.Replaced))
                     {
-                        Parameter line = string.IsNullOrEmpty(wanted.AbLineParameterName) ? null : speaker.LookupParameter(wanted.AbLineParameterName);
-                        if (line == null || line.IsReadOnly || line.StorageType != StorageType.String || !line.Set(spot.AbLine)) result.WithoutLine++;
+                        result.Plan = SpeakerPlacement.Plan(wanted.Groups.Where(g => symbols.ContainsKey(g.TypeKey)), wanted.Rooms, free, wanted.InTiles, wanted.ShownTiles, model);
+                        foreach (PlacementSpot spot in result.Plan.Spots.Where(s => !OnLevel(symbols[s.SuggestedKey].Family)))
+                            faces[spot] = (model.Face(spot, out XYZ point), point);
                     }
-                    model.RemoveView();
-                    foreach (ElementId id in wanted.Replaced.Select(RevitCompat.ToElementId))
-                        if (_doc.GetElement(id) is FamilyInstance) { _doc.Delete(id); result.Deleted.Add(RevitCompat.GetIdValue(id)); }
-                    _doc.Regenerate();
-                    result.Placed = new RevitDataCollector(_doc).CollectSpeakersById(made.Select(m => RevitCompat.GetIdValue(m.Made.Id)), wanted.AbLineParameterName);
-                    if (result.Placed.Count != made.Count) throw new PlacingRefusedException(NoPoint);
+                    looking.RollBack();
                 }
+                List<(PlacementSpot Spot, FamilyInstance Made)> made = Create(result.Plan, symbols, levels,
+                    existing.Values.SelectMany(s => s).Concat(wanted.Groups.SelectMany(g => g.Instances)).Select(s => s.LevelName).ToList(), faces);
+                foreach (var (spot, speaker) in made.Where(m => m.Spot.AbLine.Length > 0))
+                {
+                    Parameter line = string.IsNullOrEmpty(wanted.AbLineParameterName) ? null : speaker.LookupParameter(wanted.AbLineParameterName);
+                    if (line == null || line.IsReadOnly || line.StorageType != StorageType.String || !line.Set(spot.AbLine)) result.WithoutLine++;
+                }
+                foreach (ElementId id in wanted.Replaced.Select(RevitCompat.ToElementId))
+                    if (_doc.GetElement(id) is FamilyInstance) { _doc.Delete(id); result.Deleted.Add(RevitCompat.GetIdValue(id)); }
+                _doc.Regenerate();
+                result.Placed = new RevitDataCollector(_doc).CollectSpeakersById(made.Select(m => RevitCompat.GetIdValue(m.Made.Id)), wanted.AbLineParameterName);
+                if (result.Placed.Count != made.Count) throw new PlacingRefusedException(NoPoint);
                 Commit(tx);
             });
             return result;
@@ -212,21 +224,20 @@ namespace SoundCalcs.Revit
         }
 
         private List<(PlacementSpot Spot, FamilyInstance Made)> Create(PlacementPlan plan, Dictionary<string, FamilySymbol> symbols, List<Level> levels,
-            List<string> usedLevels, PlacementModel model)
+            List<string> usedLevels, Dictionary<PlacementSpot, (Reference, XYZ)> faces)
         {
             var elevations = levels.Select(l => (l.Name, UnitConversion.FtToM(l.ProjectElevation))).ToList();
             var made = new List<(PlacementSpot Spot, FamilyInstance Made)>();
             foreach (PlacementSpot spot in plan.Spots)
-                made.Add((spot, Create(spot, symbols[spot.SuggestedKey], levels[SpeakerPlacement.LevelFor(spot, elevations, usedLevels)], model)));
+                made.Add((spot, Create(spot, symbols[spot.SuggestedKey], levels[SpeakerPlacement.LevelFor(spot, elevations, usedLevels)], faces)));
             _doc.Regenerate();
 
             // Where the family came to stand and which way it looks is read back and put right
             foreach (var (spot, f) in made.Where(m => !m.Spot.OnWall && StandsOnTop(m.Made))) f.IsWorkPlaneFlipped = !f.IsWorkPlaneFlipped;
             _doc.Regenerate();
             var bodies = new Dictionary<int, (double Direction, double Behind)?>();
-            foreach (var (spot, f) in made)
+            foreach (var (spot, f) in made.Where(m => OnLevel(m.Made.Symbol.Family)))
             {
-                if (f.Symbol.Family.FamilyPlacementType != FamilyPlacementType.OneLevelBased) { ToHeight(f, spot); continue; }
                 XYZ at = PointOf(f), to = UnitConversion.Vec3ToXyz(spot.Position);
                 double turn = spot.TurnDeg;
                 if (spot.OnWall)
@@ -253,22 +264,26 @@ namespace SoundCalcs.Revit
             return made;
         }
 
-        private FamilyInstance Create(PlacementSpot spot, FamilySymbol symbol, Level level, PlacementModel model)
+        private FamilyInstance Create(PlacementSpot spot, FamilySymbol symbol, Level level, Dictionary<PlacementSpot, (Reference, XYZ)> faces)
         {
             XYZ at = UnitConversion.Vec3ToXyz(spot.Position);
-            if (symbol.Family.FamilyPlacementType == FamilyPlacementType.OneLevelBased)
+            Family family = symbol.Family;
+            if (OnLevel(family))
                 return _doc.Create.NewFamilyInstance(new XYZ(at.X, at.Y, at.Z - level.ProjectElevation), symbol, level, StructuralType.NonStructural);
 
-            Reference face = model.Face(spot, out XYZ point);
-            if (face == null)
-                throw new PlacingRefusedException($"'{symbol.Family.Name}' is placed on a {(spot.OnWall ? "wall" : "ceiling")}, and the model has none where a speaker goes" +
+            string surface = spot.OnWall ? "wall" : "ceiling";
+            var (face, point) = faces[spot];
+            bool hosted = family.FamilyPlacementType == FamilyPlacementType.OneLevelBasedHosted;
+            if (hosted && spot.OnWall)
+                throw new PlacingRefusedException($"'{family.Name}' goes into a ceiling, but this layout is on the walls. Choose another family.");
+            // A family that needs a ceiling would sink into a slab, which is hosted from its top
+            if (face == null || hosted && face.LinkedElementId == ElementId.InvalidElementId && !(_doc.GetElement(face.ElementId) is Ceiling))
+                throw new PlacingRefusedException($"'{family.Name}' is placed on a {surface}, and the model has none at the height where a speaker goes" +
                     FormattableString.Invariant($" ({spot.Position.X:0.0}, {spot.Position.Y:0.0} m)") + ". Choose a family that stands on a level.");
-            if (symbol.Family.FamilyPlacementType == FamilyPlacementType.OneLevelBasedHosted)
+            if (hosted)
             {
-                if ((Hosting(symbol.Family) == HostedInWall) != spot.OnWall)
-                    throw new PlacingRefusedException($"'{symbol.Family.Name}' goes into a {(spot.OnWall ? "ceiling" : "wall")}, but this layout is on the {(spot.OnWall ? "walls" : "ceiling")}. Choose another family.");
                 if (face.LinkedElementId != ElementId.InvalidElementId)
-                    throw new PlacingRefusedException($"'{symbol.Family.Name}' needs a {(spot.OnWall ? "wall" : "ceiling")} of the open model, and here it is in a linked one. Choose a family that stands on a level or on a face.");
+                    throw new PlacingRefusedException($"'{family.Name}' needs a ceiling of the open model, and here it is in a linked one. Choose a family that stands on a level or on a face.");
                 return _doc.Create.NewFamilyInstance(point, symbol, _doc.GetElement(face.ElementId), level, StructuralType.NonStructural);
             }
 
@@ -301,23 +316,6 @@ namespace SoundCalcs.Revit
 
         private static XYZ PointOf(FamilyInstance f) => (f.Location as LocationPoint)?.Point ?? throw new PlacingRefusedException(NoPoint);
 
-        /// <summary>A speaker on a ceiling's face that hangs lower: the family's offset from the face.</summary>
-        private void ToHeight(FamilyInstance f, PlacementSpot spot)
-        {
-            double lower = PointOf(f).Z - UnitConversion.MToFt(spot.Position.Z);
-            if (spot.OnWall || Math.Abs(lower) < UnitConversion.MToFt(0.002)) return;
-            Parameter offset = f.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM);
-            if (offset == null || offset.IsReadOnly) return;
-            double before = offset.AsDouble();
-            foreach (double way in new[] { lower, -lower })
-            {
-                offset.Set(before + way);
-                _doc.Regenerate();
-                if (Math.Abs(PointOf(f).Z - UnitConversion.MToFt(spot.Position.Z)) < UnitConversion.MToFt(0.002)) return;
-            }
-            offset.Set(before);
-        }
-
         /// <summary>
         /// Which way the family's body stands off its insertion point as it is drawn (else the way Revit says it faces), and how far it
         /// reaches back from the point.
@@ -336,7 +334,7 @@ namespace SoundCalcs.Revit
 
     /// <summary>
     /// What <see cref="SpeakerPlacement"/> asks the model, answered with rays in a temporary 3D view and with the elements' boxes. Needs
-    /// an open transaction; <see cref="RemoveView"/> before it is committed.
+    /// a transaction that is rolled back afterwards.
     /// </summary>
     internal sealed class PlacementModel : IPlacementModel, IDisposable
     {
@@ -380,7 +378,6 @@ namespace SoundCalcs.Revit
                 _links = collector.OfClass(typeof(RevitLinkInstance)).Cast<RevitLinkInstance>().Where(l => l.GetLinkDocument() != null).ToList();
         }
 
-        public void RemoveView() => _doc.Delete(_view.Id);
         public void Dispose() => _rays.Dispose();
 
         private static HashSet<int> Ids(params BuiltInCategory[] categories) => new HashSet<int>(categories.Select(c => (int)c));
@@ -407,7 +404,7 @@ namespace SoundCalcs.Revit
             return hit == null ? null : new CeilingAbove { ElevationM = fromM - lowerM + UnitConversion.FtToM(hit.Proximity), Tiles = TilesOf(hit.GetReference()) };
         }
 
-        /// <summary>The wall behind a spot or the ceiling over it, and the point on it. Null = none there.</summary>
+        /// <summary>The wall behind a spot or the ceiling at its height, and the point on it. Null = none there.</summary>
         public Reference Face(PlacementSpot spot, out XYZ point)
         {
             Vec3 p = spot.Position;
@@ -423,7 +420,7 @@ namespace SoundCalcs.Revit
             {
                 direction = XYZ.BasisZ;
                 from = UnitConversion.Vec3ToXyz(p) - direction * UnitConversion.MToFt(0.1);
-                hit = Nearest(from, direction, Ceilings, 0, double.MaxValue);
+                hit = Nearest(from, direction, Ceilings, 0, UnitConversion.MToFt(0.1 + 0.05));
             }
             point = hit == null ? null : from + direction * hit.Proximity;
             return hit?.GetReference();

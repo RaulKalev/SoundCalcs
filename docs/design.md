@@ -197,6 +197,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   the fold and says so. Afterwards a green line says what was placed and what did not go as asked, the area is
   calculated again from where the speakers really stand, and *Remove them* in the status line takes them out of the
   model again. When old speakers were deleted, only Revit's own Undo can bring them back, and the line says so.
+  Undoing the placing in Revit brings the suggestion back in the window too, unless the speaker list was changed after it.
 - **Report dialog** (Results → *Create PDF report…*, a window of its own with the same palette and styles): areas and
   their rooms on the left as a checklist (an area's glyph and caption say whether its results are current; areas
   without results cannot be ticked; each room shows its area, mean STI and pass/fail in the status colours), with
