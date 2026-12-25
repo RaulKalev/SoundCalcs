@@ -44,6 +44,11 @@
     <!-- Report content (statistics, builder, criteria); the Skia painter in Report/Pdf is not included here -->
     <Compile Include="../Report/*.cs" />
     <Compile Include="../Report/Pdf/*.cs" />
+
+    <!-- The Estonian names of wall types, surfaces and data sheets, which the report shares with the window (no WPF in these files) -->
+    <Compile Include="../UI/Language/UiText.cs" />
+    <Compile Include="../UI/Language/EstonianTexts.cs" />
+    <Compile Include="../UI/Language/EstonianCatalogueTexts.cs" />
   </ItemGroup>
 
 </Project>

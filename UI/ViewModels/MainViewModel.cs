@@ -229,7 +229,11 @@ namespace SoundCalcs.UI.ViewModels
             CurrentProject(out string key, out string name);
             bool isNew = !ProjectStore.Exists(key);
             _project = ProjectStore.LoadOrCreate(key, name, _userSettings, out bool usedLegacy);
-            if (isNew) _project.Areas[0].Name = UiText.T("Area") + " 1";
+            if (isNew)
+            {
+                _project.Areas[0].Name = UiText.T("Area") + " 1";
+                _project.ReportOptions.Language = UiText.ReportWords.Language;   // until the user chooses another in the report's window
+            }
             if (string.IsNullOrEmpty(_project.ProjectName)) _project.ProjectName = name;
             if (usedLegacy)
             {

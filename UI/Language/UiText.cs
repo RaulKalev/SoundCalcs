@@ -50,7 +50,13 @@ namespace SoundCalcs.UI.Language
         /// <summary><paramref name="text"/> in the window's language.</summary>
         public static string T(string text)
         {
-            if (_language == UiLanguage.English || string.IsNullOrWhiteSpace(text)) return text;
+            return _language == UiLanguage.English ? text : Estonian(text);
+        }
+
+        /// <summary><paramref name="text"/> in Estonian whatever the window's language is: the report has its own.</summary>
+        public static string Estonian(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return text;
             if (Cache.TryGetValue(text, out string known)) return known;
             bool keepsUnits = text.IndexOf(NoBreak) >= 0;            // "8 inch" on one line
             string found = Find(keepsUnits ? text.Replace(NoBreak, ' ') : text, 0) ?? text;
@@ -157,14 +163,20 @@ namespace SoundCalcs.UI.Language
 
         private static string FindCore(string text, int depth)
         {
-            if (Texts.Value.TryGetValue(text, out string whole)) return whole;
-            if (char.IsLower(text[0]) && Texts.Value.TryGetValue(char.ToUpperInvariant(text[0]) + text.Substring(1), out whole)) return InSentence(whole);
+            if (FindWhole(text) is string whole) return whole;
+            Match share = Share.Match(text);
+            // "Concrete or plaster 86 %": before the pattern "{0} or {1}", which would take the name apart
+            if (share.Success && FindWhole(share.Groups[1].Value) is string name) return name + share.Groups[2].Value;
             if (Day.Match(text) is Match day && day.Success) return day.Groups[1].Value + ". " + Months[Array.IndexOf(EnglishMonths, day.Groups[2].Value)] + day.Groups[3].Value;
             if (text.IndexOf('\n') >= 0) return InParts(text, "\n", depth);
             return ByPattern(text, depth, true) ?? InSentences(text, depth) ?? InParts(text, " · ", depth, true) ?? ByPattern(text, depth, letters: Telling) ?? InParts(text, ", ", depth, true) ??
                 ByPattern(text, depth) ?? InParts(text, ". ", depth) ?? InParts(text, "; ", depth) ?? InParts(text, " · ", depth) ?? InParts(text, ", ", depth) ??
-                (Share.Match(text) is Match share && share.Success && Find(share.Groups[1].Value, depth + 1) is string what ? what + share.Groups[2].Value : null);
+                (share.Success && Find(share.Groups[1].Value, depth + 1) is string what ? what + share.Groups[2].Value : null);
         }
+
+        private static string FindWhole(string text) =>
+            Texts.Value.TryGetValue(text, out string whole) ? whole
+            : char.IsLower(text[0]) && Texts.Value.TryGetValue(char.ToUpperInvariant(text[0]) + text.Substring(1), out whole) ? InSentence(whole) : null;
 
         // "glass" is in the table as "Glass", and so is "glass 25 %"
         private static string InSentence(string text) =>

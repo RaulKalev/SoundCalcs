@@ -70,6 +70,8 @@ namespace SoundCalcs.Tests
         [InlineData("glass", "klaas")]
         [InlineData("Plasterboard / gypsum 75 %, glass 25 %", "Kipsplaat 75 %, klaas 25 %")]
         [InlineData("Acoustic ceiling tiles 60 %, as chosen above 40 % (model)", "Akustiline ripplagi 60 %, nagu ülal valitud 40 % (mudel)")]
+        [InlineData("Concrete or plaster 86 %, wood slats on mineral wool 14 % (model)", "Betoon või krohv 86 %, puitliistud mineraalvilla ees 14 % (mudel)")]
+        [InlineData("As chosen above 57 %, concrete or plaster 43 % (model)", "Nagu ülal valitud 57 %, betoon või krohv 43 % (mudel)")]
         [InlineData("wood wool boards", "TEP-plaat")]
         [InlineData("the Revit room's ceiling finish", "Reviti ruumi laeviimistlus")]
         [InlineData("Height: from the model.\nMaterial: Concrete, glass.", "Kõrgus: from the model.\nMaterjal: Concrete, glass.")]

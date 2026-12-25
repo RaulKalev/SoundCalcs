@@ -267,7 +267,9 @@ too). Until the user chooses, it is Estonian on a computer set to Estonian and E
 code, messages and stored data stay in English, and texts are translated only where they are shown, by
 `UI/Language/UiText.cs` from `EstonianTexts.cs` (the window) and `EstonianCatalogueTexts.cs` (the built-in speakers' descriptions
 and notes): English text → Estonian, `{0}` for what changes. The report's own words (`ReportText`) are found too, so they need
-no second entry. A text without a translation shows in English.
+no second entry. The other way round, the Estonian report takes the program's own names (wall types, surfaces, responses, data
+sheets) from the same two files with `ReportText.Name`, so both call a thing the same. The report of a new project begins in the
+window's language. A text without a translation shows in English.
 
 - XAML: `Text="{t:T 'Read rooms'}"`. The markup compiler refuses an apostrophe inside it, so write `’`; `TExtension` turns
   it back. Bindings of messages: `Converter={StaticResource Tr}`; bindings of room names: `TrRoom`.
