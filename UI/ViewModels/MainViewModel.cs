@@ -10,6 +10,7 @@ using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
 using SoundCalcs.Compute;
 using SoundCalcs.Domain;
+using SoundCalcs.UI.Language;
 using SoundCalcs.IO;
 using SoundCalcs.Revit;
 using SoundCalcs.Visualization;
@@ -105,6 +106,13 @@ namespace SoundCalcs.UI.ViewModels
             if (_loading || _closed) return;
             _saveTimer.Stop();
             _saveTimer.Start();
+        }
+
+        /// <summary>Runs <paramref name="reopen"/> in Revit's API context, after what waits there already.</summary>
+        public void ReopenWindow(Action reopen)
+        {
+            StatusMessage = "The window opens again in the new language as soon as Revit is ready.";
+            _dispatcher.Enqueue(_ => reopen());
         }
 
         /// <summary>Writes a pending change now (the window is closing).</summary>
@@ -219,7 +227,9 @@ namespace SoundCalcs.UI.ViewModels
         {
             _projectDocument = _uiApp?.ActiveUIDocument?.Document;
             CurrentProject(out string key, out string name);
+            bool isNew = !ProjectStore.Exists(key);
             _project = ProjectStore.LoadOrCreate(key, name, _userSettings, out bool usedLegacy);
+            if (isNew) _project.Areas[0].Name = UiText.T("Area") + " 1";
             if (string.IsNullOrEmpty(_project.ProjectName)) _project.ProjectName = name;
             if (usedLegacy)
             {
@@ -369,7 +379,7 @@ namespace SoundCalcs.UI.ViewModels
             SaveSettingsCore();
             var area = new AnalysisArea
             {
-                Name = _project.NextAreaName(),
+                Name = _project.NextAreaName(UiText.T("Area")),
                 WallDetection = _detection.ForNewArea(),
                 Settings = BuildAreaSettings().ForNewArea()
             };
@@ -384,7 +394,7 @@ namespace SoundCalcs.UI.ViewModels
             if (_project == null || !CanEditAreas) return;
             SaveSettingsCore();
             AnalysisArea source = _project.ActiveArea;
-            AnalysisArea copy = source.CloneAsNew(_project.CopyAreaName(source.Name));
+            AnalysisArea copy = source.CloneAsNew(_project.CopyAreaName(source.Name, UiText.T("copy")));
             _project.Areas.Insert(_project.Areas.IndexOf(source) + 1, copy);
             SwitchArea(copy.Id);
             StatusMessage = $"Area '{source.Name}' duplicated.";
@@ -1078,7 +1088,7 @@ namespace SoundCalcs.UI.ViewModels
                 pickedRefs = _uiApp.ActiveUIDocument.Selection.PickObjects(
                     Autodesk.Revit.UI.Selection.ObjectType.Element,
                     new DetailLineSelectionFilter(),
-                    "Select the lines drawn as walls, or those around the part to calculate. Press Finish when done.");
+                    UiText.T("Select the lines drawn as walls, or those around the part to calculate. Press Finish when done."));
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException)
             {
@@ -1349,7 +1359,7 @@ namespace SoundCalcs.UI.ViewModels
             {
                 hideWindow();
                 picked = uidoc.Selection.PickPoint(Autodesk.Revit.UI.Selection.ObjectSnapTypes.None,
-                    "Click inside the room to calculate. Press Esc to cancel.");
+                    UiText.T("Click inside the room to calculate. Press Esc to cancel."));
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException)
             {
@@ -1536,7 +1546,7 @@ namespace SoundCalcs.UI.ViewModels
                 pickedRefs = _uiApp.ActiveUIDocument.Selection.PickObjects(
                     Autodesk.Revit.UI.Selection.ObjectType.Element,
                     new CategorySelectionFilter(pickCat),
-                    "Select speaker elements in the model. Press Finish when done.");
+                    UiText.T("Select speaker elements in the model. Press Finish when done."));
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException)
             {

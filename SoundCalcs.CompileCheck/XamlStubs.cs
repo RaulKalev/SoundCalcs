@@ -34,8 +34,8 @@ namespace SoundCalcs.UI
     }
     public partial class SettingsWindow
     {
-        internal ComboBox ThemeCombo = null;
-        internal TextBlock ShortcutHint = null, PageTitleText = null;
+        internal ComboBox LanguageCombo = null, ThemeCombo = null;
+        internal TextBlock LanguageHint = null, ShortcutHint = null, PageTitleText = null;
         internal RadioButton NavGeneral = null, NavKeys = null;
         internal ScrollViewer GeneralPage = null, KeysPage = null;
         internal Border SidebarBorder = null;

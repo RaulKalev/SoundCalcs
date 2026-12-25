@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Linq;
 using SoundCalcs.Compute;
 using SoundCalcs.Domain;
+using SoundCalcs.UI.Language;
 using SoundCalcs.Report;
 
 namespace SoundCalcs.UI.ViewModels
@@ -288,7 +289,7 @@ namespace SoundCalcs.UI.ViewModels
                 data.TypeKey = key;
                 choices.Add(new SpeakerChoice
                 {
-                    Name = e.Name + " (library)", Detail = Describe(data), IsBuiltIn = e.IsBuiltIn, LibraryName = e.Name,
+                    Name = e.Name + UiText.T(" (library)"), Detail = Describe(data), IsBuiltIn = e.IsBuiltIn, LibraryName = e.Name,
                     Speaker = new SpeakerTypeGroup { TypeKey = key, FamilyName = LibraryFamily, TypeName = e.Name, Mapping = data }
                 });
             }

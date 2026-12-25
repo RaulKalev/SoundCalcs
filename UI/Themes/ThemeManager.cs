@@ -22,6 +22,8 @@ namespace SoundCalcs.UI
         public double PanelWidth { get; set; } = 520;
         /// <summary>The keyboard shortcuts the user changed, by action (<see cref="Shortcuts.ShortcutMap"/>).</summary>
         public Dictionary<string, string> Shortcuts { get; set; }
+        /// <summary>The window's language, "et" or "en"; null until the user chooses one (<see cref="Language.UiText.Chosen"/>).</summary>
+        public string Language { get; set; }
     }
 
     /// <summary>

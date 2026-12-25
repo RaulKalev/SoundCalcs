@@ -5,6 +5,7 @@ using Autodesk.Revit.DB;
 using SoundCalcs.Domain;
 using SoundCalcs.IO;
 using SoundCalcs.Report;
+using SoundCalcs.UI.Language;
 using SoundCalcs.Visualization;
 
 namespace SoundCalcs.UI.ViewModels
@@ -77,10 +78,10 @@ namespace SoundCalcs.UI.ViewModels
             {
                 PlanView view = CompareView;
                 if (HasResults)
-                    _pictures = view == PlanView.Difference ? (PlanPicture.OfDifference(_lastInput, _comparison, _selectedVisualizationMode), null)
-                        : view == PlanView.ThisArea ? (MakePicture(EnglishTexts), null)
-                        : ShowsCriteria ? PlanPicture.CriteriaSideBySide(_lastInput, _comparison, _roomResults.Assessments, _project?.Criteria, EnglishTexts)
-                        : PlanPicture.SideBySide(_lastInput, _comparison, _selectedVisualizationMode, SplThreshold, EnglishTexts);
+                    _pictures = view == PlanView.Difference ? (PlanPicture.OfDifference(_lastInput, _comparison, _selectedVisualizationMode, UiText.ReportWords), null)
+                        : view == PlanView.ThisArea ? (MakePicture(UiText.ReportWords), null)
+                        : ShowsCriteria ? PlanPicture.CriteriaSideBySide(_lastInput, _comparison, _roomResults.Assessments, _project?.Criteria, UiText.ReportWords)
+                        : PlanPicture.SideBySide(_lastInput, _comparison, _selectedVisualizationMode, SplThreshold, UiText.ReportWords);
             }
             catch (Exception ex)
             {
@@ -89,8 +90,6 @@ namespace SoundCalcs.UI.ViewModels
             _picturesAreCurrent = true;
             return _pictures;
         }
-
-        private static readonly ReportText EnglishTexts = new ReportText(ReportLanguage.English);
 
         private double? SplThreshold => UseMinSplThreshold && !_errors.ContainsKey(nameof(MinSplThreshold)) ? MinSplThreshold : (double?)null;
 

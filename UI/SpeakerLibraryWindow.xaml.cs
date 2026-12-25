@@ -10,6 +10,7 @@ using System.Windows.Media;
 using SkiaSharp;
 using SkiaSharp.Views.Desktop;
 using SoundCalcs.Report.Pdf;
+using SoundCalcs.UI.Language;
 using SoundCalcs.UI.ViewModels;
 using SoundCalcs.Visualization;
 
@@ -77,7 +78,7 @@ namespace SoundCalcs.UI
 
         private void ChooseFolder_Click(object sender, RoutedEventArgs e)
         {
-            using (var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = "Folder your team shares for the speaker library", ShowNewFolderButton = true })
+            using (var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = UiText.T("Folder your team shares for the speaker library"), ShowNewFolderButton = true })
             {
                 if (_vm.IsShared && Directory.Exists(_vm.Folder)) dialog.SelectedPath = _vm.Folder;
                 if (dialog.ShowDialog(new DialogOwner(this)) == System.Windows.Forms.DialogResult.OK) _vm.SetFolder(dialog.SelectedPath);
@@ -94,7 +95,7 @@ namespace SoundCalcs.UI
 
         private void Picture_Click(object sender, RoutedEventArgs e)
         {
-            var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Picture of " + _vm.Selected?.Name, Filter = IO.SpeakerPictures.DialogFilter, CheckFileExists = true };
+            var dialog = new Microsoft.Win32.OpenFileDialog { Title = UiText.T("Picture of {0}", _vm.Selected?.Name), Filter = UiText.T(IO.SpeakerPictures.DialogFilter), CheckFileExists = true };
             if (dialog.ShowDialog(this) == true) _vm.SetPicture(dialog.FileName);
         }
 
@@ -106,13 +107,13 @@ namespace SoundCalcs.UI
 
         private void Import_Click(object sender, RoutedEventArgs e)
         {
-            var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Import speakers", Filter = LibraryFilter, CheckFileExists = true };
+            var dialog = new Microsoft.Win32.OpenFileDialog { Title = UiText.T("Import speakers"), Filter = UiText.T(LibraryFilter), CheckFileExists = true };
             if (dialog.ShowDialog(this) == true) _vm.Import(dialog.FileName);
         }
 
         private void Export_Click(object sender, RoutedEventArgs e)
         {
-            var dialog = new Microsoft.Win32.SaveFileDialog { Title = "Export your speakers", Filter = LibraryFilter, FileName = "SoundCalcs speakers.json" };
+            var dialog = new Microsoft.Win32.SaveFileDialog { Title = UiText.T("Export your speakers"), Filter = UiText.T(LibraryFilter), FileName = "SoundCalcs speakers.json" };
             if (dialog.ShowDialog(this) == true) _vm.Export(dialog.FileName);
         }
 
@@ -152,7 +153,7 @@ namespace SoundCalcs.UI
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "Directivity file (polar table)", Filter = "CSV files (*.csv;*.txt)|*.csv;*.txt|All files (*.*)|*.*", CheckFileExists = true
+                Title = UiText.T("Directivity file (polar table)"), Filter = UiText.T("CSV files (*.csv;*.txt)|*.csv;*.txt|All files (*.*)|*.*"), CheckFileExists = true
             };
             if (_vm.Draft != null && dialog.ShowDialog(this) == true) _vm.Draft.DirectivityFilePath = dialog.FileName;
         }

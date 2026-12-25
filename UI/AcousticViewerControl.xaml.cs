@@ -12,6 +12,7 @@ using SkiaSharp.Views.Desktop;
 using SkiaSharp.Views.WPF;
 using SoundCalcs.Domain;
 using SoundCalcs.Report;
+using SoundCalcs.UI.Language;
 using SoundCalcs.UI.ViewModels;
 using SoundCalcs.Visualization;
 
@@ -661,7 +662,7 @@ namespace SoundCalcs.UI
         void OnPaintSurface(object sender, SKPaintSurfaceEventArgs e)
         {
             SKCanvas canvas = e.Surface.Canvas;
-            LegendPainter legend = _painter == null ? null : new LegendPainter(Picture, Shown, null, new[] { string.Format(LegendTexts.PointsEvery, Picture.Spacing) })
+            LegendPainter legend = _painter == null ? null : new LegendPainter(Picture, Shown, null, new[] { string.Format(UiText.ReportWords.PointsEvery, Picture.Spacing) })
                 { Panel = LegendBg.WithAlpha(Math.Max(LegendBg.Alpha, (byte)0xF2)), Text = TextBright, Dim = TextMid };
             _legendSize = legend == null ? SKSize.Empty : legend.Measure(PixelScale);
             LayoutPanes(e.Info.Width, e.Info.Height);
@@ -729,8 +730,6 @@ namespace SoundCalcs.UI
             DrawCaption(canvas, other);
             canvas.Restore();
         }
-
-        static readonly ReportText LegendTexts = new ReportText(ReportLanguage.English);
 
         void InWorld(SKCanvas canvas, Action draw)
         {
@@ -857,7 +856,7 @@ namespace SoundCalcs.UI
 
             string text = _rotatingSpk != null
                 ? $"{(Math.Atan2(s.FacingDirection.Y, s.FacingDirection.X) * 180.0 / Math.PI + 360.0) % 360.0:F0}°"
-                : "Drag to aim";
+                : UiText.T("Drag to aim");
             float sx =  (float)s.Position.X * _zoom + _panX;
             float sy = -(float)s.Position.Y * _zoom + _panY;
             float r  = SpeakerRadius * 1.7f;
@@ -883,7 +882,7 @@ namespace SoundCalcs.UI
         {
             PlanView view = ActiveView;
             if (view == PlanView.ThisArea) return;
-            string text = view == PlanView.Difference ? $"Change from {Comparison.OtherName} to {Comparison.Name}"
+            string text = view == PlanView.Difference ? string.Format(UiText.T("Change from {0} to {1}"), Comparison.OtherName, Comparison.Name)
                 : other ? Comparison.OtherName : Comparison.Name;
 
             float scale = PixelScale;
@@ -1183,9 +1182,9 @@ namespace SoundCalcs.UI
         {
             if (TryFindResource(_probeMode ? "ViewerTool.Active" : "ViewerTool") is Style style)
                 ProbeBtn.Style = style;
-            ProbeBtn.ToolTip = _probeMode
+            ProbeBtn.ToolTip = UiText.T(_probeMode
                 ? "Probe is on: click the plan to pin a reading. Click here to turn it off."
-                : "Probe: click the plan to pin a reading";
+                : "Probe: click the plan to pin a reading");
         }
 
         void ClearPinsBtn_Click(object sender, RoutedEventArgs e)
@@ -1308,24 +1307,24 @@ namespace SoundCalcs.UI
             WallLineGroup g = _selWall.GetGroup();
             WallTypeInfo type = g.WallType ?? WallTypeCatalog.Default;
 
-            WallCardTitle.Text = string.IsNullOrWhiteSpace(g.LineStyleName) ? "Wall" : g.LineStyleName;
+            WallCardTitle.Text = string.IsNullOrWhiteSpace(g.LineStyleName) ? UiText.T("Wall") : g.LineStyleName;
             WallCardTitle.ToolTip = WallCardTitle.Text;
-            WallCardSubtitle.Text = g.NeedsCheck ? "Wall type guessed" : "Wall type";
-            WallCardType.Text = type.DisplayName;
-            WallCardStc.Text = g.RatingText + (g.HasOwnInsulation ? " (your values)" : "");
-            WallCardSurface.Text = HeatmapMath.WallSurfaceLabel(type.Surface);
-            WallCardHeight.Text = g.HeightM > 0 ? FormattableString.Invariant($"{g.HeightM:F2} m (low wall)") : "Full height";
+            WallCardSubtitle.Text = UiText.T(g.NeedsCheck ? "Wall type guessed" : "Wall type");
+            WallCardType.Text = UiText.T(type.DisplayName);
+            WallCardStc.Text = UiText.T(g.RatingText + (g.HasOwnInsulation ? " (your values)" : ""));
+            WallCardSurface.Text = UiText.T(HeatmapMath.WallSurfaceLabel(type.Surface));
+            WallCardHeight.Text = UiText.T(g.HeightM > 0 ? FormattableString.Invariant($"{g.HeightM:F2} m (low wall)") : "Full height");
 
             if (_selSeg != null)
             {
                 string thick = _selSeg.ThicknessM > 0 ? $"{_selSeg.ThicknessM * 1000.0:F0} mm thick" : "thickness not set";
-                WallCardSegment.Text = FormattableString.Invariant($"{_selSeg.Length:F2} m long · {thick}");
+                WallCardSegment.Text = UiText.T(FormattableString.Invariant($"{_selSeg.Length:F2} m long · {thick}"));
             }
             else WallCardSegment.Text = "—";
 
             int count = g.Segments.Count > 0 ? g.Segments.Count : g.SegmentCount;
             double total = g.TotalLengthM > 0 ? g.TotalLengthM : g.Segments.Sum(s => s.Length);
-            WallCardGroup.Text = FormattableString.Invariant($"{count} segment{(count == 1 ? "" : "s")} · {total:F1} m");
+            WallCardGroup.Text = UiText.T(FormattableString.Invariant($"{count} segment{(count == 1 ? "" : "s")} · {total:F1} m"));
         }
 
         // Keeps the card beside the clicked point (flipped to stay inside the viewer); hidden while that point is
@@ -1427,12 +1426,12 @@ namespace SoundCalcs.UI
                 float sx =  p.WorldX * _zoom + _panX;
                 float sy = -p.WorldY * _zoom + _panY;
 
-                string header = $"Pin {p.Index}";
+                string header = UiText.T("Pin {0}", p.Index);
                 ReceiverResult here = p.Result, there = ActiveView == PlanView.ThisArea ? null : Comparison.OtherAt[p.ResultIndex];
                 string l1, l2;
                 if (otherPane && there == null)
                 {
-                    l1 = "No value here";
+                    l1 = UiText.T("No value here");
                     l2 = "";
                 }
                 else if (ActiveView == PlanView.Difference && there != null)

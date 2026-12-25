@@ -164,15 +164,18 @@ namespace SoundCalcs.Domain
         }
 
         /// <summary>"Area 1 (suggested)", then "Area 1 (suggested 2)": also when the area is a suggested one itself.</summary>
-        public string SuggestedAreaName(string areaName) => FreeName(areaName, "suggested");
+        /// <param name="word">"suggested" in the user's language.</param>
+        public string SuggestedAreaName(string areaName, string word = "suggested") => FreeName(areaName, word, "suggested");
 
         /// <summary>"Area 1 (copy)", then "Area 1 (copy 2)": also when the area is a copy itself.</summary>
-        public string CopyAreaName(string areaName) => FreeName(areaName, "copy");
+        /// <param name="word">"copy" in the user's language.</param>
+        public string CopyAreaName(string areaName, string word = "copy") => FreeName(areaName, word, "copy");
 
         /// <summary>The area's name with what it is behind it, and the lowest number that no other area has.</summary>
-        private string FreeName(string areaName, string what)
+        private string FreeName(string areaName, string what, string english)
         {
-            string stem = System.Text.RegularExpressions.Regex.Replace(areaName ?? "", @" \(" + what + @"( \d+)?\)$", "");
+            string stem = System.Text.RegularExpressions.Regex.Replace(areaName ?? "",
+                @" \((" + System.Text.RegularExpressions.Regex.Escape(what) + "|" + english + @")( \d+)?\)$", "");
             for (int n = 1; ; n++)
             {
                 string name = stem + " (" + what + (n == 1 ? "" : " " + n.ToString(CultureInfo.InvariantCulture)) + ")";

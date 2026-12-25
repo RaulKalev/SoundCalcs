@@ -25,11 +25,14 @@ namespace SoundCalcs.Report
         readonly SpeakerSheet _sheet;
         readonly string _words, _letters;
 
-        public SpeakerLibraryItem(SpeakerLibraryEntry entry)
+        /// <param name="translate">Gives the window's words for the English ones, so that both are found; null = English only.</param>
+        public SpeakerLibraryItem(SpeakerLibraryEntry entry, Func<string, string> translate = null)
         {
             Entry = entry;
             _sheet = entry.SheetOrData;
-            _words = string.Join(" ", entry.Name, entry.Manufacturer, entry.Model, string.Join(" ", entry.Codes ?? new string[0]), _sheet.Description, KindText, MountingText, _sheet.Protection, En54 ? VoiceAlarm : "").ToLowerInvariant();
+            var what = new[] { _sheet.Description, KindText, MountingText };
+            IEnumerable<string> said = translate == null ? what : what.Concat(what.Select(translate));
+            _words = string.Join(" ", entry.Name, entry.Manufacturer, entry.Model, string.Join(" ", entry.Codes ?? new string[0]), string.Join(" ", said), _sheet.Protection, En54 ? VoiceAlarm : "").ToLowerInvariant();
             _letters = Letters(_words);
         }
 

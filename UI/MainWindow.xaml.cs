@@ -1,11 +1,13 @@
 using System;
 using System.ComponentModel;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using Autodesk.Revit.UI;
+using SoundCalcs.UI.Language;
 using SoundCalcs.UI.Shortcuts;
 using SoundCalcs.UI.ViewModels;
 using TextBox = System.Windows.Controls.TextBox;
@@ -36,6 +38,8 @@ namespace SoundCalcs.UI
         {
             _theme = new ThemeManager(this);
             var prefs = _theme.Preferences;
+            // Before the XAML is read, which asks for its texts
+            UiText.Language = UiText.Chosen(prefs.Language, CultureInfo.CurrentCulture, CultureInfo.InstalledUICulture);
             _shortcuts = new ShortcutMap(prefs.Shortcuts);
             ShortcutTip.Map = _shortcuts;                        // the XAML's tooltips show the keys
             InitializeComponent();
@@ -122,8 +126,8 @@ namespace SoundCalcs.UI
             ResultsPage.Visibility = page == SoundCalcsPage.Results ? Visibility.Visible : Visibility.Collapsed;
 
             NavButton(page).IsChecked = true;
-            PageTitleText.Text = page.ToString();
-            PageSubtitleText.Text = PageSubtitle(page);
+            PageTitleText.Text = UiText.T(page.ToString());
+            PageSubtitleText.Text = UiText.T(PageSubtitle(page));
             AcousticViewer.ShowsListedWall = page == SoundCalcsPage.Model;
             ShowNextStep();
         }
@@ -133,7 +137,7 @@ namespace SoundCalcs.UI
         {
             NextBar.Visibility = _page < SoundCalcsPage.Run ? Visibility.Visible : Visibility.Collapsed;
             if (_page >= SoundCalcsPage.Run) return;
-            NextText.Text = $"Continue to {_page + 1}";
+            NextText.Text = UiText.T("Continue to {0}", (_page + 1).ToString());
             NextButton.SetBinding(TagProperty, $"{_page}Step.{nameof(SoundCalcs.Domain.StepStatus.IsReady)}");
         }
 
@@ -269,8 +273,9 @@ namespace SoundCalcs.UI
             Thickness frame = SystemParameters.WindowResizeBorderThickness;
             RootGrid.Margin = maximized ? new Thickness(frame.Left + 4, frame.Top + 4, frame.Right + 4, frame.Bottom + 4) : new Thickness(0);
             MaximizeIcon.Kind = maximized ? MaterialDesignThemes.Wpf.PackIconKind.WindowRestore : MaterialDesignThemes.Wpf.PackIconKind.WindowMaximize;
-            MaximizeButton.ToolTip = maximized ? "Restore down" : "Maximize";
-            System.Windows.Automation.AutomationProperties.SetName(MaximizeButton, maximized ? "Restore down" : "Maximize");
+            string name = UiText.T(maximized ? "Restore down" : "Maximize");
+            MaximizeButton.ToolTip = name;
+            System.Windows.Automation.AutomationProperties.SetName(MaximizeButton, name);
         }
 
         private void Splitter_DragCompleted(object sender, DragCompletedEventArgs e)
@@ -293,7 +298,21 @@ namespace SoundCalcs.UI
             if (binding?.IsDirty == true) binding.UpdateSource();      // an untouched field may show a rounded value
         }
 
-        private void ShowSettings() => new SettingsWindow(_theme, _shortcuts) { Owner = this }.ShowDialog();
+        internal void ShowSettings() => new SettingsWindow(_theme, _shortcuts, ChangeLanguage) { Owner = this }.ShowDialog();
+
+        /// <summary>Closes the window and opens it again, from Revit's API context; the command that opens it gives the way.</summary>
+        internal Action Reopen { get; set; }
+
+        /// <summary>The texts are read as the window is made, so another language needs a new window. Returns why not, or null.</summary>
+        private string ChangeLanguage(UiLanguage language)
+        {
+            if (!_vm.CanEditAreas || Reopen == null) return "A calculation is running. The language can be changed when it has ended.";
+            CommitField();
+            _theme.Preferences.Language = UiText.Code(language);
+            _theme.Save();
+            _vm.ReopenWindow(Reopen);
+            return null;
+        }
 
         // ------------------------------------------------------------------ keyboard
 
@@ -359,8 +378,8 @@ namespace SoundCalcs.UI
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "Original IFC file of the linked model",
-                Filter = "IFC files (*.ifc)|*.ifc",
+                Title = UiText.T("Original IFC file of the linked model"),
+                Filter = UiText.T("IFC files (*.ifc)|*.ifc"),
                 CheckFileExists = true
             };
             var row = (sender as FrameworkElement)?.DataContext as WallModelRowViewModel;
@@ -419,8 +438,8 @@ namespace SoundCalcs.UI
         {
             if (_busy) return;   // the wait below lets keys through
             _busy = true;
-            BusyText.Text = what;
-            BusyHint.Text = hint;
+            BusyText.Text = UiText.T(what);
+            BusyHint.Text = UiText.T(hint);
             BusyCover.Visibility = Visibility.Visible;
             Mouse.OverrideCursor = Cursors.Wait;
             try
@@ -510,8 +529,8 @@ namespace SoundCalcs.UI
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "Directivity data (polar table)",
-                Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
+                Title = UiText.T("Directivity data (polar table)"),
+                Filter = UiText.T("CSV files (*.csv)|*.csv|All files (*.*)|*.*"),
                 CheckFileExists = true
             };
             if (dialog.ShowDialog(this) == true) _vm.SetDirectivityFile(dialog.FileName);

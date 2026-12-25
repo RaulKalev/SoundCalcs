@@ -120,7 +120,7 @@ namespace SoundCalcs.Visualization
             bool hides = minSpl.HasValue && (mode == VisualizationMode.SPL || mode == VisualizationMode.SPL_A);
             double[] shown = hides ? values.Select((v, i) => output.Results[i].SplDb >= minSpl.Value ? v : double.NaN).ToArray() : values;
             var p = new PlanPicture { Mode = mode, Colours = colours, Title = ReportText.ModeShort(mode) };
-            p.Add(input, output, shown, p.Colours, room, v => ReportText.Format(mode, v));
+            p.Add(input, output, shown, p.Colours, room, v => ReportText.Format(mode, v), text);
             foreach (PlanSurface s in p.Surfaces)
             {
                 string low = ReportText.Format(mode, s.Min), high = ReportText.Format(mode, s.Max);
@@ -166,19 +166,19 @@ namespace SoundCalcs.Visualization
         }
 
         /// <summary>
-        /// What changed from the other layout to this one, at this one's points; nothing is drawn where the other has no value. In
-        /// English, like the window it is for.
+        /// What changed from the other layout to this one, at this one's points; nothing is drawn where the other has no value.
         /// </summary>
-        public static PlanPicture OfDifference(AcousticJobInput input, AreaComparison c, VisualizationMode mode)
+        public static PlanPicture OfDifference(AcousticJobInput input, AreaComparison c, VisualizationMode mode, ReportText text = null)
         {
+            text = text ?? new ReportText(ReportLanguage.English);
             double[] differences = c.Differences(mode);
-            var p = new PlanPicture { Mode = mode, Colours = ColourBands.OfDifference(mode, differences), Title = "Change, " + ReportText.ModeShort(mode) };
+            var p = new PlanPicture { Mode = mode, Colours = ColourBands.OfDifference(mode, differences), Title = text.Change + ", " + ReportText.ModeShort(mode) };
             string Signed(double v) => HeatmapMath.SignedLabel(v, mode).Replace(" dB", "");
-            p.Add(input, c.Output, differences, p.Colours, null, Signed);
+            p.Add(input, c.Output, differences, p.Colours, null, Signed, text);
             foreach (PlanSurface s in p.Surfaces)
             {
                 string low = Signed(s.Min), high = HeatmapMath.SignedLabel(s.Max, mode);
-                s.Notes.Add(low == Signed(s.Max) ? high : low + " to " + high);
+                s.Notes.Add(low == Signed(s.Max) ? high : low + text.To + high);
             }
             p.Paint(s => p.Colours);
             // Also grey, so it is said what counts as no change
@@ -212,7 +212,7 @@ namespace SoundCalcs.Visualization
                 o == RoomOutcome.Fail ? new[] { MissColour, FailColour } : o == RoomOutcome.Pass ? new[] { AllowedMissColour, PassColour } : new[] { NotAssessedColour, NotAssessedColour });
 
             var p = new PlanPicture { IsCriteria = true, Title = text.CriteriaPicture, Colours = Bands(RoomOutcome.Fail) };
-            p.Add(input, output, values, p.Colours, null, v => "");
+            p.Add(input, output, values, p.Colours, null, v => "", text);
             foreach (PlanSurface s in p.Surfaces)
             {
                 byRoom.TryGetValue(s.Room, out RoomAssessment a);
@@ -242,7 +242,7 @@ namespace SoundCalcs.Visualization
 
         // ------------------------------------------------------------------ the rooms
 
-        void Add(AcousticJobInput input, AcousticJobOutput output, double[] values, ColourBands colours, int? only, Func<double, string> valueText)
+        void Add(AcousticJobInput input, AcousticJobOutput output, double[] values, ColourBands colours, int? only, Func<double, string> valueText, ReportText text)
         {
             if (output?.Results == null || output.Results.Count == 0) return;
             Spacing = HeatmapMath.ViewerGridSpacing(output.Results);
@@ -259,7 +259,7 @@ namespace SoundCalcs.Visualization
                 s.Room = g.Key;
                 if (room != null)
                 {
-                    s.Name = PlanFigureBuilder.RoomDisplayName(room.Name);
+                    s.Name = PlanFigureBuilder.RoomDisplayName(room.Name, text);
                     s.NameAt.Add(PlanFigureBuilder.LabelPoint(room, output, g.Key));
                     s.NameAt.AddRange(room.InteriorPoints(6));
                 }

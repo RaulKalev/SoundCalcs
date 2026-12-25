@@ -2,9 +2,10 @@
     x:Class="SoundCalcs.UI.SettingsWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:t="clr-namespace:SoundCalcs.UI.Language"
     xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
     xmlns:ui="clr-namespace:SoundCalcs.UI"
-    Title="Settings"
+    Title="{t:T 'Settings'}"
     Width="860"
     Height="560"
     MinWidth="700"
@@ -63,7 +64,7 @@
                             Kind="CogOutline" />
                     </Border>
                     <StackPanel Margin="20,0,0,0" VerticalAlignment="Center">
-                        <TextBlock FontWeight="SemiBold" Text="Settings" />
+                        <TextBlock FontWeight="SemiBold" Text="{t:T 'Settings'}" />
                         <TextBlock
                             FontSize="{StaticResource FontSize.Caption}"
                             Foreground="{DynamicResource Text.Tertiary}"
@@ -72,31 +73,31 @@
                 </StackPanel>
                 <StackPanel
                     Margin="0,6,0,0"
-                    AutomationProperties.Name="Pages"
+                    AutomationProperties.Name="{t:T 'Pages'}"
                     DockPanel.Dock="Top"
                     KeyboardNavigation.DirectionalNavigation="Cycle"
                     KeyboardNavigation.TabNavigation="Once">
                     <RadioButton
                         x:Name="NavGeneral"
-                        AutomationProperties.Name="General"
+                        AutomationProperties.Name="{t:T 'General'}"
                         Checked="Nav_Checked"
                         GroupName="SettingsNav"
                         IsChecked="True"
                         Style="{StaticResource SidebarItem}">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="TuneVariant" Style="{StaticResource SidebarIcon}" />
-                            <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" Text="General" />
+                            <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" Text="{t:T 'General'}" />
                         </StackPanel>
                     </RadioButton>
                     <RadioButton
                         x:Name="NavKeys"
-                        AutomationProperties.Name="Keyboard shortcuts"
+                        AutomationProperties.Name="{t:T 'Keyboard shortcuts'}"
                         Checked="Nav_Checked"
                         GroupName="SettingsNav"
                         Style="{StaticResource SidebarItem}">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="KeyboardOutline" Style="{StaticResource SidebarIcon}" />
-                            <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" Text="Keyboard shortcuts" />
+                            <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" Text="{t:T 'Keyboard shortcuts'}" />
                         </StackPanel>
                     </RadioButton>
                 </StackPanel>
@@ -115,7 +116,7 @@
                 Margin="24,0,104,0"
                 VerticalAlignment="Center"
                 Style="{StaticResource Type.Title}"
-                Text="General"
+                Text="{t:T 'General'}"
                 TextTrimming="CharacterEllipsis" />
             <Grid Grid.Row="1" Margin="24,6,14,0">
                 <ScrollViewer
@@ -124,23 +125,46 @@
                     Style="{StaticResource PageScroll}">
                     <StackPanel Margin="0,0,0,16">
                         <Border Padding="0,2" Style="{StaticResource Card}">
-                            <DockPanel Style="{StaticResource SettingRow}">
-                                <ComboBox
-                                    x:Name="ThemeCombo"
-                                    Width="180"
-                                    VerticalAlignment="Center"
-                                    AutomationProperties.Name="Appearance"
-                                    DockPanel.Dock="Right"
-                                    SelectionChanged="Theme_Changed"
-                                    Style="{StaticResource Input.Combo}">
-                                    <ComboBoxItem Content="Dark appearance" />
-                                    <ComboBoxItem Content="Light appearance" />
-                                </ComboBox>
-                                <StackPanel Style="{StaticResource SettingText}">
-                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Appearance" />
-                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="Every SoundCalcs window. The PDF report always has white pages" />
-                                </StackPanel>
-                            </DockPanel>
+                            <StackPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <ComboBox
+                                        x:Name="LanguageCombo"
+                                        Width="180"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{t:T 'Language'}"
+                                        DockPanel.Dock="Right"
+                                        SelectionChanged="Language_Changed"
+                                        Style="{StaticResource Input.Combo}">
+                                        <ComboBoxItem Content="English" Tag="en" />
+                                        <ComboBoxItem Content="Eesti" Tag="et" />
+                                    </ComboBox>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Language'}" />
+                                        <TextBlock
+                                            x:Name="LanguageHint"
+                                            AutomationProperties.LiveSetting="Polite"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="{t:T 'The window opens again in the new language. The report has its own language choice'}" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <ComboBox
+                                        x:Name="ThemeCombo"
+                                        Width="180"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{t:T 'Appearance'}"
+                                        DockPanel.Dock="Right"
+                                        SelectionChanged="Theme_Changed"
+                                        Style="{StaticResource Input.Combo}">
+                                        <ComboBoxItem Content="{t:T 'Dark appearance'}" />
+                                        <ComboBoxItem Content="{t:T 'Light appearance'}" />
+                                    </ComboBox>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Appearance'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Every SoundCalcs window. The PDF report always has white pages'}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </StackPanel>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
@@ -155,15 +179,15 @@
                                 x:Name="ResetAllButton"
                                 VerticalAlignment="Center"
                                 Click="ResetAll_Click"
-                                Content="Restore all"
+                                Content="{t:T 'Restore all'}"
                                 DockPanel.Dock="Right"
                                 Style="{StaticResource Button.Plain}"
-                                ToolTip="Back to the standard keys everywhere" />
+                                ToolTip="{t:T 'Back to the standard keys everywhere'}" />
                             <TextBlock
                                 Margin="4,0,12,0"
                                 VerticalAlignment="Center"
                                 Style="{StaticResource Type.Secondary}"
-                                Text="Click the keys of an action to change them."
+                                Text="{t:T 'Click the keys of an action to change them.'}"
                                 TextWrapping="Wrap" />
                         </DockPanel>
                         <Border Padding="0,2" Style="{StaticResource Card}">

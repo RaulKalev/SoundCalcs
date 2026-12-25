@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using SoundCalcs.Domain;
+using SoundCalcs.UI.Language;
 using SoundCalcs.IO;
 using SoundCalcs.Report;
 
@@ -201,7 +202,7 @@ namespace SoundCalcs.UI.ViewModels
         /// <summary>Lists the library again with <paramref name="choose"/> chosen, whatever was searched for.</summary>
         private void Show(string choose)
         {
-            _all = _main.SpeakerLibraryEntries.Select(e => new SpeakerLibraryItem(e)).OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            _all = _main.SpeakerLibraryEntries.Select(e => new SpeakerLibraryItem(e, UiText.T)).OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
             Manufacturers = new[] { AllMakers }.Concat(_all.Select(i => i.Manufacturer).Where(m => m.Length > 0)
                 .GroupBy(m => m, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).OrderBy(m => m, StringComparer.CurrentCultureIgnoreCase)).ToList();
             Kinds = new[] { AllKinds }.Concat(_all.Where(i => i.Kind != SpeakerKind.Unknown).OrderBy(i => i.Kind).Select(i => i.KindText).Distinct()).ToList();

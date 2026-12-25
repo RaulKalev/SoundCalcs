@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 using SoundCalcs.Domain;
+using SoundCalcs.UI.Language;
 
 namespace SoundCalcs.UI.ViewModels
 {
@@ -40,7 +41,7 @@ namespace SoundCalcs.UI.ViewModels
         /// <summary>The room as the calculation sees it, with its height worked out.</summary>
         public RoomPolygon Room { get; private set; }
 
-        public string RoomName => Report.PlanFigureBuilder.RoomDisplayName(Room.Name);
+        public string RoomName => Report.PlanFigureBuilder.RoomDisplayName(Room.Name, UiText.ReportWords);
         public string FloorAreaText => Room.EffectiveAreaM2.ToString("F0", CultureInfo.InvariantCulture) + " m²";
 
         /// <summary>The height the calculation uses; typing one replaces it, clearing the cell goes back to automatic.</summary>
