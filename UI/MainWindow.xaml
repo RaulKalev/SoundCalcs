@@ -1720,7 +1720,7 @@
                                         Style="{StaticResource Input.Combo}"
                                         ToolTip="{t:T 'Floor finish: sets how much sound the floor reflects and absorbs'}" />
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Floor'}" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Floor finish'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -1736,7 +1736,7 @@
                                         Style="{StaticResource Input.Combo}"
                                         ToolTip="{t:T 'Ceiling finish: sets how much sound the ceiling reflects and absorbs'}" />
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Ceiling'}" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Ceiling finish'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -1832,7 +1832,7 @@
                                                         Width="66"
                                                         Binding="{Binding FloorAreaText, Mode=OneWay}"
                                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                                        Header="{t:T 'Area'}"
+                                                        Header="{t:T 'Size'}"
                                                         IsReadOnly="True" />
                                                     <DataGridTextColumn
                                                         Width="82"

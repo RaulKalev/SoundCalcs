@@ -95,6 +95,7 @@ namespace SoundCalcs.Report
             if (name == "Boundary" || name == "Whole area") return text?.WholeFloor ?? "Whole area";
             int k = name.IndexOf(" – ", StringComparison.Ordinal);
             if (k > 0 && k + 3 < name.Length) name = name.Substring(k + 3);
+            if (text != null && name == "Open area") return text.OpenArea;
             return text != null && Numbered.IsMatch(name) ? text.Room + name.Substring(4) : name;
         }
 

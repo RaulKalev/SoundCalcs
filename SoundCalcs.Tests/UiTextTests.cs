@@ -60,6 +60,10 @@ namespace SoundCalcs.Tests
         [InlineData("Pair of wall loudspeakers with a built-in amplifier and Bluetooth, two-way, 5\u00a0inch, 25\u00a0W each",
             "Sisseehitatud võimendi ja Bluetoothiga seinakõlarite paar, kaheribaline, 5\u00a0tolli, kumbki 25\u00a0W")]
         [InlineData("Ceiling loudspeaker, two-way, 4\u00a0inch, 30\u00a0W (also at 8\u00a0Ω, 100\u00a0W programme)", "Laekõlar, kaheribaline, 4\u00a0tolli, 30\u00a0W (ka takistusel 8\u00a0Ω, 100\u00a0W programmivõimsus)")]
+        [InlineData("Ceiling cone, measured coverage, 101.3 dB at 1 m (6 W)", "Laekõlari koonus, mõõdetud kattenurk, 101.3 dB 1 m kaugusel (6 W)")]
+        // The time of a calculation
+        [InlineData("Calculated 25 Dec 18:37, quick preview", "Arvutatud 25. dets 18:37, kiire eelvaade")]
+        [InlineData("2 areas loaded from the model (stored 3 May 2026 09:05 by Mari).", "Mudelist laaditi 2 ala (salvestas Mari, 3. mai 2026 09:05).")]
         // The report's own words
         [InlineData("STI at every point: 0.42, target ≥ 0.50", "STI igas punktis: 0.42, nõue ≥ 0.50")]
         // What nobody translated stays
@@ -91,6 +95,7 @@ namespace SoundCalcs.Tests
         [InlineData("Boundary (open)", "Kogu ala")]
         [InlineData("Room 3", "Ruum 3")]
         [InlineData("Whole area", "Kogu ala")]
+        [InlineData("Boundary – Open area", "Avatud ala")]
         [InlineData("Boundary – Speakers (enclosed)", "Speakers")]
         [InlineData("Room 3 old", "Room 3 old")]
         public void RoomNames(string name, string shown)

@@ -494,7 +494,7 @@
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Text="{Binding Name, Mode=OneWay}" TextAlignment="Left" />
+                                                <TextBlock Text="{Binding Name, Mode=OneWay, Converter={StaticResource Tr}}" TextAlignment="Left" />
                                                 <TextBlock Grid.Column="1" Text="{Binding Values[0], Mode=OneWay}" />
                                                 <TextBlock Grid.Column="2" Text="{Binding Values[1], Mode=OneWay}" />
                                                 <TextBlock Grid.Column="3" Text="{Binding Values[2], Mode=OneWay}" />

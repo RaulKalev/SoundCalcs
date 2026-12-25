@@ -136,6 +136,11 @@ namespace SoundCalcs.UI.Language
             };
         }
 
+        // "25 Dec 18:37" and "25 Dec 2026 18:37", as the window writes the time of a calculation
+        private static readonly string[] EnglishMonths = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" },
+            Months = { "jaan", "veebr", "märts", "apr", "mai", "juuni", "juuli", "aug", "sept", "okt", "nov", "dets" };
+        private static readonly Regex Day = new Regex(@"^(\d{1,2}) (" + string.Join("|", EnglishMonths) + @")((?: \d{4})?(?: \d{2}:\d{2})?)$", RegexOptions.CultureInvariant);
+
         /// <summary>The translation, or null when nothing of the text is known.</summary>
         private static string Find(string text, int depth)
         {
@@ -153,6 +158,7 @@ namespace SoundCalcs.UI.Language
         private static string FindCore(string text, int depth)
         {
             if (Texts.Value.TryGetValue(text, out string whole)) return whole;
+            if (Day.Match(text) is Match day && day.Success) return day.Groups[1].Value + ". " + Months[Array.IndexOf(EnglishMonths, day.Groups[2].Value)] + day.Groups[3].Value;
             if (text.IndexOf('\n') >= 0) return InParts(text, "\n", depth);
             return ByPattern(text, depth, true) ?? InSentences(text, depth) ?? InParts(text, " · ", depth, true) ?? ByPattern(text, depth, letters: Telling) ?? InParts(text, ", ", depth, true) ??
                 ByPattern(text, depth) ?? InParts(text, ". ", depth) ?? InParts(text, "; ", depth) ?? InParts(text, " · ", depth) ?? InParts(text, ", ", depth);

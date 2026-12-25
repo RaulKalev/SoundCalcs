@@ -32,7 +32,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   that is no fault. The marks come from the Run checklist (`RunPreflight.StatusOf`), so the two always agree. Run shows
   the progress while an analysis runs, then whether the shown area's results are current. Below 1240 px
   the sidebar is icon-only. *Settings* sits at the bottom.
-- **Settings window** (`SettingsWindow`, Ctrl+comma; the same as in LightCalcs): sections in a sidebar, *General* (dark or
+- **Settings window** (`SettingsWindow`, Ctrl+comma; the same as in LightCalcs): sections in a sidebar, *General* (language, dark or
   light appearance) and *Keyboard shortcuts*. It holds what belongs to the user; what belongs to an area stays on the pages.
   Changes work and are saved at once. A new section is a `RadioButton` in its sidebar, a page and a line in `Nav_Checked`.
 - **Title area** shows the page name and a one-line description, with the standard Windows caption buttons.
@@ -243,9 +243,32 @@ window, the main window's key handling and the tooltips read it. The ids are sto
 that does what a shortcut does takes `ui:ShortcutTip.Action` and `ui:ShortcutTip.Text` instead of `ToolTip`, which puts the
 current keys in brackets at the end.
 
+## Language
+
+The window is in English or Estonian (Settings; the PDF report has its own choice, which the pictures drawn in Revit follow
+too). Until the user chooses, it is Estonian on a computer set to Estonian and English on any other (`UiText.Chosen`). All
+code, messages and stored data stay in English, and texts are translated only where they are shown, by
+`UI/Language/UiText.cs` from `EstonianTexts.cs` (the window) and `EstonianCatalogueTexts.cs` (the built-in speakers' descriptions
+and notes): English text → Estonian, `{0}` for what changes. The report's own words (`ReportText`) are found too, so they need
+no second entry. A text without a translation shows in English.
+
+- XAML: `Text="{t:T 'Read rooms'}"`. The markup compiler refuses an apostrophe inside it, so write `’`; `TExtension` turns
+  it back. Bindings of messages: `Converter={StaticResource Tr}`; bindings of room names: `TrRoom`.
+- C#: messages stay plain English when a binding with `Tr` shows them; otherwise `UiText.T("…")`.
+- What stands in quotes ('…' or “…”) is a name the user gave and is never translated. For a name without quotes write `{0:n}`
+  in the translation.
+- One English word can need two Estonian ones (*Floor*: korrus or põrand; *Area*: ala or pindala): then use two English texts
+  (*Floor* and *Floor finish*, *Area* and *Size*).
+- Estonian is often longer: look at the page in a picture after adding a text to a button, a table header or a narrow list.
+- After adding a text run `python3 scripts/textcheck.py`: it names every text without Estonian. `--wrap` puts `{t:T}`
+  round new XAML texts.
+- Changing the language closes the window and opens it again (`MainViewModel.ReopenWindow`); it is refused during a calculation.
+- Room numbers and the names of new areas follow the language (*Ruum 3*, *Ala 2*); a stored area keeps the name it has.
+
 ## Verification
 
-`scripts/selftest.sh` runs `scripts/xamlcheck.py` (XAML keys, styles, handlers, bindings, icon names) and the compile
+`scripts/selftest.sh` runs `scripts/xamlcheck.py` (XAML keys, styles, handlers, bindings, icon names), `scripts/textcheck.py`
+(texts without Estonian) and the compile
 check for net48 and net8.0-windows. On Windows the window can also be rendered offscreen without Revit (every page,
 dark and light, error and undo states) by a small WPF host that loads the Release DLL with stand-in `RevitAPI` /
 `RevitAPIUI` assemblies; that was used to check the checklist, inline errors, band editor and undo. The plan viewer's

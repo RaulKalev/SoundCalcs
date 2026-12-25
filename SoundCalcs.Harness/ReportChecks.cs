@@ -140,7 +140,7 @@ namespace SoundCalcs.Harness
             string text = PdfText(pdf);
             if (text != null)
             {
-                var missing = area.Rooms.Select(r => PlanFigureBuilder.RoomDisplayName(r.Name)).Where(n => !text.Contains(n)).ToList();
+                var missing = area.Rooms.Select(r => PlanFigureBuilder.RoomDisplayName(r.Name, new ReportText(lang))).Where(n => !text.Contains(n)).ToList();
                 ctx.Assert("report: PDF text holds every room name (text is selectable)", missing.Count == 0, string.Join(", ", missing));
             }
         }
