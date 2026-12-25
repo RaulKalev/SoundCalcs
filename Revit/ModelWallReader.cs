@@ -394,7 +394,7 @@ namespace SoundCalcs.Revit
         }
 
         /// <summary>The walls-table row name: the IFC type, else object type, else the IFC name without its id.</summary>
-        private static string IfcGroupName(Document linkDoc, Element elem)
+        internal static string IfcGroupName(Document linkDoc, Element elem)
         {
             string typeName = linkDoc.GetElement(elem.GetTypeId())?.Name ?? "";
             if (typeName.Length > 0 && !typeName.StartsWith("Ifc", StringComparison.OrdinalIgnoreCase)) return typeName;
@@ -411,7 +411,7 @@ namespace SoundCalcs.Revit
             return ifcName.Length > 0 ? ifcName : (elem.Category?.Name ?? "Wall");
         }
 
-        private static string ParamString(Element elem, string name)
+        internal static string ParamString(Element elem, string name)
         {
             Parameter p = elem?.LookupParameter(name);
             if (p == null || !p.HasValue) return "";

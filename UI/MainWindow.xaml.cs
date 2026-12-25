@@ -574,7 +574,7 @@ namespace SoundCalcs.UI
             ReadCeilings();
         }
 
-        private void ReadCeilings() => WhileBusy("Reading the ceiling heights", "Revit waits meanwhile.", () => _vm.ReadRoomsFromModel());
+        private void ReadCeilings() => WhileBusy("Reading the ceilings", "Revit waits meanwhile.", () => _vm.ReadRoomsFromModel());
 
         // ============ Run page ============
 

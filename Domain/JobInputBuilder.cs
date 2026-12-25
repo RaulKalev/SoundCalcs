@@ -78,7 +78,7 @@ namespace SoundCalcs.Domain
             // at that room's listener points: the slow part, so a room of a large floor takes a fraction of the time.
             var (rooms, receivers) = BuildRoomsAndReceivers(area.BoundaryRooms, enclosing, settings, area.SelectedRoom);
             RoomDetector.ComputeEnclosureRatios(rooms, enclosing);
-            ApplyRoomSettings(rooms, CeilingSpeakers(area.SpeakerGroups), area.RoomSettings);
+            ApplyRoomSettings(rooms, CeilingSpeakers(area.SpeakerGroups), area.RoomSettings, area.CeilingTypes);
 
             var environment = new EnvironmentSettings
             {
@@ -267,15 +267,17 @@ namespace SoundCalcs.Domain
         }
 
         /// <summary>
-        /// Give each room its ceiling height, background noise and name. The height is, in this order: typed by the
+        /// Give each room its ceiling height and material, background noise and name. The height is, in this order: typed by the
         /// user; a ceiling element read from the model; the tallest ceiling speaker; the slab or roof read from the
         /// model, or the Revit room's upper limit; else unknown (the calculation then uses 3 m). A slab comes after the
         /// speakers because a suspended ceiling is often missing from the model, but its speakers are not.
         /// Pass only ceiling speakers (omni / conical / GLL): a wall-mounted speaker at 2.2 m says nothing about the
         /// ceiling.
         /// </summary>
+        /// <param name="ceilingTypes">What the user chose for ceilings of a name.</param>
         public static void ApplyRoomSettings(
-            IEnumerable<RoomPolygon> rooms, IEnumerable<SpeakerInstance> ceilingSpeakers, IEnumerable<RoomSettings> settings)
+            IEnumerable<RoomPolygon> rooms, IEnumerable<SpeakerInstance> ceilingSpeakers, IEnumerable<RoomSettings> settings,
+            IEnumerable<CeilingTypeChoice> ceilingTypes = null)
         {
             var speakerList = ceilingSpeakers.ToList();
             var settingsList = (settings ?? Enumerable.Empty<RoomSettings>()).ToList();
@@ -293,9 +295,21 @@ namespace SoundCalcs.Domain
                     : (0.0, CeilingHeightSource.Assumed);
                 room.CeilingHeightM = h;
                 room.CeilingSource = source;
+                (room.CeilingParts, room.CeilingSurfaceSource) = CeilingOf(room, own, ceilingTypes);
                 room.BackgroundNoiseByBand = (double[])own?.BackgroundNoiseByBand?.Clone();
                 if (!string.IsNullOrWhiteSpace(own?.Name)) room.Name = own.Name;
             }
+        }
+
+        /// <summary>What the room's ceiling is made of: chosen for the room, else read from the model, else (null) the area's.</summary>
+        private static (List<CeilingPart>, CeilingSurfaceSource) CeilingOf(RoomPolygon room, RoomSettings own, IEnumerable<CeilingTypeChoice> types)
+        {
+            if (own?.CeilingSurface != null)
+                return (new List<CeilingPart> { new CeilingPart { Surface = own.CeilingSurface } }, CeilingSurfaceSource.Entered);
+            if (own == null || !own.ModelCeilingCounts(room.CeilingHeightM)) return (null, CeilingSurfaceSource.Area);
+            List<CeilingPart> parts = own.ModelCeiling.Select(p => p.Clone()).ToList();
+            foreach (CeilingPart p in parts) p.Surface = CeilingTypeChoice.Resolve(types, p.Name, p.Surface);
+            return parts.Any(p => p.Surface.HasValue) ? (parts, own.ModelCeilingSource) : (null, CeilingSurfaceSource.Area);
         }
 
         /// <summary>Height of the tallest given speaker above the room's floor; 0 when none is in the room.</summary>
@@ -534,7 +548,7 @@ namespace SoundCalcs.Domain
         /// <summary>
         /// Estimate each room's RT60 from its own geometry (Eyring, see
         /// RoomAcoustics.EstimateRt60FromGeometry): its floor area and ceiling height, the wall
-        /// lines along its perimeter with their materials, the open part of its perimeter, and
+        /// lines along its perimeter with their materials, its own ceiling (else <paramref name="ceilingAbsorption"/>), the open part of its perimeter, and
         /// its share of the occupants (by floor area). Sets <see cref="RoomPolygon.RT60ByBand"/>.
         /// </summary>
         public static void EstimateRoomRt60s(List<RoomPolygon> rooms, List<WallLines> wallLines,
@@ -561,7 +575,7 @@ namespace SoundCalcs.Domain
                 int people = totalArea > 0 ? (int)Math.Round(occupants * room.EffectiveAreaM2 / totalArea) : 0;
                 room.RT60ByBand = Compute.RoomAcoustics.EstimateRt60FromGeometry(
                     room.EffectiveAreaM2, perimeter, h, lines, Math.Min(covered, perimeter),
-                    floorAbsorption, ceilingAbsorption, people, temperatureC, relativeHumidityPct);
+                    floorAbsorption, room.CeilingAbsorption(ceilingAbsorption), people, temperatureC, relativeHumidityPct);
             }
         }
 

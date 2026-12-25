@@ -112,8 +112,11 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   that holds the A/B line.
 - The **Room** page says first what decides the result: what the floor and the ceiling are made of. Open are the reverberation (*Automatic* estimates it for each room
   from its size and surfaces, *Own values* opens the octave bands), the background noise as a named curve, floor, ceiling and
-  people, and the **ceiling heights**: how many are known, what is assumed for the rest and *Read from model*. Folded are the
-  heights and noise room by room, the values per octave band, the listening points and the air humidity. A field that is out
+  people, and the **ceilings**: how many heights and materials are known, what counts for the rest and *Read from model*. The
+  ceiling chosen for the area counts only where the model does not tell, and its hint says for how many rooms. Folded are the
+  *Ceilings in the model* (one row per type name with what it counts as, unknown ones first; opens by itself when there are any),
+  the ceiling and noise room by room (the selected room's material is chosen under the table, where there is room to say where
+  it came from), the values per octave band, the listening points and the air humidity. A field that is out
   of range opens its fold. A new area starts with *Automatic* (`AnalysisSettings.ForNewArea`); an area that exists keeps
   what it has. The texts at the folds' right ends are `Domain/PageSummaries.cs` (unit tested).
 - **Speaker library** (its own window; *Open…* on the Speakers page to look, *Choose…* on a type to pick one for it):

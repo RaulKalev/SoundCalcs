@@ -447,6 +447,7 @@ namespace SoundCalcs.UI.ViewModels
             area.WallsDetected = _wallsDetected;
             area.SelectedRoom = _selectedRoom?.Clone();
             area.RoomSettings = CaptureRoomSettings();
+            area.CeilingTypes = _ceilingTypes.Select(t => t.Clone()).ToList();
             foreach (SpeakerGroupViewModel g in SpeakerGroups) g.GetMapping();   // stamps the type key on the mapping
             area.SpeakerGroups = SpeakerGroups.Select(vm => vm.GetGroup()).ToList();
             area.SpeakerLineFilter = _speakerLineFilter;
@@ -514,6 +515,8 @@ namespace SoundCalcs.UI.ViewModels
                 WallsDetails = null;
                 SetSelectedRoom(a.SelectedRoom);
                 _roomSettings = a.RoomSettings ?? new List<RoomSettings>();
+                _ceilingTypes = a.CeilingTypes ?? new List<CeilingTypeChoice>();
+                IsCeilingTypesOpen = false;
                 UpdateRoomRows();
 
                 // The area's last results, if their files are still there
@@ -1983,6 +1986,11 @@ namespace SoundCalcs.UI.ViewModels
             double ceilingH = partsArea <= 0 ? SPLCalculator.DefaultCeilingHeightM : parts.Sum(r => r.EffectiveAreaM2 *
                 (r.CeilingHeightM > 0.5 ? r.CeilingHeightM : SPLCalculator.DefaultCeilingHeightM)) / partsArea;
 
+            // The rooms' own ceilings, by the floor area under them
+            double[] ceiling = CeilingSurface.AbsorptionByBand;
+            if (partsArea > 0)
+                ceiling = ceiling.Select((_, k) => parts.Sum(r => r.EffectiveAreaM2 * r.CeilingAbsorption(CeilingSurface.AbsorptionByBand)[k]) / partsArea).ToArray();
+
             // Every wall line counts with its type's surface material ("Open" absorbs fully)
             var wallLines = WallLineGroups
                 .Select(w => w.GetGroup())
@@ -1992,7 +2000,7 @@ namespace SoundCalcs.UI.ViewModels
 
             double[] rt60 = Compute.RoomAcoustics.EstimateRt60FromGeometry(
                 floorArea, perimeter, ceilingH, wallLines, covered,
-                FloorSurface.AbsorptionByBand, CeilingSurface.AbsorptionByBand,
+                FloorSurface.AbsorptionByBand, ceiling,
                 Occupants, 20.0, Humidity);
 
             RT60_125 = rt60[0]; RT60_250 = rt60[1]; RT60_500 = rt60[2]; RT60_1k = rt60[3];

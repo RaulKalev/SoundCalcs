@@ -60,7 +60,7 @@ namespace SoundCalcs.Tests
         [Fact]
         public void ModelInfo_TakesTheMedianCeilingAndFallsBackInOrder()
         {
-            ModelRoomInfo Info(int rays, params (double, bool)[] hits) => new ModelRoomInfo { RayCount = rays, Hits = hits.ToList(), RevitRoomHeightM = 4 };
+            ModelRoomInfo Info(int rays, params (double, bool)[] hits) => new ModelRoomInfo { RayCount = rays, Hits = hits.Select(h => new CeilingHit(h.Item1, h.Item2)).ToList(), RevitRoomHeightM = 4 };
 
             Assert.Equal((2.7, CeilingHeightSource.ModelCeiling), Info(5, (2.7, true), (2.7, true), (2.4, true), (3.6, false), (2.7, true)).Height());
             // One ceiling island under a slab is not the ceiling
@@ -76,7 +76,7 @@ namespace SoundCalcs.Tests
         public void ModelInfo_KeepsTheTypedHeightAndNamesOnlyTheSameRoom()
         {
             RoomSettings s = At(5, 4, 6);
-            var info = new ModelRoomInfo { RayCount = 1, Hits = { (2.7, true) }, RevitRoomName = "101 Office", RevitRoomAreaM2 = 76 };
+            var info = new ModelRoomInfo { RayCount = 1, Hits = { new CeilingHit(2.7, true) }, RevitRoomName = "101 Office", RevitRoomAreaM2 = 76 };
             info.ApplyTo(s, Room());
             Assert.Equal(6, s.CeilingHeightM);
             Assert.Equal(2.7, s.ModelHeightM);

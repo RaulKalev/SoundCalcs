@@ -9,11 +9,17 @@ using SoundCalcs.Revit;
 
 namespace SoundCalcs.UI.ViewModels
 {
-    /// <summary>The Room page's table of rooms: ceiling height and background noise per room.</summary>
+    /// <summary>The Room page's table of rooms: ceiling height, ceiling material and background noise per room.</summary>
     public partial class MainViewModel
     {
         // Every room's values, including rooms that are gone for now (walls cleared, then detected again)
         private List<RoomSettings> _roomSettings = new List<RoomSettings>();
+
+        // What the user chose for the model's ceilings by their name
+        private List<CeilingTypeChoice> _ceilingTypes = new List<CeilingTypeChoice>();
+
+        /// <summary>The kinds of ceiling the model has above the rooms.</summary>
+        public ObservableCollection<CeilingTypeRowViewModel> CeilingTypeRows { get; } = new ObservableCollection<CeilingTypeRowViewModel>();
 
         /// <summary>The rooms the calculation splits the boundary into.</summary>
         public ObservableCollection<RoomRowViewModel> RoomRows { get; } = new ObservableCollection<RoomRowViewModel>();
@@ -75,6 +81,15 @@ namespace SoundCalcs.UI.ViewModels
         public PageSummaries.Ceilings CeilingHeights =>
             PageSummaries.CeilingHeights(RoomRows.Select(r => r.Room), Compute.SPLCalculator.DefaultCeilingHeightM);
 
+        /// <summary>What is known about the ceilings' material.</summary>
+        public PageSummaries.Ceilings CeilingMaterials =>
+            PageSummaries.CeilingMaterials(RoomRows.Select(r => r.Room), CeilingTypeRows.Select(t => t.Type), _ceilingsWereRead);
+
+        /// <summary>Which rooms the ceiling chosen for the area counts for.</summary>
+        public string CeilingSurfaceHint => PageSummaries.CeilingCountsFor(RoomRows.Select(r => r.Room));
+
+        public string CeilingTypesText => PageSummaries.CeilingTypes(CeilingTypeRows.Count, CeilingTypeRows.Count(t => t.Type.IsUnknown));
+
         public string RoomCountText => RoomRows.Count == 1 ? "1 room" : $"{RoomRows.Count} rooms";
 
         public string ListeningPointsText => PageSummaries.ListeningPoints(GridSpacing, ReceiverHeight);
@@ -97,7 +112,10 @@ namespace SoundCalcs.UI.ViewModels
 
         // ---- Folded rows that open by themselves ----
 
-        private bool _isBandsOpen, _isPointsOpen, _isAirOpen, _isSpeakerSourceOpen;
+        private bool _isBandsOpen, _isPointsOpen, _isAirOpen, _isSpeakerSourceOpen, _isCeilingTypesOpen;
+
+        /// <summary>The ceilings in the model: opens when some of them don't say what they are made of.</summary>
+        public bool IsCeilingTypesOpen { get => _isCeilingTypesOpen; set { _isCeilingTypesOpen = value; OnPropertyChanged(nameof(IsCeilingTypesOpen)); } }
 
         /// <summary>The Room page's octave-band table: opens when its values are chosen to count, or one is not valid.</summary>
         public bool IsBandsOpen { get => _isBandsOpen; set { _isBandsOpen = value; OnPropertyChanged(nameof(IsBandsOpen)); } }
@@ -141,11 +159,11 @@ namespace SoundCalcs.UI.ViewModels
             return JobInputBuilder.CeilingSpeakers(SpeakerGroups.Select(g => g.GetGroup()));
         }
 
-        /// <summary>The rooms of the layout with their heights and noise, as a run would use them.</summary>
+        /// <summary>The rooms of the layout with their ceilings and noise, as a run would use them.</summary>
         private List<RoomPolygon> RoomsWithSettings()
         {
             List<RoomPolygon> rooms = JobInputBuilder.BuildRooms(DetectedRooms, EnclosingSegments());
-            JobInputBuilder.ApplyRoomSettings(rooms, CeilingSpeakers(), _roomSettings);
+            JobInputBuilder.ApplyRoomSettings(rooms, CeilingSpeakers(), _roomSettings, _ceilingTypes);
             return rooms;
         }
 
@@ -177,7 +195,7 @@ namespace SoundCalcs.UI.ViewModels
             if (settings.SequenceEqual(RoomRows.Select(r => r.Settings)))
             {
                 for (int i = 0; i < rooms.Count; i++) RoomRows[i].Update(rooms[i]);
-                OnPropertyChanged(nameof(CeilingHeights));
+                UpdateCeilingTypeRows();
                 return;
             }
             RoomSettings selected = _selectedRoomRow?.Settings;
@@ -185,10 +203,35 @@ namespace SoundCalcs.UI.ViewModels
             for (int i = 0; i < rooms.Count; i++)
                 RoomRows.Add(new RoomRowViewModel(settings[i], rooms[i], GetNoiseArray, MinNoise, MaxNoise, OnRoomRowEdited));
             SelectedRoomRow = RoomRows.FirstOrDefault(r => ReferenceEquals(r.Settings, selected)) ?? RoomRows.FirstOrDefault();
-            OnPropertyChanged(nameof(CeilingHeights));
+            UpdateCeilingTypeRows();
             OnPropertyChanged(nameof(RoomCountText));
             OnPropertyChanged(nameof(WallsSummary));
         }
+
+        private void UpdateCeilingTypeRows()
+        {
+            List<CeilingTypeUse> types = CeilingTypeUse.In(RoomRows.Select(r => (r.Room, r.Settings)), _ceilingTypes);
+            // The same types: keep the rows, or the list the user is choosing from would close
+            if (types.Select(t => t.Name).SequenceEqual(CeilingTypeRows.Select(t => t.Type.Name), StringComparer.OrdinalIgnoreCase))
+                for (int i = 0; i < types.Count; i++) CeilingTypeRows[i].Update(types[i]);
+            else
+            {
+                CeilingTypeRows.Clear();
+                foreach (CeilingTypeUse t in types) CeilingTypeRows.Add(new CeilingTypeRowViewModel(t, ChooseCeilingType));
+            }
+            foreach (string name in new[] { nameof(CeilingHeights), nameof(CeilingMaterials), nameof(CeilingSurfaceHint), nameof(CeilingTypesText) }) OnPropertyChanged(name);
+        }
+
+        private void ChooseCeilingType(string name, WallAbsorptionPreset? surface, bool isChoice)
+        {
+            _ceilingTypes.RemoveAll(t => CeilingTypeChoice.SameName(t.Name, name));
+            if (isChoice) _ceilingTypes.Add(new CeilingTypeChoice { Name = name, Surface = surface });
+            OnRoomRowEdited();
+        }
+
+        /// <summary>The names of the ceilings above the area's rooms.</summary>
+        private List<string> CeilingNames() => RoomRows.Where(r => r.Settings.ModelCeiling != null)
+            .SelectMany(r => r.Settings.ModelCeiling).Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
         private void OnRoomRowEdited()
         {
@@ -204,7 +247,7 @@ namespace SoundCalcs.UI.ViewModels
         // ---- Reading the model ----
 
         /// <summary>
-        /// Reads each room's ceiling height (and Revit room name) from the model. Typed heights stay. With
+        /// Reads each room's ceiling height and material (and Revit room name) from the model. What was typed or chosen stays. With
         /// <paramref name="quiet"/> (after the boundary or walls were read) the status line is left alone.
         /// </summary>
         public void ReadRoomsFromModel(bool quiet = false)
@@ -239,19 +282,19 @@ namespace SoundCalcs.UI.ViewModels
                     if (!string.Equals(keyNow, projectKey, StringComparison.OrdinalIgnoreCase)) return;
                     var watch = System.Diagnostics.Stopwatch.StartNew();
                     found = new RevitDataCollector(doc).ReadRoomsFromModel(rooms, links);
-                    FileLogger.Log($"Ceiling heights and names of {rooms.Count} room(s) read in {watch.Elapsed.TotalSeconds:F1} s");
+                    FileLogger.Log($"Ceilings and names of {rooms.Count} room(s) read in {watch.Elapsed.TotalSeconds:F1} s");
                 }
                 catch (Exception ex)
                 {
                     FileLogger.Log($"Reading the rooms from the model failed: {ex}");
-                    if (!quiet) SetStatusFromRevitThread($"The ceiling heights could not be read: {ex.Message}", problem: true);
+                    if (!quiet) SetStatusFromRevitThread($"The ceilings could not be read: {ex.Message}", problem: true);
                     return;
                 }
                 _uiDispatcher?.Invoke(() => ApplyModelRooms(rows, found, areaId, quiet));
             });
         }
 
-        // The model's ceiling heights were read for the rooms of the active area: what is still missing is not in the model
+        // The model's ceilings were read for the rooms of the active area: what is still missing is not in the model
         private bool _ceilingsWereRead;
 
         private void ApplyModelRooms(List<RoomRowViewModel> rows, List<ModelRoomInfo> found, string areaId, bool quiet)
@@ -259,22 +302,32 @@ namespace SoundCalcs.UI.ViewModels
             // Another area was opened, or the user started a calculation with the old values, in the meantime
             if (_project?.ActiveArea?.Id != areaId || IsUserRun)
             {
-                if (!quiet) SayProblem("The ceiling heights were not taken over: the area changed or a calculation is running. Read them again.");
+                if (!quiet) SayProblem("The ceilings were not taken over: the area changed or a calculation is running. Read them again.");
                 return;
             }
+            List<string> before = CeilingNames();
             for (int i = 0; i < rows.Count; i++)
             {
-                found[i].ApplyTo(rows[i].Settings, rows[i].Room);
-                FileLogger.Log($"Model height of '{rows[i].RoomName}': {rows[i].Settings.ModelHeightM?.ToString("F2") ?? "-"} m " +
-                    $"({rows[i].Settings.ModelHeightSource}), {found[i].Hits.Count}/{found[i].RayCount} rays, Revit room '{found[i].RevitRoomName}'");
+                RoomSettings s = rows[i].Settings;
+                found[i].ApplyTo(s, rows[i].Room);
+                FileLogger.Log($"Model height of '{rows[i].RoomName}': {s.ModelHeightM?.ToString("F2") ?? "-"} m " +
+                    $"({s.ModelHeightSource}), {found[i].Hits.Count}/{found[i].RayCount} rays, Revit room '{found[i].RevitRoomName}'" +
+                    (s.ModelCeiling == null ? "" : $"; {s.ModelCeilingSource}: " + string.Join(", ", s.ModelCeiling.Select(p => $"'{p.Name}' {p.Surface?.ToString() ?? "?"} {p.Share:P0}"))));
             }
-            UpdateRoomRows();
+            // What tells a ceiling's material, or fails to, for the types nobody could read
+            foreach (var type in found.SelectMany(f => f.Hits).Where(h => CeilingMaterialEstimator.Estimate(h) == null).GroupBy(h => h.TypeName))
+                FileLogger.Log($"Ceiling of unknown material '{type.Key}': layers [{string.Join("; ", type.First().Layers)}], seen '{type.First().FaceMaterial}', notes '{type.First().Notes}'");
+            CeilingTypeChoice.TakeOver(_ceilingTypes, CeilingNames().Except(before, StringComparer.OrdinalIgnoreCase),
+                _project.Areas.Where(a => a.Id != areaId).SelectMany(a => a.CeilingTypes));
             _ceilingsWereRead = true;
+            UpdateRoomRows();
+            if (CeilingTypeRows.Any(t => t.Type.IsUnknown)) IsCeilingTypesOpen = true;
             RefreshPreflightItems();
             SaveSettingsCore();
             if (quiet) return;
             int read = rows.Count(r => r.Settings.ModelHeightM.HasValue), typed = rows.Count(r => r.Settings.CeilingHeightM.HasValue);
-            StatusMessage = $"Height found in the model for {read} of {PageSummaries.Count(rows.Count, "room")}" +
+            int material = rows.Count(r => r.Room.CeilingParts != null && r.Settings.CeilingSurface == null);
+            StatusMessage = $"Height found in the model for {read} of {PageSummaries.Count(rows.Count, "room")}, ceiling material for {material}" +
                 (typed > 0 ? $"; {PageSummaries.Count(typed, "typed height")} kept" : "") + ".";
         }
     }
