@@ -62,6 +62,9 @@ namespace SoundCalcs.Report
         public List<RoomAssessment> Assessments { get; set; } = new List<RoomAssessment>();
         public Dictionary<int, RoomContributions> Contributions { get; set; } = new Dictionary<int, RoomContributions>();
 
+        /// <summary>Indices of the <see cref="Rooms"/> that share one table; every other room has pages of its own.</summary>
+        public HashSet<int> TableRooms { get; set; } = new HashSet<int>();
+
         public int PassCount => Assessments.Count(a => a.Outcome == RoomOutcome.Pass);
         public int FailCount => Assessments.Count(a => a.Outcome == RoomOutcome.Fail);
         public int NotAssessedCount => Assessments.Count(a => a.Outcome == RoomOutcome.NotAssessed);
@@ -101,6 +104,7 @@ namespace SoundCalcs.Report
                     a.Rooms.Add(room.Room);
                     a.Assessments.Add(room);
                 }
+                a.TableRooms = SmallRoomTable.RoomsIn(a.Rooms, req.Options, req.Criteria);
                 list.Add(a);
             }
             return list;
@@ -150,10 +154,10 @@ namespace SoundCalcs.Report
             foreach (AreaAnalysis a in areas)
             {
                 token.ThrowIfCancellationRequested();
-                AddArea(b, a, o, t);
+                AddArea(b, a, o, req.Criteria, t);
             }
             if (o.IncludeCriteria) AddCriteria(b, req.Criteria, t);
-            if (o.IncludeMethod) AddMethod(b, t);
+            if (o.IncludeMethod) AddMethod(b, t, o.IncludeCriteria);
             return new ReportBuildResult { Document = doc, Areas = areas };
         }
 
@@ -253,7 +257,7 @@ namespace SoundCalcs.Report
 
         // ------------------------------------------------------------------ area
 
-        static void AddArea(Blocks b, AreaAnalysis a, ReportOptions o, ReportText t)
+        static void AddArea(Blocks b, AreaAnalysis a, ReportOptions o, ReportCriteria criteria, ReportText t)
         {
             ReportAreaData area = a.Area;
             AcousticJobInput input = area.Input;
@@ -290,10 +294,19 @@ namespace SoundCalcs.Report
 
             if (o.IncludeRoomDetails || o.IncludeValueCharts)
             {
-                b.Heading(2, t.RoomResults, false);
-                for (int i = 0; i < a.Rooms.Count; i++)
-                    AddRoom(b, a, i, o, t);
+                List<int> own = Enumerable.Range(0, a.Rooms.Count).Where(i => !a.TableRooms.Contains(i)).ToList();
+                if (own.Count > 0) b.Heading(2, t.RoomResults, false);
+                foreach (int i in own) AddRoom(b, a, i, i == own[0], o, t);
+                if (a.TableRooms.Count > 0) AddSmallRooms(b, a, o, criteria, t);
             }
+        }
+
+        static void AddSmallRooms(Blocks b, AreaAnalysis a, ReportOptions o, ReportCriteria criteria, ReportText t)
+        {
+            b.Heading(2, SmallRoomTable.Title(a, o, t), false);
+            b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = SmallRoomTable.Intro(a, o, t) });
+            b.Add(SmallRoomTable.Build(a, o, criteria, t));
+            b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = SmallRoomTable.Footnote(a, t) });
         }
 
         static void AddInputs(Blocks b, AcousticJobInput input, double spacing, ReportText t)
@@ -503,7 +516,7 @@ namespace SoundCalcs.Report
             return (preset != null ? preset + ", " : "") + r.BackgroundDbA.ToString("0", Inv) + " dBA";
         }
 
-        static void AddRoom(Blocks b, AreaAnalysis a, int index, ReportOptions o, ReportText t)
+        static void AddRoom(Blocks b, AreaAnalysis a, int index, bool isFirst, ReportOptions o, ReportText t)
         {
             RoomStatistics r = a.Rooms[index];
             RoomAssessment ra = a.Assessments[index];
@@ -603,7 +616,7 @@ namespace SoundCalcs.Report
             {
                 if (a.Area.Input.Sources.Count > SpeakerContributionCalculator.MaxSources)
                 {
-                    if (index == 0)
+                    if (isFirst)
                         b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = string.Format(Inv, t.ContributionsSkipped, SpeakerContributionCalculator.MaxSources) });
                 }
                 else if (a.Contributions.TryGetValue(r.RoomIndex, out RoomContributions rc) && rc.Items.Count > 0)
@@ -664,9 +677,9 @@ namespace SoundCalcs.Report
             b.Add(scale);
         }
 
-        static void AddMethod(Blocks b, ReportText t)
+        static void AddMethod(Blocks b, ReportText t, bool samePage)
         {
-            b.Heading(1, t.Method, true);
+            b.Heading(1, t.Method, !samePage);
             foreach (string para in t.MethodParagraphs)
                 b.Add(new ParagraphBlock { Text = para });
         }
