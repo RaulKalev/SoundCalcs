@@ -117,7 +117,8 @@ With `--report`, every scenario also checks its report:
 
 - each result carries its receiver's room, and the room statistics count every receiver once (these two run without `--report` too);
 - the plan figures show the viewer's picture (the same colours and values);
-- there is a value chart per room and quantity, listing every point of the room with one min and one max;
+- every room has pages of its own or a row in the table of small rooms, and that table marks every missed requirement;
+- there is a value chart per quantity for each room with pages of its own, listing every point of the room with one min and one max;
 - each speaker's contribution at a room's centre point, rerun on its own, adds up (in energy) to the job's level there (±0.5 dB): a check of the model's additivity over speakers as much as of the report;
 - every heading is placed on a page, in order, and what it is about begins on the same page (`column_speaker` also moves its report's headings down the page in steps of about a point, so that every place at the foot is tried); the file is a PDF; and (when `pdftotext` is installed) its text holds every room name, so the text is real text.
 

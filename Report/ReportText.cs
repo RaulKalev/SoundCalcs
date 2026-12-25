@@ -149,6 +149,18 @@ namespace SoundCalcs.Report
             NoProduct = et ? "toodet pole valitud" : "no product chosen";
 
             RoomResults = et ? "Ruumide tulemused" : "Room results";
+            SmallRooms = et ? "Väikesed ruumid" : "Small rooms";
+            RoomsWithoutSpeakers = et ? "Kõlariteta ruumid" : "Rooms without speakers";
+            SmallRoomsAndNoSpeakers = et ? "Väikesed ja kõlariteta ruumid" : "Small rooms and rooms without speakers";
+            SmallRoomsIntro = et ? "Väike on kuni {0:0.#} m² ruum." : "Small rooms are those of up to {0:0.#} m².";
+            SmallRoomsRed = et ? "Punane väärtus ei vasta veeru päises olevale nõudele." : "A red value misses the requirement at the head of its column.";
+            SmallRoomsGrey = et
+                ? "Kõlariteta ruume ei hinnata: hall väärtus näitab teistest ruumidest kostvat heli."
+                : "Rooms without speakers are not assessed: grey values are the sound that reaches them from other rooms.";
+            CeilingShort = et ? "Lagi m" : "Ceiling m";
+            NoiseShort = et ? "Müra dBA" : "Noise dBA";
+            Rt60Short = et ? "T60\u00A0s 500\u00A0Hz" : "RT60\u00A0s 500\u00A0Hz";
+            CeilingAssumedNote = et ? "Lae kõrgus on eeldatud." : "The ceiling height is assumed.";
             Ceiling = et ? "Lae kõrgus" : "Ceiling height";
             NoiseUsed = et ? "Taustamüra" : "Background noise";
             WholeArea = et ? "kogu ala" : "whole area";
@@ -254,6 +266,9 @@ namespace SoundCalcs.Report
         public readonly string RoomResults, Ceiling, NoiseUsed, WholeArea, Enclosure, Rt60Used, Estimated, Entered, Quantity, StiDistribution,
             CriteriaHeading, Criterion, Target, Value, ValueChart, ValueChartCaption, ValueChartCaptionAll, Contributions,
             ContributionsIntro, ContributionsSkipped, Share, Speaker, Distance;
+        /// <summary>The table of rooms without pages of their own (<see cref="SmallRoomTable"/>).</summary>
+        public readonly string SmallRooms, RoomsWithoutSpeakers, SmallRoomsAndNoSpeakers, SmallRoomsIntro, SmallRoomsRed, SmallRoomsGrey,
+            CeilingShort, NoiseShort, Rt60Short, CeilingAssumedNote;
         public readonly string Criteria, CriteriaIntro, CritStiMin, CritStiMean, CritSplSpread, CritSplMinA, CritSnr,
             ShortStiMin, ShortStiMean, ShortSplSpread, ShortSplMinA, ShortSnr, CritCoverage, CritSkipNoSpeakers, CritStandard, StiScale;
         public readonly string Method;
