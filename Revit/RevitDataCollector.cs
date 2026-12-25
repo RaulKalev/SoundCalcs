@@ -364,11 +364,8 @@ namespace SoundCalcs.Revit
         private static void CastRays(ReferenceIntersector intersector, CeilingReader reader, RoomPolygon room, ModelRoomInfo info)
         {
             const double startM = 1.0;   // above the floor's own surface and its finish
-            // More in a large room: its ceiling can be made up of several kinds
-            int rays = Math.Max(7, Math.Min(19, (int)(5 + room.EffectiveAreaM2 / 50)));
-            foreach (Vec2 p in room.InteriorPoints(rays))
+            info.LookUp(room, p =>
             {
-                info.RayCount++;
                 var origin = new XYZ(UnitConversion.MToFt(p.X), UnitConversion.MToFt(p.Y), UnitConversion.MToFt(room.FloorElevationM + startM));
                 var met = new List<(double HeightM, int Category, Reference Reference)>();
                 foreach (ReferenceWithContext hit in intersector.Find(origin, XYZ.BasisZ))
@@ -380,12 +377,12 @@ namespace SoundCalcs.Revit
                     int category = e?.Category == null ? 0 : RevitCompat.GetIdValue(e.Category.Id);
                     if (CeilingCategories.Contains(category)) met.Add((heightM, category, reference));
                 }
-                if (met.Count == 0) continue;
+                if (met.Count == 0) return Enumerable.Empty<CeilingHit>();
                 // Only the lowest, and what lies at the same height, can count
                 double nearest = met.Min(m => m.HeightM);
-                info.Add(met.Where(m => m.HeightM <= nearest + ModelRoomInfo.SameCeilingM).OrderBy(m => m.HeightM)
-                    .Select(m => reader.Read(m.Reference, m.HeightM, m.Category == (int)BuiltInCategory.OST_Ceilings)));
-            }
+                return met.Where(m => m.HeightM <= nearest + ModelRoomInfo.SameCeilingM).OrderBy(m => m.HeightM)
+                    .Select(m => reader.Read(m.Reference, m.HeightM, m.Category == (int)BuiltInCategory.OST_Ceilings));
+            });
         }
 
         /// <summary>Category of what a ray hit, also in a linked model; 0 = none.</summary>

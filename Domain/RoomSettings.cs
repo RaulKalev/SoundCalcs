@@ -103,6 +103,34 @@ namespace SoundCalcs.Domain
         /// <summary>The same ceiling drawn in two models lies within this height of itself.</summary>
         public const double SameCeilingM = 0.05;
 
+        // What the rays well inside the room met, when many more told the shares, see LookUp
+        private ModelRoomInfo _inside;
+
+        /// <summary>
+        /// Looks up from points spread over the room: a few well inside it, and where they meet several kinds, many that each
+        /// stand for a like part of the room, so that the shares are right. The height stays that of the few: near its walls a
+        /// room can lie under a shaft or a landing beside it, and a small opening must not make it a hall.
+        /// </summary>
+        /// <param name="ray">What a ray from a point meets, see <see cref="Add"/>; empty for nothing.</param>
+        public void LookUp(RoomPolygon room, Func<Vec2, IEnumerable<CeilingHit>> ray)
+        {
+            _inside = null;
+            // More in a large room: its ceiling can be made up of several kinds
+            Look(room.InteriorPoints(Math.Max(7, Math.Min(19, (int)(5 + room.EffectiveAreaM2 / 50)))), ray);
+            if (Hits.Select(h => (h.IsCeiling, CeilingMaterialEstimator.CleanName(h.TypeName).ToLowerInvariant())).Distinct().Count() < 2) return;
+            _inside = new ModelRoomInfo { Hits = Hits, RayCount = RayCount };
+            Look(room.EvenPoints(MixedRays), ray);
+        }
+
+        private const int MixedRays = 36;
+
+        private void Look(List<Vec2> points, Func<Vec2, IEnumerable<CeilingHit>> ray)
+        {
+            Hits = new List<CeilingHit>();
+            RayCount = points.Count;
+            foreach (Vec2 p in points) Add(ray(p));
+        }
+
         /// <summary>
         /// Adds what one ray met, lowest first: the lowest counts. When its material is unknown, another of the same kind
         /// at the same height tells it (the architect's model has the shape, the interior designer's the finish).
@@ -128,8 +156,8 @@ namespace SoundCalcs.Domain
         /// </summary>
         public (double HeightM, CeilingHeightSource Source)? Height()
         {
-            var hits = Hits.Where(h => h.HeightM >= MinCeilingM).ToList();
-            if (hits.Count > 0 && hits.Count * 2 >= RayCount)
+            var hits = (_inside ?? this).Hits.Where(h => h.HeightM >= MinCeilingM).ToList();
+            if (hits.Count > 0 && hits.Count * 2 >= (_inside ?? this).RayCount)
             {
                 var ceilings = hits.Where(h => h.IsCeiling).ToList();
                 return ceilings.Count * 2 >= hits.Count
@@ -154,7 +182,11 @@ namespace SoundCalcs.Domain
 
             List<CeilingPart> parts = null;
             if (height == CeilingHeightSource.ModelCeiling || height == CeilingHeightSource.ModelSlab)
-                parts = Parts(Hits.Where(h => h.HeightM >= MinCeilingM && (h.IsCeiling || height == CeilingHeightSource.ModelSlab)).ToList());
+            {
+                List<CeilingHit> Counting(ModelRoomInfo of) => of.Hits.Where(h => h.HeightM >= MinCeilingM && (h.IsCeiling || height == CeilingHeightSource.ModelSlab)).ToList();
+                List<CeilingHit> counting = Counting(this);
+                parts = Parts(counting.Count == 0 && _inside != null ? Counting(_inside) : counting);
+            }
             bool known = parts != null && parts.Any(p => p.Surface.HasValue);
             if (finished.HasValue && !(known && height == CeilingHeightSource.ModelCeiling))
                 return (new List<CeilingPart> { new CeilingPart { Name = finish, Surface = finished } }, CeilingSurfaceSource.RoomFinish);
