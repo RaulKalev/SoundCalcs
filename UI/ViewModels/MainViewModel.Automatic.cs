@@ -71,7 +71,7 @@ namespace SoundCalcs.UI.ViewModels
             _followTimer.Stop();
             _automaticTimer.Stop();
             SupersedeRun();
-            _dispatcher.Enqueue(_ => _watcher.Stop());
+            _dispatcher.Enqueue(_ => { _watcher.Stop(); _placedWatcher?.Stop(); });
         }
 
         /// <summary>The area's project is the active document again: what waited for it goes on.</summary>

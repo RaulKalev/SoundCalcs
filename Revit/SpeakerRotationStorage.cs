@@ -57,22 +57,25 @@ namespace SoundCalcs.Revit
                 return false;
             }
 
-            double? modelAim = ModelAimDeg(elem);
-            Schema schema  = GetOrCreateSchema();
-            Entity entity  = new Entity(schema);
-            entity.Set(FieldName, SpeakerAim.OffsetFor(aimDeg, modelAim), UnitTypeId.Degrees);
-
             using (var tx = new Transaction(doc, "Set Speaker Aim Angle"))
             {
                 tx.Start();
-                elem.SetEntity(entity);
-                // The absolute angle of earlier versions would no longer follow the family.
-                Schema legacy = Schema.Lookup(LegacySchemaGuid);
-                if (legacy != null && elem.GetEntity(legacy)?.IsValid() == true)
-                    elem.DeleteEntity(legacy);
+                Set(elem, aimDeg);
                 if (tx.Commit() != TransactionStatus.Committed) { error = "the change could not be saved"; return false; }
             }
             return true;
+        }
+
+        /// <summary>Stores the correction that aims <paramref name="speaker"/> at <paramref name="aimDeg"/>, inside a transaction of the caller.</summary>
+        internal static void Set(Element speaker, double aimDeg)
+        {
+            var entity = new Entity(GetOrCreateSchema());
+            entity.Set(FieldName, SpeakerAim.OffsetFor(aimDeg, ModelAimDeg(speaker)), UnitTypeId.Degrees);
+            speaker.SetEntity(entity);
+            // The absolute angle of earlier versions would no longer follow the family.
+            Schema legacy = Schema.Lookup(LegacySchemaGuid);
+            if (legacy != null && speaker.GetEntity(legacy)?.IsValid() == true)
+                speaker.DeleteEntity(legacy);
         }
 
         /// <summary>

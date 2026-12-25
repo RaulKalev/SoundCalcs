@@ -140,7 +140,7 @@ namespace SoundCalcs.Revit
         /// The element's text and number parameters for <see cref="SpeakerFamilyData"/>: powers in W, angles in degrees,
         /// plain numbers as they are. Other quantities, Yes/No and empty parameters are left out.
         /// </summary>
-        private static List<FamilyParameterValue> ReadValues(Element elem)
+        internal static List<FamilyParameterValue> ReadValues(Element elem)
         {
             var values = new List<FamilyParameterValue>();
             if (elem == null) return values;
@@ -315,7 +315,7 @@ namespace SoundCalcs.Revit
                 tx.Start();
                 try
                 {
-                    View3D view = TemporaryView3D();
+                    View3D view = TemporaryView3D(_doc, CeilingCategories);
                     if (view != null)
                     {
                         _doc.Regenerate();
@@ -335,23 +335,26 @@ namespace SoundCalcs.Revit
             return result;
         }
 
-        private View3D TemporaryView3D()
+        /// <summary>
+        /// A 3D view for rays that shows only <paramref name="visible"/> (category ids), in the links too: the rays pass by every
+        /// visible element, and the pipes and cables of a whole building take most of the time. The caller takes it back. Null when
+        /// the model has no 3D view type.
+        /// </summary>
+        internal static View3D TemporaryView3D(Document doc, ICollection<int> visible)
         {
             ViewFamilyType type;
-            using (var types = new FilteredElementCollector(_doc))
+            using (var types = new FilteredElementCollector(doc))
                 type = types.OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>()
                     .FirstOrDefault(t => t.ViewFamily == ViewFamily.ThreeDimensional);
             if (type == null) return null;
-            View3D view = View3D.CreateIsometric(_doc, type.Id);
+            View3D view = View3D.CreateIsometric(doc, type.Id);
             // The view type's default template could hide what the rays look for
             view.ViewTemplateId = ElementId.InvalidElementId;
-            // Only what a ceiling can be stays visible, in the links too: the rays pass by every visible element, and
-            // the pipes and cables of a whole building take most of the time
             view.AreAnnotationCategoriesHidden = view.AreImportCategoriesHidden = view.AreAnalyticalModelCategoriesHidden = true;
-            foreach (Category c in _doc.Settings.Categories)
+            foreach (Category c in doc.Settings.Categories)
             {
                 int id = RevitCompat.GetIdValue(c.Id);
-                if (c.CategoryType == CategoryType.Model && !CeilingCategories.Contains(id) && id != (int)BuiltInCategory.OST_RvtLinks &&
+                if (c.CategoryType == CategoryType.Model && !visible.Contains(id) && id != (int)BuiltInCategory.OST_RvtLinks &&
                     view.CanCategoryBeHidden(c.Id))
                     view.SetCategoryHidden(c.Id, true);
             }
@@ -383,6 +386,14 @@ namespace SoundCalcs.Revit
                 info.Add(met.Where(m => m.HeightM <= nearest + ModelRoomInfo.SameCeilingM).OrderBy(m => m.HeightM)
                     .Select(m => reader.Read(m.Reference, m.HeightM, m.Category == (int)BuiltInCategory.OST_Ceilings)));
             }
+        }
+
+        /// <summary>Category of what a ray hit, also in a linked model; 0 = none.</summary>
+        internal static int CategoryOf(Document doc, Reference reference)
+        {
+            Element e = doc.GetElement(reference.ElementId);
+            if (e is RevitLinkInstance link) e = link.GetLinkDocument()?.GetElement(reference.LinkedElementId);
+            return e?.Category == null ? 0 : RevitCompat.GetIdValue(e.Category.Id);
         }
 
         /// <summary>Name, area and height of the Revit room (host, then the given link) at the middle of <paramref name="room"/>.</summary>

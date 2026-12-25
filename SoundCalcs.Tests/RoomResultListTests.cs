@@ -200,7 +200,6 @@ namespace SoundCalcs.Tests
             };
             input.Sources[1].ElementId = -1001;
             RoomResultList list = RoomResultList.Build(input, output, new ReportCriteria(), suggested)!;
-            Assert.Equal("1 speaker is suggested and is not in the Revit model.", list.SuggestionLine);
             RoomResultRow second = list.Rows.Single(r => r.Name == "Room 2"), first = list.Rows.Single(r => r.Name == "Room 1");
             Assert.Equal("Suggested: 1 speaker in the middle", second.Suggestion);
             Assert.Equal("Needs 3 dB more: 93 dB at 1 m.", second.SuggestionNote);
@@ -216,7 +215,6 @@ namespace SoundCalcs.Tests
 
             input.Sources[1].ElementId = 12;           // built: nothing in the area is a suggestion any more
             list = RoomResultList.Build(input, output, new ReportCriteria(), suggested)!;
-            Assert.Equal("", list.SuggestionLine);
             Assert.All(list.Rows, r => Assert.Equal("", r.Suggestion));
         }
     }

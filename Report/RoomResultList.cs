@@ -71,9 +71,6 @@ namespace SoundCalcs.Report
         /// <summary>The rooms as they were judged, for the plan.</summary>
         public List<RoomAssessment> Assessments { get; private set; } = new List<RoomAssessment>();
 
-        /// <summary>Said once above the rooms when some of the speakers are suggested ones; else empty.</summary>
-        public string SuggestionLine { get; private set; } = "";
-
         /// <summary>Said once above the rooms when some of them echo too long for clear speech, and where that is set; else empty.</summary>
         public string EchoLine { get; private set; } = "";
 
@@ -114,9 +111,7 @@ namespace SoundCalcs.Report
                 Assessments = rooms,
                 Rows = rows.Except(notJudged).ToList(),
                 NotJudged = notJudged,
-                NotJudgedText = notJudged.Count == 0 ? "" : $"{notJudged.Count} room{(notJudged.Count == 1 ? "" : "s")} {(allSilent ? "without speakers" : "not assessed")}",
-                SuggestionLine = suggestedCount == 0 ? "" : suggestedCount == 1 ? "1 speaker is suggested and is not in the Revit model."
-                    : suggestedCount.ToString(Inv) + " speakers are suggested and are not in the Revit model."
+                NotJudgedText = notJudged.Count == 0 ? "" : $"{notJudged.Count} room{(notJudged.Count == 1 ? "" : "s")} {(allSilent ? "without speakers" : "not assessed")}"
             };
         }
 

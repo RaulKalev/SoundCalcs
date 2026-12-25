@@ -31,6 +31,9 @@ namespace SoundCalcs.Harness
 
         /// <summary>Makes the run whose images and report are written; null = calculate <see cref="Spec"/> as it is.</summary>
         public Func<ScenarioRun> Execute { get; set; }
+
+        /// <summary>A picture of its own besides the usual ones: its name and what writes the file.</summary>
+        public (string Name, Action<ScenarioRun, string> Draw)? ExtraImage { get; set; }
     }
 
     public class ScenarioRun
@@ -145,6 +148,7 @@ namespace SoundCalcs.Harness
                 RoomHeightAndNoise(),
                 CeilingMaterials(),
                 LayoutScenarios.SuggestedLayout(),
+                PlacementScenarios.PlacedLayout(),
                 OpenOutline(),
                 WideOpening(),
                 CompareLayouts(),
