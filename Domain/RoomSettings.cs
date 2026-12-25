@@ -42,18 +42,39 @@ namespace SoundCalcs.Domain
         /// <summary>What <see cref="ModelHeightM"/> was measured to (ModelCeiling, ModelSlab or RevitRoom).</summary>
         public CeilingHeightSource ModelHeightSource { get; set; } = CeilingHeightSource.ModelCeiling;
 
+        /// <summary>The ceiling's material chosen for this room; null = automatic.</summary>
+        public WallAbsorptionPreset? CeilingSurface { get; set; }
+
+        /// <summary>The ceilings read from the model above the room; null = not read or nothing found.</summary>
+        public List<CeilingPart> ModelCeiling { get; set; }
+
+        /// <summary>What <see cref="ModelCeiling"/> was read from (ModelCeiling, RoomFinish or ModelSlab).</summary>
+        public CeilingSurfaceSource ModelCeilingSource { get; set; } = CeilingSurfaceSource.ModelCeiling;
+
         /// <summary>The room's own background noise per band; null = the area's.</summary>
         public double[] BackgroundNoiseByBand { get; set; }
 
         public Vec2 Anchor => new Vec2(AnchorX, AnchorY);
 
         /// <summary>True when something here changes a calculation.</summary>
-        public bool AffectsResults => CeilingHeightM.HasValue || ModelHeightM.HasValue || BackgroundNoiseByBand != null;
+        public bool AffectsResults => CeilingHeightM.HasValue || ModelHeightM.HasValue || BackgroundNoiseByBand != null ||
+            CeilingSurface.HasValue || ModelCeiling != null;
+
+        /// <summary>A ceiling this much (m) under the floor or roof above is a suspended one.</summary>
+        public const double SuspendedM = 0.3;
+
+        /// <summary>
+        /// Whether what was read above the room is its ceiling. The floor or roof above only is when the ceiling was not found
+        /// or typed lower: then a suspended ceiling is missing from the model, and nobody in the room sees the concrete above it.
+        /// </summary>
+        public bool ModelCeilingCounts(double ceilingHeightM) => ModelCeiling != null && ModelCeiling.Count > 0 &&
+            !(ModelCeilingSource == CeilingSurfaceSource.ModelSlab && ModelHeightM - ceilingHeightM > SuspendedM);
 
         public RoomSettings Clone()
         {
             var c = (RoomSettings)MemberwiseClone();
             c.BackgroundNoiseByBand = (double[])BackgroundNoiseByBand?.Clone();
+            c.ModelCeiling = ModelCeiling?.Select(p => p.Clone()).ToList();
             return c;
         }
 
@@ -65,8 +86,8 @@ namespace SoundCalcs.Domain
     /// <summary>What the model says about one room: read by RevitDataCollector.ReadRoomsFromModel.</summary>
     public class ModelRoomInfo
     {
-        /// <summary>One entry per ray cast upwards that hit something: height above the floor, and whether it was a ceiling element.</summary>
-        public List<(double HeightM, bool IsCeiling)> Hits { get; set; } = new List<(double, bool)>();
+        /// <summary>One entry per ray cast upwards that hit something, see <see cref="Add"/>.</summary>
+        public List<CeilingHit> Hits { get; set; } = new List<CeilingHit>();
 
         /// <summary>Number of rays cast.</summary>
         public int RayCount { get; set; }
@@ -75,6 +96,27 @@ namespace SoundCalcs.Domain
         public string RevitRoomName { get; set; } = "";
         public double RevitRoomAreaM2 { get; set; }
         public double RevitRoomHeightM { get; set; }
+
+        /// <summary>The Revit room's "Ceiling Finish", as the architect wrote it.</summary>
+        public string RevitRoomCeilingFinish { get; set; } = "";
+
+        /// <summary>The same ceiling drawn in two models lies within this height of itself.</summary>
+        public const double SameCeilingM = 0.05;
+
+        /// <summary>
+        /// Adds what one ray met, lowest first: the lowest counts. When its material is unknown, another of the same kind
+        /// at the same height tells it (the architect's model has the shape, the interior designer's the finish).
+        /// </summary>
+        public void Add(IEnumerable<CeilingHit> met)
+        {
+            List<CeilingHit> all = met.Where(h => h.HeightM >= MinCeilingM).OrderBy(h => h.HeightM).ToList();
+            if (all.Count == 0) return;
+            CeilingHit lowest = all[0];
+            CeilingHit told = all.FirstOrDefault(h => h.IsCeiling == lowest.IsCeiling && h.HeightM <= lowest.HeightM + SameCeilingM &&
+                CeilingMaterialEstimator.Estimate(h) != null) ?? lowest;
+            told.HeightM = lowest.HeightM;
+            Hits.Add(told);
+        }
 
         /// <summary>Anything lower than this above the floor is not a ceiling (a landing, a raised floor).</summary>
         public const double MinCeilingM = 1.8;
@@ -98,6 +140,36 @@ namespace SoundCalcs.Domain
             return null;
         }
 
+        /// <summary>
+        /// What the room's ceiling is made of: the ceiling elements, when the height was measured to them; else the Revit
+        /// room's finish, when that names a material; else the floor or roof above. A finish also tells what a ceiling
+        /// element of unknown material is. Null when nothing is known.
+        /// </summary>
+        /// <param name="sameRoom">The Revit room is about this room, not one of several in it.</param>
+        public (List<CeilingPart> Parts, CeilingSurfaceSource Source)? Ceiling(bool sameRoom)
+        {
+            CeilingHeightSource? height = Height()?.Source;
+            string finish = sameRoom ? (RevitRoomCeilingFinish ?? "").Trim() : "";
+            WallAbsorptionPreset? finished = CeilingMaterialEstimator.FromText(finish);
+
+            List<CeilingPart> parts = null;
+            if (height == CeilingHeightSource.ModelCeiling || height == CeilingHeightSource.ModelSlab)
+                parts = Parts(Hits.Where(h => h.HeightM >= MinCeilingM && (h.IsCeiling || height == CeilingHeightSource.ModelSlab)).ToList());
+            bool known = parts != null && parts.Any(p => p.Surface.HasValue);
+            if (finished.HasValue && !(known && height == CeilingHeightSource.ModelCeiling))
+                return (new List<CeilingPart> { new CeilingPart { Name = finish, Surface = finished } }, CeilingSurfaceSource.RoomFinish);
+            if (parts == null)   // the finish names something, though not what it is made of: the user can say
+                return finish.Length == 0 ? ((List<CeilingPart>, CeilingSurfaceSource)?)null
+                    : (new List<CeilingPart> { new CeilingPart { Name = finish } }, CeilingSurfaceSource.RoomFinish);
+            return (parts, height == CeilingHeightSource.ModelCeiling ? CeilingSurfaceSource.ModelCeiling : CeilingSurfaceSource.ModelSlab);
+        }
+
+        private static List<CeilingPart> Parts(List<CeilingHit> hits) =>
+            hits.Select(h => (Name: CeilingMaterialEstimator.CleanName(h.TypeName), Surface: CeilingMaterialEstimator.Estimate(h)))
+                .GroupBy(h => (h.Name.ToLowerInvariant(), h.Surface))
+                .Select(g => new CeilingPart { Name = g.First().Name, Surface = g.Key.Surface, Share = Math.Round((double)g.Count() / hits.Count, 4) })
+                .OrderByDescending(p => p.Share).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+
         private static double Median(IEnumerable<double> values)
         {
             var v = values.OrderBy(x => x).ToList();
@@ -106,7 +178,7 @@ namespace SoundCalcs.Domain
         }
 
         /// <summary>
-        /// Stores this in the room's settings. What the user typed stays. The Revit room's name is only taken when it
+        /// Stores this in the room's settings. What the user typed or chose stays. The Revit room's name is only taken when it
         /// is about the same room (an open-plan area can hold several Revit rooms).
         /// </summary>
         public void ApplyTo(RoomSettings settings, RoomPolygon room)
@@ -117,6 +189,9 @@ namespace SoundCalcs.Domain
             double a = room.EffectiveAreaM2, b = RevitRoomAreaM2;
             bool same = !string.IsNullOrWhiteSpace(RevitRoomName) && a > 0 && b > 0 && Math.Min(a, b) / Math.Max(a, b) >= 0.6;
             settings.Name = same ? RevitRoomName.Trim() : "";
+            var c = Ceiling(same);
+            settings.ModelCeiling = c?.Parts;
+            if (c != null) settings.ModelCeilingSource = c.Value.Source;
         }
     }
 }

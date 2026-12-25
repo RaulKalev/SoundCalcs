@@ -143,6 +143,7 @@ namespace SoundCalcs.Harness
                 WallInsulationPerBand(),
                 SelectedRoom(),
                 RoomHeightAndNoise(),
+                CeilingMaterials(),
                 LayoutScenarios.SuggestedLayout(),
                 OpenOutline(),
                 WideOpening(),
@@ -1037,7 +1038,104 @@ namespace SoundCalcs.Harness
         }
 
         // -----------------------------------------------------------------
-        // 5e2. Calculating one picked room of the layout
+        // 5e2. What the model says the ceilings are made of
+        // -----------------------------------------------------------------
+        static Scenario CeilingMaterials()
+        {
+            // Four like rooms; only what the model says about their ceilings differs
+            const double w = 8, d = 7, h = 3;
+            var types = new[]
+            {
+                (Room: "Classroom 1", Hit: new CeilingHit(h, true, "Compound Ceiling:A_kipsripplagi 1x13", "Karkass", "Kipsplaat") { LayersInOrder = true }),
+                (Room: "Classroom 2", Hit: new CeilingHit(h, true, "L-2", "Karkass", "RAL 9010") { LayersInOrder = true, Notes = "Akustiline ripplagi 600x600, αw=0,95" }),
+                (Room: "Classroom 3", Hit: new CeilingHit(h, false, "VL-05", "Parkett", "Õõnespaneel 265") { LayersInOrder = true }),
+                (Room: "Classroom 4", Hit: new CeilingHit(h, true, "L-9", "RAL 9010") { LayersInOrder = true })
+            };
+            var expected = new WallAbsorptionPreset?[] { WallAbsorptionPreset.Drywall, WallAbsorptionPreset.MineralWoolTile, WallAbsorptionPreset.Concrete, null };
+
+            var walls = ScenarioSpec.RectangleWalls(0, 0, 4 * w, d, 50, "concrete_200");
+            for (int i = 1; i < 4; i++) walls.Add(new WallSpec { X1 = i * w, Y1 = 0, X2 = i * w, Y2 = d, WallType = "concrete_200" });
+            var spec = new ScenarioSpec
+            {
+                Name = "ceiling_materials",
+                Description = "Four like classrooms, 8×7×3 m with concrete walls and two ceiling speakers each. Only their ceilings in the model " +
+                              "differ: plasterboard, class A tiles (said in the description), the bare hollow-core floor above, and a type whose " +
+                              "name says nothing, which counts as the area's ceiling (wood). Reverberation and STI must follow each room's own.",
+                Walls = walls,
+                Quality = CalculationQuality.Full,
+                AutoRt60PerRoom = true,
+                Occupants = 40,
+                Environment = new EnvironmentSettings { FloorSurface = WallAbsorptionPreset.Wood, CeilingSurface = WallAbsorptionPreset.Wood }
+            };
+            for (int i = 0; i < 4; i++)
+            {
+                var settings = new RoomSettings { AnchorX = (i + 0.5) * w, AnchorY = d / 2 };
+                var room = new RoomPolygon { Vertices = { new Vec2(i * w, 0), new Vec2((i + 1) * w, 0), new Vec2((i + 1) * w, d), new Vec2(i * w, d) } };
+                new ModelRoomInfo { RayCount = 1, Hits = { types[i].Hit }, RevitRoomName = types[i].Room, RevitRoomAreaM2 = w * d }.ApplyTo(settings, room);
+                spec.RoomSettings.Add(settings);
+                foreach (double y in new[] { 1.75, 5.25 })
+                    spec.Speakers.Add(new SpeakerSpec { X = (i + 0.5) * w, Y = y, HeightM = h, Profile = ScenarioSpec.Cone(90) });
+            }
+
+            return new Scenario
+            {
+                Spec = spec,
+                ViewerModes = new[] { VisualizationMode.STI, VisualizationMode.SPL_A },
+                Checks = (run, ctx) =>
+                {
+                    int[] idx = types.Select(t => run.Input.Rooms.FindIndex(r => r.Name == t.Room)).ToArray();
+                    if (!ctx.Assert("every room is found by its name in the model", idx.All(i => i >= 0), string.Join(", ", run.Input.Rooms.Select(r => r.Name)))) return;
+                    RoomPolygon R(int i) => run.Input.Rooms[idx[i]];
+                    for (int i = 0; i < 4; i++)
+                        ctx.Assert($"{types[i].Room}: '{types[i].Hit.TypeName}' counts as {expected[i]?.ToString() ?? "the area's"}",
+                            R(i).CeilingParts?.Single().Surface == expected[i], R(i).CeilingSurfaceSource.ToString());
+
+                    // Eyring for each room worked out here
+                    double[] Alpha(WallAbsorptionPreset p) => OctaveBands.AbsorptionPresets[p];
+                    double v = w * d * h, surface = 2 * w * d + 2 * (w + d) * h, air = 4 * Air(run.Spec)[2] / 4.342944819 * v;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        double a = w * d * (Alpha(expected[i] ?? WallAbsorptionPreset.Wood)[2] + Alpha(WallAbsorptionPreset.Wood)[2])
+                            + 2 * (w + d) * h * Alpha(WallAbsorptionPreset.Concrete)[2] + 10 * RoomAcoustics.PersonAbsorptionM2[2];
+                        double t = 0.161 * v / (-surface * Math.Log(1 - a / surface) + air);
+                        ctx.Near($"{types[i].Room}: RT60 at 500 Hz follows its ceiling (Eyring)", R(i).RT60ByBand[2], t, 0.05 * t, " s");
+                    }
+
+                    double Mean(ScenarioRun r, int i, Func<ReceiverResult, double> f) => r.Output.Results.Where(x => x.RoomIndex == idx[i]).Average(f);
+                    double[] sti = Enumerable.Range(0, 4).Select(i => Mean(run, i, r => r.Sti)).ToArray();
+                    ctx.Assert("speech is clearest under the tiles and worst under the bare concrete", sti[1] > sti.Where((_, i) => i != 1).Max() + 0.1 && sti[2] < sti.Where((_, i) => i != 2).Min(),
+                        "STI " + string.Join(" / ", sti.Select(CheckContext.F)));
+
+                    // The same rooms with one ceiling chosen for the whole area, as before the model was read
+                    for (int i = 0; i < 4; i++)
+                    {
+                        ScenarioSpec all = run.Spec.Clone("_all" + i);
+                        foreach (RoomSettings s in all.RoomSettings) s.ModelCeiling = null;
+                        all.Environment.CeilingSurface = expected[i] ?? WallAbsorptionPreset.Wood;
+                        ScenarioRun same = ScenarioRun.Execute(all);
+                        double worstSti = 0, worstSpl = 0;
+                        for (int k = 0; k < run.Output.Results.Count; k++)
+                        {
+                            ReceiverResult x = run.Output.Results[k], y = same.Output.Results[k];
+                            if (x.RoomIndex != idx[i]) continue;
+                            worstSti = Math.Max(worstSti, Math.Abs(x.Sti - y.Sti));
+                            worstSpl = Math.Max(worstSpl, Math.Abs(x.SplDb - y.SplDb));
+                        }
+                        ctx.Assert($"{types[i].Room}: as if the whole area had its ceiling", worstSti < 0.005 && worstSpl < 0.05,
+                            $"at most {worstSti:F4} STI, {worstSpl:F3} dB");
+                    }
+
+                    ScenarioSpec chosen = run.Spec.Clone("_chosen");
+                    chosen.CeilingTypes.Add(new CeilingTypeChoice { Name = "L-9", Surface = WallAbsorptionPreset.WoodWool });
+                    ScenarioRun choice = ScenarioRun.Execute(chosen);
+                    ctx.Assert("choosing the material of the unknown type counts in its room", Mean(choice, 3, r => r.Sti) > sti[3] + 0.05 && Math.Abs(Mean(choice, 0, r => r.Sti) - sti[0]) < 0.001,
+                        $"STI {CheckContext.F(sti[3])} → {CheckContext.F(Mean(choice, 3, r => r.Sti))}");
+                }
+            };
+        }
+
+        // -----------------------------------------------------------------
+        // 5e2b. Ceiling height and background noise per room
         // -----------------------------------------------------------------
         static Scenario RoomHeightAndNoise()
         {
@@ -1222,6 +1320,9 @@ namespace SoundCalcs.Harness
             };
         }
 
+        // -----------------------------------------------------------------
+        // 5e2c. Calculating one picked room of the layout
+        // -----------------------------------------------------------------
         static Scenario SelectedRoom()
         {
             Scenario whole = TwoRooms();

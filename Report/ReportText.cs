@@ -293,6 +293,49 @@ namespace SoundCalcs.Report
             }
         }
 
+        /// <summary>Where a ceiling's material came from, in a few words; empty when not recorded.</summary>
+        public string CeilingSurfaceSourceName(CeilingSurfaceSource? source)
+        {
+            bool et = Language == ReportLanguage.Estonian;
+            switch (source)
+            {
+                case CeilingSurfaceSource.Area: return et ? "valitud kogu alale" : "chosen for the whole area";
+                case CeilingSurfaceSource.ModelSlab: return CeilingSourceName(CeilingHeightSource.ModelSlab);
+                case CeilingSurfaceSource.RoomFinish: return et ? "Reviti ruumi laeviimistlus" : "ceiling finish of the Revit room";
+                case CeilingSurfaceSource.ModelCeiling: return CeilingSourceName(CeilingHeightSource.ModelCeiling);
+                case CeilingSurfaceSource.Entered: return et ? "valitud ruumile" : "chosen for the room";
+                default: return "";
+            }
+        }
+
+        /// <summary>The ceiling chosen for the area, and how many rooms it counted for.</summary>
+        public string AreaCeiling(WallAbsorptionPreset surface, int used, int rooms)
+        {
+            bool et = Language == ReportLanguage.Estonian;
+            if (rooms > 0 && used == 0) return et ? "igal ruumil oma" : "each room's own";
+            return CeilingName(surface) + (used >= rooms ? "" : et ? $" ({used} ruumis {rooms}-st, teistel oma)" : $" (in {used} of {rooms} rooms, the others have their own)");
+        }
+
+        public string CeilingName(WallAbsorptionPreset surface)
+        {
+            if (Language == ReportLanguage.Estonian)
+                switch (surface)
+                {
+                    case WallAbsorptionPreset.Drywall: return "Kipsplaat";
+                    case WallAbsorptionPreset.PerforatedGypsum: return "Perforeeritud kipsplaat";
+                    case WallAbsorptionPreset.Concrete: return "Betoon või krohv";
+                    case WallAbsorptionPreset.AcousticTile: return "Akustiline ripplagi";
+                    case WallAbsorptionPreset.MineralWoolTile: return "Akustiline ripplagi (A-klass)";
+                    case WallAbsorptionPreset.AcousticPanel: return "Akustikapaneelid";
+                    case WallAbsorptionPreset.WoodWool: return "TEP-plaat";
+                    case WallAbsorptionPreset.WoodWoolOnMineralWool: return "TEP-plaat mineraalvillal";
+                    case WallAbsorptionPreset.Wood: return "Puit";
+                    case WallAbsorptionPreset.WoodSlats: return "Puitliistud mineraalvilla ees";
+                    case WallAbsorptionPreset.Glass: return "Klaas";
+                }
+            return SurfaceMaterialCatalog.CeilingName(surface);
+        }
+
         /// <summary>Name of a quantity with its unit, e.g. "SPL (dBA)".</summary>
         public string ModeName(VisualizationMode mode)
         {

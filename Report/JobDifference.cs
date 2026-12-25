@@ -117,7 +117,9 @@ namespace SoundCalcs.Report
             Check(!sameRooms || All(ra, rb, (x, y) => Same(x.CeilingHeightM, y.CeilingHeightM)), "ceiling heights");
             Check(Same(ea.BackgroundNoiseByBand, eb.BackgroundNoiseByBand)
                 && (!sameRooms || All(ra, rb, (x, y) => Same(x.BackgroundNoiseByBand, y.BackgroundNoiseByBand))), "background noise");
-            Check(ea.FloorSurface == eb.FloorSurface && ea.CeilingSurface == eb.CeilingSurface, "floor and ceiling finishes");
+            double[] ca = OctaveBands.AbsorptionPresets[ea.CeilingSurface], cb = OctaveBands.AbsorptionPresets[eb.CeilingSurface];
+            Check(ea.FloorSurface == eb.FloorSurface && (sameRooms && ra.Count > 0
+                ? All(ra, rb, (x, y) => Same(x.CeilingAbsorption(ca), y.CeilingAbsorption(cb))) : ea.CeilingSurface == eb.CeilingSurface), "floor and ceiling finishes");
             Check(Same(ea.TemperatureC, eb.TemperatureC) && Same(ea.RelativeHumidityPct, eb.RelativeHumidityPct), "temperature and humidity");
             if (a.Settings != null && b.Settings != null)
                 Check(Same(a.Settings.ReceiverHeightM, b.Settings.ReceiverHeightM), "listening height");

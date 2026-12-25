@@ -7,7 +7,7 @@ using SoundCalcs.Domain;
 
 namespace SoundCalcs.UI.ViewModels
 {
-    /// <summary>One room of the area in the Room page's table: its ceiling height and background noise.</summary>
+    /// <summary>One room of the area in the Room page's table: its ceiling height and material and background noise.</summary>
     public class RoomRowViewModel : INotifyPropertyChanged
     {
         public const string SameAsArea = "As area";
@@ -66,24 +66,7 @@ namespace SoundCalcs.UI.ViewModels
             }
         }
 
-        /// <summary>Where the height came from.</summary>
-        public string CeilingSourceText
-        {
-            get
-            {
-                switch (Room.CeilingSource)
-                {
-                    case CeilingHeightSource.Entered: return "Typed";
-                    case CeilingHeightSource.ModelCeiling: return "Ceiling";
-                    case CeilingHeightSource.ModelSlab: return "Slab above";
-                    case CeilingHeightSource.RevitRoom: return "Revit room";
-                    case CeilingHeightSource.Speakers: return "Speakers";
-                    default: return "Assumed";
-                }
-            }
-        }
-
-        /// <summary>The same in full, as the cell's tooltip.</summary>
+        /// <summary>Where the height came from, as the cell's tooltip.</summary>
         public string CeilingSourceTip
         {
             get
@@ -101,6 +84,57 @@ namespace SoundCalcs.UI.ViewModels
                             : "The highest ceiling speaker";
                     default: return "Not found in the model and no ceiling speaker: 3 m is assumed";
                 }
+            }
+        }
+
+        /// <summary>A height nobody gave, which the results depend on.</summary>
+        public bool IsHeightAssumed => Room.CeilingSource == CeilingHeightSource.Assumed;
+
+        // ---- Material ----
+
+        public const string AutomaticMaterial = "Automatic";
+        private const string AsAbove = "as chosen above";
+
+        /// <summary>
+        /// The automatic material, by its name while it counts, then every material there is. The first goes back to automatic.
+        /// </summary>
+        public List<string> MaterialChoices =>
+            new[] { Settings.CeilingSurface.HasValue ? AutomaticMaterial : AutomaticText }
+                .Concat(SurfaceMaterialCatalog.CeilingOptions.Select(o => o.DisplayName)).ToList();
+
+        private string AutomaticText => Room.CeilingParts == null ? "As chosen above"
+            : SurfaceMaterialCatalog.CeilingText(Room.CeilingParts, AsAbove) + " (model)";
+
+        /// <summary>What the room's ceiling is made of: read from the model or the area's, unless chosen here.</summary>
+        public string MaterialChoice
+        {
+            get => Settings.CeilingSurface.HasValue ? SurfaceMaterialCatalog.CeilingName(Settings.CeilingSurface.Value) : AutomaticText;
+            set
+            {
+                if (value == null || value == MaterialChoice) return;   // null while the list is being replaced
+                Settings.CeilingSurface = SurfaceMaterialCatalog.CeilingOptions.FirstOrDefault(o => o.DisplayName == value)?.Preset;
+                _changed();
+            }
+        }
+
+        /// <summary>Where the selected room's height and material come from, under the table.</summary>
+        public string CeilingDetail
+        {
+            get
+            {
+                string height = "Height: " + SurfaceMaterialCatalog.InSentence(CeilingSourceTip);
+                string material;
+                if (Settings.CeilingSurface.HasValue) material = "chosen for this room";
+                else if (Room.CeilingParts != null)
+                    material = (Room.CeilingSurfaceSource == CeilingSurfaceSource.RoomFinish ? "the Revit room's ceiling finish, " : "") +
+                        string.Join(", ", Room.CeilingParts.Select(p => (string.IsNullOrEmpty(p.Name) ? "without a name" : p.Name) + ": " +
+                            (p.Surface.HasValue ? SurfaceMaterialCatalog.InSentence(SurfaceMaterialCatalog.CeilingName(p.Surface.Value)) : AsAbove) +
+                            (Room.CeilingParts.Count > 1 ? " (" + (100 * p.Share).ToString("F0", CultureInfo.InvariantCulture) + " %)" : "")));
+                else if (Settings.ModelCeiling == null) material = "not found in the model, so it is as chosen above";
+                else if (!Settings.ModelCeilingCounts(Room.CeilingHeightM))
+                    material = "the model has no ceiling at this height, only the floor or roof above it, so it is as chosen above";
+                else material = string.Join(", ", Settings.ModelCeiling.Select(p => string.IsNullOrEmpty(p.Name) ? "without a name" : p.Name)) + ", as chosen above";
+                return height.TrimEnd('.') + ".\nMaterial: " + material + ".";
             }
         }
 
@@ -139,11 +173,14 @@ namespace SoundCalcs.UI.ViewModels
             Raise(nameof(RoomName));
             Raise(nameof(FloorAreaText));
             Raise(nameof(CeilingText));
-            Raise(nameof(CeilingSourceText));
             Raise(nameof(CeilingSourceTip));
+            Raise(nameof(IsHeightAssumed));
+            Raise(nameof(MaterialChoices));
+            Raise(nameof(MaterialChoice));
+            Raise(nameof(CeilingDetail));
         }
 
-        private string Shown() => string.Join("|", RoomName, FloorAreaText, CeilingText, CeilingSourceText, CeilingSourceTip);
+        private string Shown() => string.Join("|", RoomName, FloorAreaText, CeilingText, CeilingSourceTip, MaterialChoice, CeilingDetail);
 
         private void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 

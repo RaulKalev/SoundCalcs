@@ -298,8 +298,8 @@ namespace SoundCalcs.Revit
         };
 
         /// <summary>
-        /// What is above each room: rays go up from points spread over the room and hit ceilings, floors and roofs of
-        /// the host and of every loaded link (IFC links included). Also the Revit room at the room's middle. The rays
+        /// What is above each room and what it is made of: rays go up from points spread over the room and hit ceilings,
+        /// floors and roofs of the host and of every loaded link (IFC links included). Also the Revit room at the room's middle. The rays
         /// need a 3D view; a temporary one is used and rolled back, because the user's views can hide categories or
         /// have a section box. Changes nothing in the model. Must run in an external event.
         /// </summary>
@@ -310,7 +310,7 @@ namespace SoundCalcs.Revit
 
             // A model that can't be changed gets no temporary view: the Revit rooms are still read
             if (_doc.IsReadOnly) return result;
-            using (var tx = new Transaction(_doc, "SoundCalcs: read ceiling heights"))
+            using (var tx = new Transaction(_doc, "SoundCalcs: read ceilings"))
             {
                 tx.Start();
                 try
@@ -321,7 +321,10 @@ namespace SoundCalcs.Revit
                         _doc.Regenerate();
                         var filter = new ElementMulticategoryFilter(CeilingCategories.Select(c => (BuiltInCategory)c).ToList());
                         using (var intersector = new ReferenceIntersector(filter, FindReferenceTarget.All, view) { FindReferencesInRevitLinks = true })
-                            for (int i = 0; i < rooms.Count; i++) CastRays(intersector, rooms[i], result[i]);
+                        {
+                            var reader = new CeilingReader(_doc);
+                            for (int i = 0; i < rooms.Count; i++) CastRays(intersector, reader, rooms[i], result[i]);
+                        }
                     }
                 }
                 finally
@@ -355,33 +358,31 @@ namespace SoundCalcs.Revit
             return view;
         }
 
-        private void CastRays(ReferenceIntersector intersector, RoomPolygon room, ModelRoomInfo info)
+        private static void CastRays(ReferenceIntersector intersector, CeilingReader reader, RoomPolygon room, ModelRoomInfo info)
         {
             const double startM = 1.0;   // above the floor's own surface and its finish
-            foreach (Vec2 p in room.InteriorPoints(7))
+            // More in a large room: its ceiling can be made up of several kinds
+            int rays = Math.Max(7, Math.Min(19, (int)(5 + room.EffectiveAreaM2 / 50)));
+            foreach (Vec2 p in room.InteriorPoints(rays))
             {
                 info.RayCount++;
                 var origin = new XYZ(UnitConversion.MToFt(p.X), UnitConversion.MToFt(p.Y), UnitConversion.MToFt(room.FloorElevationM + startM));
-                double nearest = double.MaxValue;
-                bool ceiling = false;
+                var met = new List<(double HeightM, int Category, Reference Reference)>();
                 foreach (ReferenceWithContext hit in intersector.Find(origin, XYZ.BasisZ))
                 {
                     double heightM = startM + UnitConversion.FtToM(hit.Proximity);
-                    if (heightM < ModelRoomInfo.MinCeilingM || heightM >= nearest) continue;
-                    int category = CategoryOf(hit.GetReference());
-                    if (!CeilingCategories.Contains(category)) continue;
-                    nearest = heightM;
-                    ceiling = category == (int)BuiltInCategory.OST_Ceilings;
+                    if (heightM < ModelRoomInfo.MinCeilingM) continue;
+                    Reference reference = hit.GetReference();
+                    Element e = reader.ElementOf(reference, out _);
+                    int category = e?.Category == null ? 0 : RevitCompat.GetIdValue(e.Category.Id);
+                    if (CeilingCategories.Contains(category)) met.Add((heightM, category, reference));
                 }
-                if (nearest < double.MaxValue) info.Hits.Add((nearest, ceiling));
+                if (met.Count == 0) continue;
+                // Only the lowest, and what lies at the same height, can count
+                double nearest = met.Min(m => m.HeightM);
+                info.Add(met.Where(m => m.HeightM <= nearest + ModelRoomInfo.SameCeilingM).OrderBy(m => m.HeightM)
+                    .Select(m => reader.Read(m.Reference, m.HeightM, m.Category == (int)BuiltInCategory.OST_Ceilings)));
             }
-        }
-
-        private int CategoryOf(Reference reference)
-        {
-            Element e = _doc.GetElement(reference.ElementId);
-            if (e is RevitLinkInstance link) e = link.GetLinkDocument()?.GetElement(reference.LinkedElementId);
-            return e?.Category == null ? 0 : RevitCompat.GetIdValue(e.Category.Id);
         }
 
         /// <summary>Name, area and height of the Revit room (host, then the given link) at the middle of <paramref name="room"/>.</summary>
@@ -404,7 +405,10 @@ namespace SoundCalcs.Revit
             info.RevitRoomName = found.Name;
             info.RevitRoomAreaM2 = found.Polygon.Area;
             if (doc?.GetElement(RevitCompat.ToElementId(found.ElementId)) is Room r)
+            {
                 info.RevitRoomHeightM = UnitConversion.FtToM(r.UnboundedHeight) - raised;
+                info.RevitRoomCeilingFinish = r.get_Parameter(BuiltInParameter.ROOM_FINISH_CEILING)?.AsString() ?? "";
+            }
         }
 
         private static RoomSelection RoomAt(Document doc, Transform xform, XYZ p, int linkInstanceId)

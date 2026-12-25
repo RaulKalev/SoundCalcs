@@ -301,6 +301,7 @@ namespace SoundCalcs.Report
             b.Heading(2, t.Inputs, false);
             AnalysisSettings s = input.Settings;
             EnvironmentSettings e = input.Environment ?? new EnvironmentSettings();
+            List<RoomPolygon> rooms = input.Rooms ?? new List<RoomPolygon>();
             var kv = new KeyValueBlock();
             void KV(string k, string v) => kv.Items.Add(new KeyValuePair<string, string>(k, v));
             KV(t.GridSpacing, (s != null ? s.GridSpacingM : spacing).ToString("0.0#", Inv) + " m");
@@ -310,8 +311,8 @@ namespace SoundCalcs.Report
             KV(t.Humidity, e.RelativeHumidityPct.ToString("0", Inv) + " %");
             KV(t.Occupants, s != null ? s.Occupants.ToString(Inv) : "–");
             KV(t.FloorFinish, SurfaceMaterialCatalog.Find(SurfaceMaterialCatalog.FloorOptions, e.FloorSurface)?.DisplayName ?? e.FloorSurface.ToString());
-            KV(t.CeilingFinish, SurfaceMaterialCatalog.Find(SurfaceMaterialCatalog.CeilingOptions, e.CeilingSurface)?.DisplayName ?? e.CeilingSurface.ToString());
-            bool perRoom = s?.AutoRt60PerRoom ?? (input.Rooms != null && input.Rooms.Any(r => r.RT60ByBand != null));
+            KV(t.CeilingFinish, t.AreaCeiling(e.CeilingSurface, rooms.Count(r => r.CeilingParts == null || r.CeilingParts.Any(p => p.Surface == null)), rooms.Count));
+            bool perRoom = s?.AutoRt60PerRoom ?? rooms.Any(r => r.RT60ByBand != null);
             KV(t.Rt60Mode, perRoom ? t.Rt60PerRoom : t.Rt60Global);
             KV(t.SpeechSpectrum, t.SpeechMale);
             KV(t.RoomShapeModel, e.UseRoomShapeModel ? t.On : t.Off);
@@ -320,14 +321,14 @@ namespace SoundCalcs.Report
             var table = new TableBlock { Caption = t.BandsCaption, TextScale = 0.9f };
             table.Columns.Add(new TableColumn(t.Band, 2.4f));
             foreach (string l in OctaveBands.Labels) table.Columns.Add(new TableColumn(l + " Hz", 1f, CellAlign.Right));
-            var ownNoise = (input.Rooms ?? new List<RoomPolygon>()).Where(r => r.BackgroundNoiseByBand != null).ToList();
+            var ownNoise = rooms.Where(r => r.BackgroundNoiseByBand != null).ToList();
             string[] Noise(string label, double[] bands) =>
                 new[] { label }.Concat((bands ?? new double[7]).Select(v => v.ToString("0", Inv))).ToArray();
             table.AddRow(Noise(t.BackgroundNoise + (ownNoise.Count > 0 ? " (" + t.WholeArea + ")" : ""), e.BackgroundNoiseByBand));
             foreach (RoomPolygon r in ownNoise)
                 table.AddRow(Noise(t.BackgroundNoise + ", " + PlanFigureBuilder.RoomDisplayName(r.Name), r.BackgroundNoiseByBand));
             // Not where every room has an estimate of its own (in the rooms' tables): the values entered count nowhere then
-            if (!perRoom || (input.Rooms ?? new List<RoomPolygon>()).Any(r => r.RT60ByBand == null))
+            if (!perRoom || rooms.Any(r => r.RT60ByBand == null))
                 table.AddRow(new[] { t.Rt60 + (perRoom ? " (" + t.Entered + ")" : "") }.Concat((e.RT60ByBand ?? new double[7]).Select(v => v.ToString("0.00", Inv))).ToArray());
             b.Add(table);
         }
@@ -518,6 +519,11 @@ namespace SoundCalcs.Report
                 KV(t.Volume.Replace(" m³", ""), r.VolumeM3.ToString("0", Inv) + " m³");
                 string from = t.CeilingSourceName(r.CeilingSource);
                 KV(t.Ceiling, r.CeilingHeightM.ToString("0.0#", Inv) + " m" + (from.Length > 0 ? " (" + from + ")" : ""));
+                if (r.CeilingParts != null)
+                {
+                    string surfaceFrom = t.CeilingSurfaceSourceName(r.CeilingSurfaceSource);
+                    KV(t.CeilingFinish, SurfaceMaterialCatalog.CeilingText(r.CeilingParts, "", t.CeilingName) + (surfaceFrom.Length > 0 ? " (" + surfaceFrom + ")" : ""));
+                }
                 KV(t.NoiseUsed, NoiseText(r));
                 KV(t.Enclosure, (r.EnclosureRatio * 100).ToString("0", Inv) + " %");
                 KV(t.Points, r.ReceiverCount.ToString(Inv));
