@@ -15,10 +15,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Assets\SoundCalcs.tiff" />
-  </ItemGroup>
-
-  <ItemGroup>
     <Compile Remove="SoundCalcs.Tests\**" />
     <EmbeddedResource Remove="SoundCalcs.Tests\**" />
     <None Remove="SoundCalcs.Tests\**" />
@@ -88,7 +84,8 @@
       <Generator>SettingsSingleFileGenerator</Generator>
       <LastGenOutput>Settings.Designer.cs</LastGenOutput>
     </None>
-    <Resource Include="Assets\SoundCalcs.tiff" />
+    <Resource Include="Assets\Icon-Dark.tiff" />
+    <Resource Include="Assets\Icon-Light.tiff" />
   </ItemGroup>
 
   <!-- Inject native libSkiaSharp.dll into ReferenceCopyLocalPaths so Costura.Fody can find and embed it as an unmanaged resource -->

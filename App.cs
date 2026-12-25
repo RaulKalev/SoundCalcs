@@ -35,8 +35,11 @@ namespace SoundCalcs
 
             ribbonPanel = application.CreateOrSelectPanel(tabName, "Tools");
 
+            // The white icon on Revit's dark ribbon, the black one on the light ribbon. When the user changes the theme while
+            // Revit runs, ricaun swaps "Light" and "Dark" in the file name, so the two names must differ only in that word.
+            string icon = UIThemeManager.CurrentTheme == UITheme.Dark ? "Icon-Dark.tiff" : "Icon-Light.tiff";
             ribbonButton = ribbonPanel.CreatePushButton<SoundCalcsCommand>()
-                .SetLargeImage("pack://application:,,,/SoundCalcs;component/Assets/SoundCalcs.tiff")
+                .SetLargeImage("pack://application:,,,/SoundCalcs;component/Assets/" + icon)
                 .SetText("Sound\r\nCalcs")
                 .SetToolTip("Acoustic analysis for Revit models.")
                 .SetLongDescription("SoundCalcs performs SPL analysis on rooms using speaker placements and linked architectural geometry.");
