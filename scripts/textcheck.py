@@ -27,10 +27,10 @@ UNITS = re.compile(r'(?<![^\W_])(k?Hz|dBA?|dB\(A\)|mm|cm|kg|ms|NC-\d+|NR-|NC|NR|
 # Code whose texts reach the window
 SOURCES = ['UI/*.cs', 'UI/Shortcuts/*.cs', 'UI/ViewModels/*.cs', 'UI/Converters/*.cs',
            'Domain/FirstSteps.cs', 'Domain/ModelWall.cs', 'Domain/NoisePresets.cs', 'Domain/PageSummaries.cs', 'Domain/PolarTable.cs', 'Domain/RoomSelection.cs',
-           'Domain/RunPreflight.cs', 'Domain/SpeakerLayout.cs', 'Domain/SpeakerLibrary.cs', 'Domain/SpeakerResponsePresets.cs', 'Domain/SpeakerSheet.cs',
+           'Domain/RunPreflight.cs', 'Domain/SpeakerLayout.cs', 'Domain/SpeakerLibrary.cs', 'Domain/SpeakerPlacement.cs', 'Domain/CeilingTiles.cs', 'Domain/SpeakerResponsePresets.cs', 'Domain/SpeakerSheet.cs',
            'Domain/SurfaceMaterials.cs', 'Domain/WallInsulation.cs', 'Domain/WallLineGroup.cs',
            'Report/AreaComparison.cs', 'Report/CriteriaEvaluator.cs', 'Report/JobDifference.cs', 'Report/RoomResultList.cs', 'Report/SpeakerLibraryItem.cs', 'Compute/LayoutSuggester.cs',
-           'IO/SpeakerLibraryStore.cs', 'IO/SpeakerPictures.cs', 'Revit/ProjectModelStorage.cs', 'Revit/SpeakerRotationStorage.cs',
+           'IO/SpeakerLibraryStore.cs', 'IO/SpeakerPictures.cs', 'Revit/ProjectModelStorage.cs', 'Revit/SpeakerRotationStorage.cs', 'Revit/SpeakerPlacer.cs',
            'Visualization/FilledRegionRenderer.cs', 'Visualization/HeatmapMath.cs']
 
 # Statements whose texts nobody reads in the window: logs, names of styles, Revit transactions, files
@@ -57,7 +57,7 @@ DEVELOPER_TEXT = re.compile(r'(Ctrl|Alt|Shift)\+|(Left|Right|Up|Down|Home|End|In
 # What a binding shows as it is: numbers with their units, names the user or a maker gave, files. Everything else goes through Tr.
 DATA = {'ProgressPercent', 'Name', 'Path', 'LineStyleName', 'SelectedWallGroup.LineStyleName', 'LengthText', 'RowName', 'DisplayName', 'SelectedSpeakerGroup.TypeName',
         'SelectedSpeakerGroup.ConeFullAngleText', 'LevelAt1mText', 'RoomName', 'FloorAreaText', 'CeilingText', 'Selected.Name', 'Selected.SourceUrl', 'LogoPath',
-        'Draft.DirectivityFilePath', 'Number', 'Count', 'LastOutput.ReceiverCount', 'AnglesText'}
+        'Draft.DirectivityFilePath', 'Number', 'Count', 'LastOutput.ReceiverCount', 'AnglesText', 'NameTip'}
 DATA_PATH = re.compile(r'\w+Step\.IsToDo$|.*\[\d+\]$')
 
 SHOWN = r'(?:ui:ShortcutTip\.)?Text|Content|Header|ToolTip|Title|Tag|AutomationProperties\.Name|AutomationProperties\.HelpText'
@@ -229,7 +229,7 @@ class Known:
 
     def find(self, text, depth):
         core = text.strip()
-        if not needs_translation(core) or core in self.keys or shape(core) in self.shapes:
+        if not needs_translation(core) or core in self.keys or shape(core) in self.shapes or core[0].islower() and core[0].upper() + core[1:] in self.keys:
             return True
         if '\n' in core:
             return all(self(line, depth) for line in core.split('\n'))

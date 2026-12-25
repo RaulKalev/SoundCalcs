@@ -158,11 +158,19 @@ namespace SoundCalcs.UI.Language
         private static string FindCore(string text, int depth)
         {
             if (Texts.Value.TryGetValue(text, out string whole)) return whole;
+            if (char.IsLower(text[0]) && Texts.Value.TryGetValue(char.ToUpperInvariant(text[0]) + text.Substring(1), out whole)) return InSentence(whole);
             if (Day.Match(text) is Match day && day.Success) return day.Groups[1].Value + ". " + Months[Array.IndexOf(EnglishMonths, day.Groups[2].Value)] + day.Groups[3].Value;
             if (text.IndexOf('\n') >= 0) return InParts(text, "\n", depth);
             return ByPattern(text, depth, true) ?? InSentences(text, depth) ?? InParts(text, " · ", depth, true) ?? ByPattern(text, depth, letters: Telling) ?? InParts(text, ", ", depth, true) ??
-                ByPattern(text, depth) ?? InParts(text, ". ", depth) ?? InParts(text, "; ", depth) ?? InParts(text, " · ", depth) ?? InParts(text, ", ", depth);
+                ByPattern(text, depth) ?? InParts(text, ". ", depth) ?? InParts(text, "; ", depth) ?? InParts(text, " · ", depth) ?? InParts(text, ", ", depth) ??
+                (Share.Match(text) is Match share && share.Success && Find(share.Groups[1].Value, depth + 1) is string what ? what + share.Groups[2].Value : null);
         }
+
+        // "glass" is in the table as "Glass", and so is "glass 25 %"
+        private static string InSentence(string text) =>
+            text.StartsWith("Revit", StringComparison.Ordinal) || text.Length > 1 && char.IsUpper(text[1]) ? text : char.ToLowerInvariant(text[0]) + text.Substring(1);
+
+        private static readonly Regex Share = new Regex(@"^(\D+)( \(?\d+ %\)?)$", RegexOptions.CultureInvariant);
 
         /// <summary>
         /// A text of several sentences where each of them is known, alone or as a text of two or more. Looked for before the patterns of

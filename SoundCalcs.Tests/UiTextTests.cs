@@ -67,6 +67,15 @@ namespace SoundCalcs.Tests
         // The report's own words
         [InlineData("STI at every point: 0.42, target ≥ 0.50", "STI igas punktis: 0.42, nõue ≥ 0.50")]
         // What nobody translated stays
+        [InlineData("glass", "klaas")]
+        [InlineData("Plasterboard / gypsum 75 %, glass 25 %", "Kipsplaat 75 %, klaas 25 %")]
+        [InlineData("Acoustic ceiling tiles 60 %, as chosen above 40 % (model)", "Akustiline ripplagi 60 %, nagu ülal valitud 40 % (mudel)")]
+        [InlineData("wood wool boards", "TEP-plaat")]
+        [InlineData("the Revit room's ceiling finish", "Reviti ruumi laeviimistlus")]
+        [InlineData("Height: from the model.\nMaterial: Concrete, glass.", "Kõrgus: from the model.\nMaterjal: Concrete, glass.")]
+        [InlineData("Placed 25 %", "Placed 25 %")]
+        [InlineData("1 speaker placed in Revit, in a ceiling tile. 2 old ones deleted. One Undo in Revit takes everything back.", "Revitisse paigutati 1 kõlar laeplaadi keskele. Kustutati 2 vana. Üks Undo Revitis võtab kõik tagasi.")]
+        [InlineData("'Speaker wall' goes into a wall, but this layout is on the ceiling. Choose another family.", "„Speaker wall“ käib seina sisse, aga see paigutus on laes. Vali teine perekond.")]
         [InlineData("Something nobody translated", "Something nobody translated")]
         [InlineData("Bosch LBC3086/41", "Bosch LBC3086/41")]
         [InlineData("12.5 dB", "12.5 dB")]
