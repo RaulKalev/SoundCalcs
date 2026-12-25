@@ -1,9 +1,11 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using SkiaSharp;
 using SkiaSharp.Views.Desktop;
@@ -28,13 +30,14 @@ namespace SoundCalcs.UI
 
         private readonly SpeakerLibraryViewModel _vm;
 
-        /// <param name="target">The speaker type that gets the chosen speaker; null to only look.</param>
-        public SpeakerLibraryWindow(MainViewModel main, SpeakerGroupViewModel target)
+        /// <param name="target">The speaker type that gets the chosen speaker, or null.</param>
+        /// <param name="layout">The suggested layout that gets it, or null. Without either the window is only to look.</param>
+        public SpeakerLibraryWindow(MainViewModel main, SpeakerGroupViewModel target, LayoutOptionsViewModel layout = null)
         {
             InitializeComponent();
             DialogFrame.Apply(this);
             new ThemeManager(this).ApplyTheme();
-            DataContext = _vm = new SpeakerLibraryViewModel(main, target);
+            DataContext = _vm = new SpeakerLibraryViewModel(main, target, layout);
             _vm.PropertyChanged += OnChanged;
             PreviewKeyDown += OnPreviewKeyDown;
             Loaded += (s, e) =>
@@ -69,6 +72,33 @@ namespace SoundCalcs.UI
                 e.Handled = true;
             }
         }
+
+        // ------------------------------------------------------------------ the shared folder, pictures
+
+        private void ChooseFolder_Click(object sender, RoutedEventArgs e)
+        {
+            using (var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = "Folder your team shares for the speaker library", ShowNewFolderButton = true })
+            {
+                if (_vm.IsShared && Directory.Exists(_vm.Folder)) dialog.SelectedPath = _vm.Folder;
+                if (dialog.ShowDialog(new DialogOwner(this)) == System.Windows.Forms.DialogResult.OK) _vm.SetFolder(dialog.SelectedPath);
+            }
+        }
+
+        private sealed class DialogOwner : System.Windows.Forms.IWin32Window
+        {
+            public DialogOwner(Window window) { Handle = new WindowInteropHelper(window).Handle; }
+            public IntPtr Handle { get; }
+        }
+
+        private void ThisComputer_Click(object sender, RoutedEventArgs e) => _vm.SetFolder("");
+
+        private void Picture_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Picture of " + _vm.Selected?.Name, Filter = IO.SpeakerPictures.DialogFilter, CheckFileExists = true };
+            if (dialog.ShowDialog(this) == true) _vm.SetPicture(dialog.FileName);
+        }
+
+        private void ShowAll_Click(object sender, RoutedEventArgs e) => _vm.ShowAll();
 
         // ------------------------------------------------------------------ files, web
 
@@ -132,7 +162,7 @@ namespace SoundCalcs.UI
             if (_vm.Draft != null) _vm.Draft.DirectivityFilePath = "";
         }
 
-        private void Undo_Click(object sender, RoutedEventArgs e) => _vm.Undo();
+        private void NewsAction_Click(object sender, RoutedEventArgs e) => _vm.DoNewsAction();
 
         private void CloseNews_Click(object sender, RoutedEventArgs e) => _vm.CloseNews();
 

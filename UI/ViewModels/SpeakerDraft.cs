@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using SoundCalcs.Domain;
+using SoundCalcs.Report;
 
 namespace SoundCalcs.UI.ViewModels
 {
@@ -54,12 +55,13 @@ namespace SoundCalcs.UI.ViewModels
             Model = _from.Model;
             DirectivityFilePath = _from.Data?.DirectivityFilePath ?? "";
             Mounting = s.Mounting;
+            Kind = s.Kind;
             Source = s.Source ?? "";
             SourceUrl = s.SourceUrl ?? "";
             Description = s.Description ?? "";
             Show(s);
             // One saved from a type whose level at 1 m was typed has no sensitivity to ask for
-            _hadNoLevel = from != null && !s.HasOctaveLevels && s.Sensitivity1kDb == null;
+            _hadNoLevel = from != null && !s.HasOctaveLevels && s.LevelDb == null;
             Levels.PropertyChanged += (o, e) => Changed();
             Horizontal.PropertyChanged += (o, e) => Changed();
             Vertical.PropertyChanged += (o, e) => Changed();
@@ -71,13 +73,16 @@ namespace SoundCalcs.UI.ViewModels
         // ------------------------------------------------------------------ fields
 
         private string _name = "", _manufacturer = "", _model = "", _description = "", _rated = "", _max = "", _taps = "", _low = "", _high = "",
-            _at1k = "", _source = "", _sourceUrl = "", _file = "";
+            _at1k = "", _source = "", _sourceUrl = "", _file = "", _protection = "";
         private SpeakerMounting _mounting;
+        private SpeakerKind _kind;
 
         public string Name { get => _name; set => Set(ref _name, value, nameof(Name)); }
         public string Manufacturer { get => _manufacturer; set => Set(ref _manufacturer, value, nameof(Manufacturer)); }
         public string Model { get => _model; set => Set(ref _model, value, nameof(Model)); }
         public string Description { get => _description; set => Set(ref _description, value, nameof(Description)); }
+        /// <summary>IP class: "IP65".</summary>
+        public string Protection { get => _protection; set => Set(ref _protection, value, nameof(Protection)); }
         public string RatedPower { get => _rated; set => Set(ref _rated, value, nameof(RatedPower)); }
         public string MaxPower { get => _max; set => Set(ref _max, value, nameof(MaxPower)); }
         /// <summary>"6 / 3 / 1.5".</summary>
@@ -122,6 +127,17 @@ namespace SoundCalcs.UI.ViewModels
             set { if (_mounting == value) return; _mounting = value; OnPropertyChanged(nameof(Mounting)); Changed(); }
         }
 
+        public IReadOnlyList<KeyValuePair<SpeakerKind, string>> Kinds => AllKinds;
+
+        private static readonly KeyValuePair<SpeakerKind, string>[] AllKinds = ((SpeakerKind[])Enum.GetValues(typeof(SpeakerKind)))
+            .Select(k => new KeyValuePair<SpeakerKind, string>(k, k == SpeakerKind.Unknown ? "Not known" : SpeakerLibraryItem.NameOf(k))).ToArray();
+
+        public SpeakerKind Kind
+        {
+            get => _kind;
+            set { if (_kind == value) return; _kind = value; OnPropertyChanged(nameof(Kind)); Changed(); }
+        }
+
         /// <summary>What a paste filled in; empty before one.</summary>
         public string Note { get => _note; private set { _note = value; OnPropertyChanged(nameof(Note)); } }
 
@@ -153,6 +169,7 @@ namespace SoundCalcs.UI.ViewModels
             if (s.LowHz != null) LowHz = Text(s.LowHz);
             if (s.HighHz != null) HighHz = Text(s.HighHz);
             if (s.Sensitivity1kDb != null) LevelAt1k = Text(s.Sensitivity1kDb);
+            if (!string.IsNullOrEmpty(s.Protection)) Protection = s.Protection;
             if (s.HasOctaveLevels) Levels.Show(s.OctaveSplDb);
             if (!s.HasCoverage) return;
             Horizontal.Show(s.HorizontalDeg);
@@ -185,18 +202,22 @@ namespace SoundCalcs.UI.ViewModels
             SpeakerSheet old = _from.SheetOrData;
             var sheet = new SpeakerSheet
             {
-                Description = Description.Trim(), Mounting = Mounting, Source = Source.Trim(), SourceUrl = SourceUrl.Trim(),
+                Description = Description.Trim(), Mounting = Mounting, Kind = Kind, Protection = Protection.Trim(), Source = Source.Trim(), SourceUrl = SourceUrl.Trim(),
                 RatedPowerW = Number(RatedPower, "Rated power", 0.05, 5000, "W"), MaxPowerW = Number(MaxPower, "Maximum power", 0.05, 10000, "W"),
                 TapsW = TapsOf(Taps), LowHz = Number(LowHz, "Lowest frequency", 10, 20000, "Hz"), HighHz = Number(HighHz, "Highest frequency", 100, 40000, "Hz"),
                 Sensitivity1kDb = Number(LevelAt1k, "Level at 1 kHz", 50, 130, "dB"),
                 OctaveSplDb = Bands(Levels, "Level", 30, 140, "dB"),
-                HorizontalDeg = Bands(Horizontal, "Horizontal angle", 5, 360, "°"), VerticalDeg = Bands(Vertical, "Vertical angle", 5, 360, "°")
+                HorizontalDeg = Bands(Horizontal, "Horizontal angle", 5, 360, "°"), VerticalDeg = Bands(Vertical, "Vertical angle", 0, 360, "°")
             };
-            if (!sheet.HasOctaveLevels && sheet.Sensitivity1kDb == null && !_hadNoLevel)
+            // Not in the form: it stays with the level it was given beside
+            if (!sheet.HasOctaveLevels && !old.HasOctaveLevels && sheet.Sensitivity1kDb == old.Sensitivity1kDb) sheet.BroadbandDb = old.BroadbandDb;
+            if (!sheet.HasOctaveLevels && sheet.LevelDb == null && !_hadNoLevel)
                 throw new ArgumentException("Enter the levels per octave band, or at least the level at 1 kHz.");
             // The upper bands carry speech; without them the speaker would be calculated as almost silent
             if (sheet.HasOctaveLevels && sheet.OctaveSplDb.Skip(2).Take(4).Any(l => l == null))
                 throw new ArgumentException("Enter the levels from 500 Hz to 4 kHz, or leave all of them empty. A band without a level is calculated as silent.");
+            if (sheet.Protection.Length > 0 && !ProtectionClass.IsValid(sheet.Protection))
+                throw new ArgumentException("Write the IP class as the sheet does, such as IP65, or leave it empty.");
             if (sheet.LowHz >= sheet.HighHz) throw new ArgumentException("The lowest frequency must be below the highest.");
             if (HasDirectivityFile && DirectivityFilePath != (_from.Data?.DirectivityFilePath ?? "") && !PolarTable.TryLoad(DirectivityFilePath, out _, out string error))
                 throw new ArgumentException($"{Path.GetFileName(DirectivityFilePath)} can't be used: {error}");
@@ -205,11 +226,14 @@ namespace SoundCalcs.UI.ViewModels
             built.Name = Name.Trim();
             built.Manufacturer = Manufacturer.Trim();
             built.Model = Model.Trim();
+            // Another product has its own codes
+            if (built.Model != _from.Model || built.Manufacturer != _from.Manufacturer) built.Codes = null;
             built.Data.DirectivityFilePath = DirectivityFilePath;
             // Omni ignores the file
             if (HasDirectivityFile && built.Data.ProfileSource == ProfileSourceType.SimpleOmni) built.Data.ProfileSource = ProfileSourceType.SimpleConical;
-            // Changed values are no longer the maker's
-            if (_from.Name.Length > 0 && sheet.Source.Length > 0 && sheet.Source == (old.Source ?? "").Trim() && !SameValues(sheet, old))
+            // Changed values are no longer the maker's; what was said about unchanged ones still holds
+            if (SameValues(sheet, old)) sheet.Note = old.Note ?? "";
+            else if (_from.Name.Length > 0 && sheet.Source.Length > 0 && sheet.Source == (old.Source ?? "").Trim())
                 sheet.Source = SpeakerLibrary.OwnSource(sheet.Source);
             return built;
         }

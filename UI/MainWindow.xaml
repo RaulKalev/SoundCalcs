@@ -2287,6 +2287,15 @@
                                     Tag="Finds how many speakers the rooms need">
                                     <StackPanel x:Name="LayoutFields">
                                         <DockPanel Style="{StaticResource SettingRow}">
+                                            <Button
+                                                Margin="8,0,0,0"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.Name="Choose the speaker for the layout from the library"
+                                                Click="ChooseLayoutSpeaker_Click"
+                                                Content="Library…"
+                                                DockPanel.Dock="Right"
+                                                Style="{StaticResource Button.Secondary}"
+                                                ToolTip="Choose any speaker of the library. The list has the model's types, your own speakers and those chosen here" />
                                             <ComboBox
                                                 Width="220"
                                                 VerticalAlignment="Center"

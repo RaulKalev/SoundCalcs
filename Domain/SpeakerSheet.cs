@@ -18,6 +18,26 @@ namespace SoundCalcs.Domain
         CeilingOrWall = 3
     }
 
+    /// <summary>The kind of loudspeaker, as catalogues sort them. Stored as a number: append only.</summary>
+    public enum SpeakerKind
+    {
+        Unknown = 0,
+        /// <summary>Flush in a ceiling or a wall, only the grille shows.</summary>
+        Recessed = 1,
+        /// <summary>A cabinet on a ceiling or a wall.</summary>
+        SurfaceMounted = 2,
+        /// <summary>Hangs from the ceiling on its cable or a cord.</summary>
+        Pendant = 3,
+        SoundProjector = 4,
+        /// <summary>Column or line array.</summary>
+        Column = 5,
+        Horn = 6,
+        /// <summary>A loudspeaker for halls and sports grounds, louder and larger than a cabinet.</summary>
+        PointSource = 7,
+        /// <summary>Stands in a garden or park, looks like a stone or a bollard.</summary>
+        Garden = 8
+    }
+
     /// <summary>
     /// What a maker's data sheet says about a speaker. A value the sheet does not give stays null; it is never filled in
     /// here. <see cref="FillData"/> turns the sheet into the data the calculation uses.
@@ -27,6 +47,10 @@ namespace SoundCalcs.Domain
         /// <summary>"Metal cabinet loudspeaker, 6 W".</summary>
         public string Description { get; set; } = "";
         public SpeakerMounting Mounting { get; set; }
+        public SpeakerKind Kind { get; set; }
+
+        /// <summary>IP class as printed, with what it needs where it does: "IP65", "IP32 with fire dome LBC3080/01" (see <see cref="ProtectionClass"/>).</summary>
+        public string Protection { get; set; } = "";
 
         public double? RatedPowerW { get; set; }
         public double? MaxPowerW { get; set; }
@@ -40,6 +64,12 @@ namespace SoundCalcs.Domain
 
         /// <summary>dB at 1 m with 1 W at 1 kHz: the single number on most sheets.</summary>
         public double? Sensitivity1kDb { get; set; }
+
+        /// <summary>
+        /// dB at 1 m with 1 W of noise over the speaker's whole range (100 Hz to 10 kHz on most sheets that give it). Used only
+        /// when there are no octave levels.
+        /// </summary>
+        public double? BroadbandDb { get; set; }
 
         /// <summary>dB at 1 m with 1 W in the octave band, 125 Hz … 8 kHz. Null, or null for a band, when not given.</summary>
         public double?[] OctaveSplDb { get; set; }
@@ -68,6 +98,8 @@ namespace SoundCalcs.Domain
         }
 
         [JsonIgnore] public bool HasOctaveLevels => Any(OctaveSplDb);
+        /// <summary>The single level the calculation takes when there are no octave levels.</summary>
+        [JsonIgnore] public double? LevelDb => BroadbandDb ?? Sensitivity1kDb;
         [JsonIgnore] public bool HasCoverage => Any(HorizontalDeg) || Any(VerticalDeg);
 
         static bool Any(double?[] bands) => bands != null && bands.Length == OctaveBands.Count && bands.Any(b => b != null);
@@ -96,7 +128,7 @@ namespace SoundCalcs.Domain
                 double reference = OctaveSplDb[3] ?? OctaveSplDb.Max().Value;
                 m.SpectrumShapeByBand = OctaveSplDb.Select(l => l == null ? NoLevelDb : Math.Max(NoLevelDb, Math.Round(l.Value - reference, 1))).ToArray();
             }
-            else if (Sensitivity1kDb != null) m.SensitivityDb = Sensitivity1kDb;
+            else if (LevelDb != null) m.SensitivityDb = LevelDb;
 
             if (HasCoverage)
             {
@@ -164,7 +196,11 @@ namespace SoundCalcs.Domain
                 List<int> h = Any(HorizontalDeg) ? Bands(HorizontalDeg, a => a == null) : null, v = Any(VerticalDeg) ? Bands(VerticalDeg, a => a == null) : null;
                 if (h == null || v == null || h.SequenceEqual(v))
                 {
-                    if ((h ?? v).Count > 0) said.Add($"No opening angle for {Names(h ?? v)}: taken from the bands beside.");
+                    if ((h ?? v).Count == OctaveBands.Count - 1)
+                        said.Add("Only one opening angle: used for every band. " + (data.MeanCoverageDeg().Min() >= 179
+                            ? "From 180° up a speaker is calculated as equally loud in every direction. A real one is narrower at high frequencies, so far to its side the result can be too good."
+                            : "A real speaker opens wider at low frequencies, so in an echoing room the result can be too good."));
+                    else if ((h ?? v).Count > 0) said.Add($"No opening angle for {Names(h ?? v)}: taken from the bands beside.");
                 }
                 else
                 {

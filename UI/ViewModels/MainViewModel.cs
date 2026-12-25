@@ -50,7 +50,8 @@ namespace SoundCalcs.UI.ViewModels
             _speakerCategoryName = _userSettings.AnalysisSettings.SpeakerCategoryName;
             AbLineParameterName = _userSettings.AnalysisSettings.AbLineParameterName ?? "";
             _savedMappings = _userSettings.SpeakerMappings ?? new List<SpeakerProfileMapping>();
-            ShowLibrary(SpeakerLibraryStore.Load());
+            SpeakerLibraryStore.Folder = _userSettings.SpeakerLibraryFolder ?? "";
+            ReadLibrary();
 
             // Every change is saved shortly after it is made; the checklist follows the inputs.
             _speakerGroups.CollectionChanged += OnInputCollectionChanged;

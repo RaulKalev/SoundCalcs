@@ -90,6 +90,9 @@
     <Color x:Key="Viewer.Panel">#EBFFFFFF</Color>
     <SolidColorBrush x:Key="Viewer.CanvasBrush" Color="#FFFBFBFC" />
 
+    <!--  Behind product pictures, which come on white  -->
+    <SolidColorBrush x:Key="Picture.Background" Color="#FFFFFFFF" />
+
     <!--  Curves of the polar diagram, per octave band (500 Hz is Text.Secondary); told apart by colour-blind readers too  -->
     <Color x:Key="Curve.1k">#FF257DE0</Color>
     <Color x:Key="Curve.2k">#FFF47230</Color>

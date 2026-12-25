@@ -54,6 +54,12 @@ namespace SoundCalcs.IO
         /// <summary>The shown area is calculated again by itself after a change.</summary>
         public bool CalculateAutomatically { get; set; }
 
+        /// <summary>
+        /// Folder the team shares for the speaker library (<see cref="SpeakerLibraryStore"/>). "" keeps it on this computer; null
+        /// until the user has chosen, so that the library window asks at its first opening.
+        /// </summary>
+        public string SpeakerLibraryFolder { get; set; }
+
         /// <summary>Whether the layout fields hold anything (a boundary, walls or speakers).</summary>
         [JsonIgnore]
         public bool HasLegacyLayout =>

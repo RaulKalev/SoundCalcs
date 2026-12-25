@@ -213,8 +213,8 @@ namespace SoundCalcs.Tests
             {
                 SpeakerLibraryStore.FilePath = Path.Combine(dir, "speaker-library.json");
                 Assert.Empty(SpeakerLibraryStore.Load());
-                Assert.True(SpeakerLibraryStore.Save(new List<SpeakerLibraryEntry> { Bosch() }, out _));
-                Assert.True(SpeakerLibraryStore.Save(new List<SpeakerLibraryEntry> { Bosch() }, out _));   // over an existing file
+                Assert.True(SpeakerLibraryStore.Save(new SpeakerLibraryEntry[0], new[] { Bosch() }, out _));
+                Assert.True(SpeakerLibraryStore.Save(new SpeakerLibraryEntry[0], new[] { Bosch() }, out _));   // over an existing file
                 SpeakerLibraryEntry e = SpeakerLibraryStore.Load().Single();
                 Assert.Equal(88, e.Data.SensitivityDb);
                 Assert.Equal(ProfileSourceType.WallMounted, e.Data.ProfileSource);

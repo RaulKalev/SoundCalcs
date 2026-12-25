@@ -49,6 +49,7 @@ namespace SoundCalcs.Domain
             if (s.Sensitivity1kDb != null) parts.Add("sensitivity at 1 kHz");
             if (s.RatedPowerW != null || s.MaxPowerW != null || s.TapsW != null) parts.Add("power");
             if (s.LowHz != null) parts.Add("frequency range");
+            if (s.Protection.Length > 0) parts.Add("IP class");
             return string.Join(", ", parts);
         }
 
@@ -269,6 +270,8 @@ namespace SoundCalcs.Domain
                 s.HighHz = high;
                 break;
             }
+
+            s.Protection = ProtectionClass.CodeOf(t);
 
             // Without a table, the usual two angles at 1 and 4 kHz
             if (!s.HasCoverage)
