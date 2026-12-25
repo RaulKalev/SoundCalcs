@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using SoundCalcs.Domain;
 
 namespace SoundCalcs.Report
@@ -28,13 +29,14 @@ namespace SoundCalcs.Report
         {
             Entry = entry;
             _sheet = entry.SheetOrData;
-            _words = string.Join(" ", entry.Name, entry.Manufacturer, entry.Model, _sheet.Description, KindText, MountingText, _sheet.Protection).ToLowerInvariant();
+            _words = string.Join(" ", entry.Name, entry.Manufacturer, entry.Model, string.Join(" ", entry.Codes ?? new string[0]), _sheet.Description, KindText, MountingText, _sheet.Protection).ToLowerInvariant();
             _letters = Letters(_words);
         }
 
         public string Name => Entry.Name;
         public string Manufacturer => Entry.Manufacturer ?? "";
-        public string Description => _sheet.Description ?? "";
+        /// <summary>What the speaker is. A number stays on one line with its unit.</summary>
+        public string Description => Regex.Replace(_sheet.Description ?? "", @"(?<=\d) (?=(W|Ω|inch)\b)", "\u00a0");
         public bool IsOwn => !Entry.IsBuiltIn;
 
         // ------------------------------------------------------------------ list columns
@@ -45,7 +47,10 @@ namespace SoundCalcs.Report
         public double? Level => LevelAt1k ?? _sheet.BroadbandDb;
         public double? PowerW => _sheet.RatedPowerW;
 
-        /// <summary>Opening angles at 1 and 4 kHz: "160° / 50°", with two planes "210×80° / 94×22°" (horizontal × vertical).</summary>
+        /// <summary>
+        /// Opening angles at 1 and 4 kHz: "160° / 50°", with two planes "210×80° / 94×22°" (horizontal × vertical). Once when
+        /// both are the same, as they are for a sheet that gives one angle for all.
+        /// </summary>
         public string AnglesText
         {
             get
@@ -54,7 +59,7 @@ namespace SoundCalcs.Report
                 if (!_sheet.HasCoverage) return Entry.Data.ProfileSource == ProfileSourceType.SimpleOmni ? "" : N(2 * Entry.Data.ConeHalfAngleDeg) + "° cone";
                 double[] h = Entry.Data.CoverageAngleByBandDeg, v = Entry.Data.HasTwoPlanes ? Entry.Data.VerticalAngleByBandDeg : null;
                 string At(int k) => N(h[k]) + (v == null ? "" : "×" + N(v[k])) + "°";
-                return h == null ? "" : $"{At(3)} / {At(5)}";
+                return h == null ? "" : At(3) == At(5) ? At(3) : $"{At(3)} / {At(5)}";
             }
         }
 
@@ -68,7 +73,8 @@ namespace SoundCalcs.Report
         /// <summary>What people call the kinds; "" for one that is not known.</summary>
         public static string NameOf(SpeakerKind kind) =>
             kind == SpeakerKind.Recessed ? "Recessed" : kind == SpeakerKind.SurfaceMounted ? "Surface-mounted" : kind == SpeakerKind.Pendant ? "Pendant"
-            : kind == SpeakerKind.SoundProjector ? "Sound projector" : kind == SpeakerKind.Column ? "Column" : kind == SpeakerKind.Horn ? "Horn" : "";
+            : kind == SpeakerKind.SoundProjector ? "Sound projector" : kind == SpeakerKind.Column ? "Column" : kind == SpeakerKind.Horn ? "Horn"
+            : kind == SpeakerKind.PointSource ? "Point source" : kind == SpeakerKind.Garden ? "Garden" : "";
 
         /// <summary>"IP65"; "IP32*" when it holds only with an accessory, which the data sheet card names.</summary>
         public string ProtectionText => ProtectionClass.CodeOf(_sheet.Protection) + (ProtectionClass.IsConditional(_sheet.Protection) ? "*" : "");
@@ -118,6 +124,16 @@ namespace SoundCalcs.Report
             }
         }
 
+        /// <summary>What the numbers in <see cref="Bands"/> are; "" when there are none.</summary>
+        public string BandsText
+        {
+            get
+            {
+                bool levels = _sheet.HasOctaveLevels, angles = Bands.Any(r => r.Name != "dB");
+                return string.Join(" ", new[] { levels ? "dB: 1 W in the octave band, 1 m." : "", angles ? "Angle: full opening angle to −6 dB." : "" }.Where(x => x.Length > 0));
+            }
+        }
+
         /// <summary>The other values, and which level the calculation uses.</summary>
         public List<KeyValuePair<string, string>> Values
         {
@@ -127,6 +143,7 @@ namespace SoundCalcs.Report
                 void Add(string key, string value) { if (!string.IsNullOrEmpty(value)) rows.Add(new KeyValuePair<string, string>(key, value)); }
                 SpeakerProfileMapping d = Entry.Data;
                 Add("Product code", Entry.Model);
+                Add("Also", string.Join(", ", Entry.Codes ?? new string[0]));
                 Add("Kind", KindText);
                 Add("Made for", _sheet.Mounting == SpeakerMounting.Ceiling ? "Ceiling" : _sheet.Mounting == SpeakerMounting.Wall ? "Wall or bracket"
                     : _sheet.Mounting == SpeakerMounting.CeilingOrWall ? "Ceiling or wall" : "");

@@ -124,7 +124,8 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   facts, and in `Status.Warning` what the calculation assumes where the sheet is silent. The source is always named.
   Built-in products can't be changed; *Make your own version…* copies one, and the copy takes its place in the list.
   The form for one's own replaces the data sheet and fills itself from pasted text. Saving, deleting and importing
-  offer Undo in a row above the list. *Use this speaker* is the one primary button, and is only there for a type.
+  offer Undo in a row above the list. *Use this speaker* is the one primary button, and is only there for a type or a layout.
+  The octave table shows only the rows the sheet has, and is gone when it has none.
   The first row is where the library is kept: until the user has chosen, it asks (*Choose folder…* is primary, *Only this
   computer* beside it); later it shows the folder and, in `Status.Warning`, why it can't be read. *Find on Google* searches for
   the speaker's name alone; it is beside the data sheet link, and in the empty list for what was typed.
@@ -136,6 +137,8 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   (*1 speaker type has no data*): it is calculated as a general 90 dB speaker, so its button opens the library for it.
   Blockers (no walls, no speakers, invalid fields) are red and disable *Calculate*. The progress bar and *Stop* are there only
   while something runs. The checks are `Domain/RunPreflight.cs` (unit tested).
+  *Suggest a speaker layout* lists the model's types and the user's own speakers; *Library…* beside the list opens the library
+  for the hundreds of products, and one chosen there joins the list.
 - **Folds** (`Fold`) keep a page to about one screen: what everyone needs is open, what only some need is folded. At most one
   level. The row says what is inside, and at its right end the present value or what can be done there, so nobody has to
   open it to know. Nothing is taken away by folding, and what needs attention is never only inside a fold.

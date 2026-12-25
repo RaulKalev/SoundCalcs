@@ -30,13 +30,14 @@ namespace SoundCalcs.UI
 
         private readonly SpeakerLibraryViewModel _vm;
 
-        /// <param name="target">The speaker type that gets the chosen speaker; null to only look.</param>
-        public SpeakerLibraryWindow(MainViewModel main, SpeakerGroupViewModel target)
+        /// <param name="target">The speaker type that gets the chosen speaker, or null.</param>
+        /// <param name="layout">The suggested layout that gets it, or null. Without either the window is only to look.</param>
+        public SpeakerLibraryWindow(MainViewModel main, SpeakerGroupViewModel target, LayoutOptionsViewModel layout = null)
         {
             InitializeComponent();
             DialogFrame.Apply(this);
             new ThemeManager(this).ApplyTheme();
-            DataContext = _vm = new SpeakerLibraryViewModel(main, target);
+            DataContext = _vm = new SpeakerLibraryViewModel(main, target, layout);
             _vm.PropertyChanged += OnChanged;
             PreviewKeyDown += OnPreviewKeyDown;
             Loaded += (s, e) =>

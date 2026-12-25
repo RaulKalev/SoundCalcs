@@ -11,12 +11,15 @@ namespace SoundCalcs.Domain
     /// Rules for a new product: only from the maker's own data sheet; give the version, the date and the address that was
     /// read; leave out what the sheet leaves out. A value that is not printed as it stands here, or is from another version, is
     /// explained in the entry's note. The tests check every product, the A-weighted totals the sheets print included.
+    /// Bosch is in this file. The other makers have one each (<c>SpeakerCatalogue.Toa.cs</c> and so on), which says at its top
+    /// what is left out. Their sheets give one level and at most one angle per plane, seldom octaves: nothing was read off
+    /// the curves they print. Subwoofers are left out everywhere: alone they carry no speech.
     /// Bosch's loudspeakers are Keenfinity's now, and its site keeps the sheets under the same file names. The list is its
     /// category "Loudspeakers" as of 25 December 2026, without what is no loudspeaker (volume controls, fire domes, amplifiers)
     /// and what one source with fixed angles can't stand for: the steered arrays LAS-BEAM-L and -S and the subwoofer
     /// LB20-SW400. Left out for want of octave data in older sheets: LA1-UW24, LA1-UW36, LA2-UM60-D.
     /// </remarks>
-    public static class SpeakerCatalogue
+    public static partial class SpeakerCatalogue
     {
         const string Sheets = "https://resources.keenfinity.tech/public/documents/";
 
@@ -24,13 +27,15 @@ namespace SoundCalcs.Domain
             Fifteen = { 15, 7.5, 3.75, 1.9 }, Twenty = { 20, 10, 5, 2.5 }, Thirty = { 30, 15, 7.5 }, ThirtyFive = { 35, 17.5, 8.75 };
 
         const SpeakerKind Recessed = SpeakerKind.Recessed, Surface = SpeakerKind.SurfaceMounted, Pendant = SpeakerKind.Pendant,
-            Projector = SpeakerKind.SoundProjector, Column = SpeakerKind.Column, HornKind = SpeakerKind.Horn;
+            Projector = SpeakerKind.SoundProjector, Column = SpeakerKind.Column, HornKind = SpeakerKind.Horn, Point = SpeakerKind.PointSource,
+            Garden = SpeakerKind.Garden;
 
         /// <summary>All products, by name. The entries are shared: copy one before changing it.</summary>
         public static IReadOnlyList<SpeakerLibraryEntry> All { get; } = Products().OrderBy(e => e.Name, System.StringComparer.Ordinal).ToList();
 
         static IEnumerable<SpeakerLibraryEntry> Products() =>
-            CeilingSpeakers().Concat(Cabinets()).Concat(Pendants()).Concat(Projectors()).Concat(Columns()).Concat(Horns());
+            CeilingSpeakers().Concat(Cabinets()).Concat(Pendants()).Concat(Projectors()).Concat(Columns()).Concat(Horns())
+                .Concat(ToaSpeakers()).Concat(AmcSpeakers()).Concat(BiampSpeakers()).Concat(AxisSpeakers()).Concat(CrestronSpeakers()).Concat(EclerSpeakers());
 
         // ------------------------------------------------------------------ recessed in a ceiling or a wall
 
@@ -299,7 +304,7 @@ namespace SoundCalcs.Domain
             Of(model, $"Network horn loudspeaker (SIP), {what}, 15 W", HornKind, "IP66", null, new double[] { 15, 7 }, low, 11000, null, null, horizontal, vertical,
                 "V3, 31 January 2024", file,
                 $"It has its own amplifier: the sheet gives no level for 1 W but the highest one, {highest:0} dB at 1 m with 15 W (PoE+), from 500 Hz to 8 kHz. The level for 1 W is calculated from it. 7 W stands for PoE.",
-                System.Math.Round(highest - 10 * System.Math.Log10(15), 1));
+                OfOneWatt(highest, 15));
 
         // ------------------------------------------------------------------
 
@@ -319,19 +324,69 @@ namespace SoundCalcs.Domain
             double low, double high, double? at1k, double?[] octaves, double?[] horizontal, double?[] vertical, string version, string file, string note = "",
             double? broadband = null, SpeakerMounting? mounting = null)
         {
-            var sheet = new SpeakerSheet
+            return Built("Bosch", model, new SpeakerSheet
             {
                 Description = description, Kind = kind, Mounting = mounting ?? MountingOf(kind), Protection = protection,
                 RatedPowerW = taps[0], MaxPowerW = max, TapsW = taps.Length > 1 ? taps : null,
                 LowHz = low, HighHz = high, Sensitivity1kDb = at1k, BroadbandDb = broadband, OctaveSplDb = octaves, HorizontalDeg = horizontal, VerticalDeg = vertical,
-                Source = "Bosch data sheet " + version, SourceUrl = file.StartsWith("https://") ? file : Sheets + file, Note = note.Trim()
-            };
-            SpeakerLibraryEntry e = new SpeakerLibraryEntry { Name = "Bosch " + model, Manufacturer = "Bosch", Model = model }.With(sheet);
+                Source = "Bosch data sheet " + version, SourceUrl = Address(Sheets, file), Note = note.Trim()
+            });
+        }
+
+        static SpeakerLibraryEntry Built(string maker, string model, SpeakerSheet sheet, string[] codes = null)
+        {
+            SpeakerLibraryEntry e = new SpeakerLibraryEntry { Name = maker + " " + model, Manufacturer = maker, Model = model, Codes = codes }.With(sheet);
             e.IsBuiltIn = true;
             return e;
         }
 
+        static string Address(string folder, string file) => file.StartsWith("https://") ? file : folder + file;
+
+        /// <summary>The level of 1 W of a speaker with an amplifier, whose sheet gives the highest one.</summary>
+        static double OfOneWatt(double highest, double watts) => System.Math.Round(highest - 10 * System.Math.Log10(watts), 1);
+
         static SpeakerMounting MountingOf(SpeakerKind kind) =>
             kind == Recessed || kind == Pendant ? SpeakerMounting.Ceiling : kind == Surface ? SpeakerMounting.CeilingOrWall : SpeakerMounting.Wall;
+
+        // ------------------------------------------------------------------ the other makers: a level, and at most an angle per plane
+
+        const SpeakerMounting Ceiling = SpeakerMounting.Ceiling, Wall = SpeakerMounting.Wall, CeilingOrWall = SpeakerMounting.CeilingOrWall;
+
+        /// <summary>In place of a sheet's date: the values are printed on the product's page only.</summary>
+        const string Page = "read 25 December 2026";
+
+        const string Nominal = "The opening angle is the maker's nominal one: the sheet does not say at which frequency it holds. ";
+        const string Unsaid = "The sheet does not say over which frequencies the sensitivity was measured: it is taken as that of noise over the whole range. ";
+        const string HalfSpace = "The level was measured flush in or on a wall or ceiling (half free field). ";
+        const string Biamped = "The low and high frequencies have an amplifier each: the level is that of the low ones, because the high ones are turned down to it. ";
+
+        static string MeanOf(string range) => $"The level is the mean from {range}. ";
+        static string NoiseOf(string range) => $"The level is that of noise from {range}. ";
+        static string Programme(int watts) => $"The sheet gives only the power for programme material ({watts} W): half of it is taken as the continuous power. ";
+
+        /// <param name="range">Where the sheet also gives a level at 1 m, for a narrow range that would make the speaker too loud.</param>
+        static string En54(int at4m, string range = null, int at1m = 0) =>
+            $"The level is from the sheet's EN 54-24 measurement: {at4m} dB for 1 W at 4 m, that is {at4m + 12} dB at 1 m. "
+            + (range == null ? "" : $"For {range} alone the sheet gives {at1m} dB at 1 m. ");
+
+        static string SheetOrPage(string date) => (date == Page ? "product page, " : "data sheet, ") + date;
+
+        /// <summary>One angle, which the sheet gives without a frequency or for 1 kHz: with no other, it is used for every band.</summary>
+        static double?[] At1k(double deg) => L(null, null, null, deg, null, null, null);
+        static double?[] At2k(double deg) => L(null, null, null, null, deg, null, null);
+
+        /// <summary>The power and, after it, the lower taps, in W.</summary>
+        static double[] W(params double[] taps) => taps;
+
+        /// <param name="level">dB for 1 W at 1 m, over the speaker's range.</param>
+        /// <param name="codes">The maker's codes of its versions that sound alike (colours), with ", " between them.</param>
+        static SpeakerLibraryEntry New(string maker, string model, string description, SpeakerKind kind, string protection, double[] power, double? low, double? high,
+            double level, double?[] horizontal, double?[] vertical, string source, string address, string note, SpeakerMounting? mounting, string codes) =>
+            Built(maker, model, new SpeakerSheet
+            {
+                Description = description, Kind = kind, Mounting = mounting ?? MountingOf(kind), Protection = protection,
+                RatedPowerW = power[0], TapsW = power.Length > 1 ? power : null, LowHz = low, HighHz = high, BroadbandDb = level,
+                HorizontalDeg = horizontal, VerticalDeg = vertical, Source = maker + " " + source, SourceUrl = address, Note = note.Trim()
+            }, codes.Length == 0 ? null : codes.Split(new[] { ", " }, System.StringSplitOptions.None));
     }
 }

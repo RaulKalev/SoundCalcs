@@ -31,7 +31,11 @@ namespace SoundCalcs.Domain
         SoundProjector = 4,
         /// <summary>Column or line array.</summary>
         Column = 5,
-        Horn = 6
+        Horn = 6,
+        /// <summary>A loudspeaker for halls and sports grounds, louder and larger than a cabinet.</summary>
+        PointSource = 7,
+        /// <summary>Stands in a garden or park, looks like a stone or a bollard.</summary>
+        Garden = 8
     }
 
     /// <summary>
@@ -192,7 +196,11 @@ namespace SoundCalcs.Domain
                 List<int> h = Any(HorizontalDeg) ? Bands(HorizontalDeg, a => a == null) : null, v = Any(VerticalDeg) ? Bands(VerticalDeg, a => a == null) : null;
                 if (h == null || v == null || h.SequenceEqual(v))
                 {
-                    if ((h ?? v).Count > 0) said.Add($"No opening angle for {Names(h ?? v)}: taken from the bands beside.");
+                    if ((h ?? v).Count == OctaveBands.Count - 1)
+                        said.Add("Only one opening angle: used for every band. " + (data.MeanCoverageDeg().Min() >= 179
+                            ? "From 180° up a speaker is calculated as equally loud in every direction. A real one is narrower at high frequencies, so far to its side the result can be too good."
+                            : "A real speaker opens wider at low frequencies, so in an echoing room the result can be too good."));
+                    else if ((h ?? v).Count > 0) said.Add($"No opening angle for {Names(h ?? v)}: taken from the bands beside.");
                 }
                 else
                 {

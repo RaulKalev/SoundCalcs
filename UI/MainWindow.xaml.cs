@@ -498,6 +498,9 @@ namespace SoundCalcs.UI
 
         private void ChooseFromLibrary_Click(object sender, RoutedEventArgs e) => OpenLibrary(_vm.SelectedSpeakerGroup);
 
+        private void ChooseLayoutSpeaker_Click(object sender, RoutedEventArgs e) =>
+            new SpeakerLibraryWindow(_vm, null, _vm.LayoutOptions) { Owner = this }.ShowDialog();
+
         private void SaveToLibrary_Click(object sender, RoutedEventArgs e) => _vm.SaveToLibrary();
 
         /// <param name="target">The speaker type that gets the chosen speaker; null to only look.</param>

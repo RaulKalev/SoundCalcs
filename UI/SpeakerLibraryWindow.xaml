@@ -277,7 +277,7 @@
                                 Binding="{Binding AnglesText, Mode=OneWay}"
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}">
                                 <DataGridTextColumn.Header>
-                                    <TextBlock Text="Angle" ToolTip="Opening angle (−6 dB) at 1 kHz and at 4 kHz; horizontal × vertical where they differ" />
+                                    <TextBlock Text="Angle" ToolTip="Opening angle (−6 dB) at 1 kHz and at 4 kHz, once when it is the same; horizontal × vertical where they differ" />
                                 </DataGridTextColumn.Header>
                             </DataGridTextColumn>
                             <DataGridTextColumn
@@ -425,7 +425,7 @@
                             </StackPanel>
 
                             <!--  Octave bands: levels and opening angles  -->
-                            <Grid Margin="0,12,0,2">
+                            <Grid Margin="0,12,0,2" Visibility="{Binding Selected.BandsText, Converter={StaticResource NotEmptyToVis}}">
                                 <Grid.Resources>
                                     <Style BasedOn="{StaticResource Type.Caption}" TargetType="{x:Type TextBlock}">
                                         <Setter Property="TextAlignment" Value="Right" />
@@ -491,8 +491,9 @@
                             <TextBlock
                                 Margin="0,2,0,0"
                                 Style="{StaticResource Type.Caption}"
-                                Text="dB: 1 W in the octave band, 1 m. Angle: full opening angle to −6 dB."
-                                TextWrapping="Wrap" />
+                                Text="{Binding Selected.BandsText, Mode=OneWay}"
+                                TextWrapping="Wrap"
+                                Visibility="{Binding Selected.BandsText, Converter={StaticResource NotEmptyToVis}}" />
 
                             <skia:SKElement
                                 x:Name="PolarCanvas"
@@ -1043,7 +1044,7 @@
                     Content="Use this speaker"
                     IsEnabled="{Binding CanUse}"
                     Style="{StaticResource Button.Primary}"
-                    ToolTip="Give this speaker's data to the type. The tap power and tilt set there stay"
+                    ToolTip="{Binding UseHint}"
                     Visibility="{Binding HasTarget, Converter={StaticResource BoolToVis}}" />
             </StackPanel>
             <TextBlock

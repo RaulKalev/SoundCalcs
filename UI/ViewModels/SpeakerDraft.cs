@@ -207,7 +207,7 @@ namespace SoundCalcs.UI.ViewModels
                 TapsW = TapsOf(Taps), LowHz = Number(LowHz, "Lowest frequency", 10, 20000, "Hz"), HighHz = Number(HighHz, "Highest frequency", 100, 40000, "Hz"),
                 Sensitivity1kDb = Number(LevelAt1k, "Level at 1 kHz", 50, 130, "dB"),
                 OctaveSplDb = Bands(Levels, "Level", 30, 140, "dB"),
-                HorizontalDeg = Bands(Horizontal, "Horizontal angle", 5, 360, "°"), VerticalDeg = Bands(Vertical, "Vertical angle", 5, 360, "°")
+                HorizontalDeg = Bands(Horizontal, "Horizontal angle", 5, 360, "°"), VerticalDeg = Bands(Vertical, "Vertical angle", 0, 360, "°")
             };
             // Not in the form: it stays with the level it was given beside
             if (!sheet.HasOctaveLevels && !old.HasOctaveLevels && sheet.Sensitivity1kDb == old.Sensitivity1kDb) sheet.BroadbandDb = old.BroadbandDb;
@@ -226,6 +226,8 @@ namespace SoundCalcs.UI.ViewModels
             built.Name = Name.Trim();
             built.Manufacturer = Manufacturer.Trim();
             built.Model = Model.Trim();
+            // Another product has its own codes
+            if (built.Model != _from.Model || built.Manufacturer != _from.Manufacturer) built.Codes = null;
             built.Data.DirectivityFilePath = DirectivityFilePath;
             // Omni ignores the file
             if (HasDirectivityFile && built.Data.ProfileSource == ProfileSourceType.SimpleOmni) built.Data.ProfileSource = ProfileSourceType.SimpleConical;

@@ -23,7 +23,7 @@ For every scenario it writes, under `harness-output/`:
 - `<scenario>/viewer_<MODE>.png` shows what the in-panel viewer draws, painted by the plugin's own `PlanPainter` and `LegendPainter`; `_isolines` and `_values` are the other displays (first mode only) and `viewer_criteria.png` the one of the criteria.
 - `<scenario>/revit_<MODE>.png` and `revit_criteria.png` show the pictures `FilledRegionRenderer` places in a 1:100 plan view (`PlanSheet`): the plan and its legend.
 - `compare_layouts/compare_side_by_side_<MODE>.png` and `compare_difference_<MODE>.png` show the viewer's two views of a comparison, painted by the same `PlanPainter` (with `before_input.json` and `before_output.json`).
-- `speaker_library.png` shows the polar diagram of every speaker that comes with the library, as its window draws it.
+- `speaker_library_<maker>.png` shows the polar diagram of every speaker of that maker in the library, as its window draws it.
 - `<scenario>/input.json` and `output.json` hold the exact job input and results.
 - `compute.log` is the calculator's diagnostic log. Normally it goes to `Documents\SoundCalcs_Debug.log`.
 - With `--report` (or `--report-lang et` for Estonian, `--report-quantities SPL,STI` to limit the tables and CSV to those quantities; add `bands` for the octave bands): `<scenario>/report.pdf` and `<scenario>/report_pNN.png` (every page at 110 dpi, to look at), plus `report_all.pdf` and `report_all_summary.csv` with every scenario as an area of one project. `report.md` also lists every scenario's rooms (area, volume, points, speakers, SPL, dBA, STI, C80, RT60).

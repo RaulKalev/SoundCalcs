@@ -16,6 +16,12 @@ namespace SoundCalcs.Domain
         /// <summary>Product code. Speaker types whose family names the same model get this data by themselves.</summary>
         public string Model { get; set; } = "";
 
+        /// <summary>
+        /// Other codes the maker sells the same speaker under, for its colours and the like; null when there are none. A family
+        /// may name any of them.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string[] Codes { get; set; }
+
         /// <summary>The acoustic data; its type key is empty and its tilt 0 (both belong to a project).</summary>
         public SpeakerProfileMapping Data { get; set; } = new SpeakerProfileMapping();
 
@@ -43,7 +49,7 @@ namespace SoundCalcs.Domain
                 data.FitOffAxisToAngles(wasColumn);
             }
             sheet.FillData(data);
-            return new SpeakerLibraryEntry { Name = Name, Manufacturer = Manufacturer, Model = Model, Data = data, Sheet = sheet };
+            return new SpeakerLibraryEntry { Name = Name, Manufacturer = Manufacturer, Model = Model, Codes = Codes, Data = data, Sheet = sheet };
         }
 
         /// <summary>
@@ -84,14 +90,20 @@ namespace SoundCalcs.Domain
         {
             string model = Key(family?.Model);
             if (model.Length == 0) return null;
-            var hits = (library ?? Enumerable.Empty<SpeakerLibraryEntry>()).Where(e => Key(e.Model) == model).ToList();
+            var hits = (library ?? Enumerable.Empty<SpeakerLibraryEntry>()).Where(e => HasCode(e, model)).ToList();
             // The same code from two makers: the family's maker decides
             string maker = Key(family.Manufacturer);
             if (maker.Length > 0)
                 hits = hits.Where(e => Key(e.Manufacturer).Length == 0 || Key(e.Manufacturer) == maker).ToList();
             if (hits.Any(e => !e.IsBuiltIn)) hits = hits.Where(e => !e.IsBuiltIn).ToList();
+            // Codes that differ only by a sign ("ARQIS208i" and "ARQIS208i+"): the one written the same way
+            if (hits.Count > 1)
+                hits = hits.Where(e => string.Equals(e.Model?.Trim(), family.Model.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
             return hits.Count == 1 ? hits[0] : null;
         }
+
+        /// <summary>Whether <paramref name="key"/> (see <see cref="Key"/>) is the entry's product code or one of its others.</summary>
+        static bool HasCode(SpeakerLibraryEntry e, string key) => Key(e.Model) == key || e.Codes != null && e.Codes.Any(c => Key(c) == key);
 
         /// <summary>
         /// A copy of <paramref name="current"/> with the product's data. What belongs to the installation stays: the
@@ -162,7 +174,7 @@ namespace SoundCalcs.Domain
             var all = (library ?? Enumerable.Empty<SpeakerLibraryEntry>()).ToList();
             SpeakerLibraryEntry known = all.FirstOrDefault(e => string.Equals(e.Name, usedProduct, StringComparison.OrdinalIgnoreCase));
             // Another product's sheet says nothing about this one
-            if (product.Length > 0 && known != null && Key(known.Model) != Key(entry.Model)) known = null;
+            if (product.Length > 0 && known != null && !HasCode(known, Key(entry.Model))) known = null;
             known = known ?? FindForFamily(all, f);
             if (known == null) return entry;
             if (product.Length == 0) { entry.Name = known.Name; entry.Manufacturer = known.Manufacturer; entry.Model = known.Model; }

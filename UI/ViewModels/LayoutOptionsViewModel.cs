@@ -22,6 +22,9 @@ namespace SoundCalcs.UI.ViewModels
         /// <summary>A product that comes with SoundCalcs, not one the user has in the model or saved.</summary>
         public bool IsBuiltIn { get; set; }
 
+        /// <summary>The speaker's name in the library; null for a type of the model that has no data from there.</summary>
+        public string LibraryName { get; set; }
+
         public override string ToString() => Name;
     }
 
@@ -87,6 +90,11 @@ namespace SoundCalcs.UI.ViewModels
         // What the user ticked or cleared; the other rooms follow the speakers
         private readonly Dictionary<RoomSettings, bool> _ticks = new Dictionary<RoomSettings, bool>();
 
+        // The products that come with SoundCalcs are hundreds: only those chosen in the library window are in the list
+        private readonly Dictionary<string, SpeakerMounting> _chosen = new Dictionary<string, SpeakerMounting>(StringComparer.OrdinalIgnoreCase);
+        private List<SpeakerTypeGroup> _types = new List<SpeakerTypeGroup>();
+        private List<SpeakerLibraryEntry> _library = new List<SpeakerLibraryEntry>();
+
         /// <param name="criteriaChanged">Called when a target was edited here: the project is saved and Results judged again.</param>
         public LayoutOptionsViewModel(Action criteriaChanged) { _criteriaChanged = criteriaChanged; }
 
@@ -101,6 +109,16 @@ namespace SoundCalcs.UI.ViewModels
         }
 
         public string SpeakerDetail => _speaker?.Detail ?? "Choose a type of the model or a speaker of the library";
+
+        /// <summary>Takes a speaker chosen in the library window.</summary>
+        /// <param name="mounting">Ceiling or wall, for a speaker that hangs either way; otherwise Unknown.</param>
+        public void Choose(SpeakerLibraryEntry entry, SpeakerMounting mounting)
+        {
+            if (entry == null) return;
+            _chosen[entry.Name] = mounting;
+            UpdateSpeakers();
+            Speaker = Speakers.FirstOrDefault(c => c.LibraryName == entry.Name) ?? Speaker;
+        }
 
         // ---- Targets ----
 
@@ -228,7 +246,9 @@ namespace SoundCalcs.UI.ViewModels
         {
             _criteria = criteria ?? new ReportCriteria();
             var types = groups.ToList();
-            UpdateSpeakers(types, library);
+            _types = types;
+            _library = (library ?? Enumerable.Empty<SpeakerLibraryEntry>()).ToList();
+            UpdateSpeakers();
 
             var rows = rooms.Where(r => !double.IsNaN(r.Settings.AnchorX)).ToList();
             _hasBoundary = rows.Count > 0;
@@ -252,21 +272,23 @@ namespace SoundCalcs.UI.ViewModels
             RaiseTargets();
         }
 
-        private void UpdateSpeakers(List<SpeakerTypeGroup> types, IEnumerable<SpeakerLibraryEntry> library)
+        private void UpdateSpeakers()
         {
-            var choices = types.Select(g => new SpeakerChoice
+            var choices = _types.Select(g => new SpeakerChoice
             {
-                Name = string.IsNullOrWhiteSpace(g.TypeName) ? g.FamilyName : g.TypeName, Detail = Describe(g.Mapping), Speaker = g
+                Name = string.IsNullOrWhiteSpace(g.TypeName) ? g.FamilyName : g.TypeName, Detail = Describe(g.Mapping), Speaker = g,
+                LibraryName = g.FamilyName == LibraryFamily ? g.TypeName : null
             }).ToList();
-            foreach (SpeakerLibraryEntry e in library ?? Enumerable.Empty<SpeakerLibraryEntry>())
+            foreach (SpeakerLibraryEntry e in _library)
             {
                 string key = LibraryFamily + " : " + e.Name;
-                if (types.Any(g => g.TypeKey == key)) continue;
-                SpeakerProfileMapping data = SpeakerLibrary.Apply(e, null);
+                bool chosen = _chosen.TryGetValue(e.Name, out SpeakerMounting mounting);
+                if (e.IsBuiltIn && !chosen || _types.Any(g => g.TypeKey == key)) continue;
+                SpeakerProfileMapping data = SpeakerLibrary.Apply(e, null, mounting);
                 data.TypeKey = key;
                 choices.Add(new SpeakerChoice
                 {
-                    Name = e.Name + " (library)", Detail = Describe(data), IsBuiltIn = e.IsBuiltIn,
+                    Name = e.Name + " (library)", Detail = Describe(data), IsBuiltIn = e.IsBuiltIn, LibraryName = e.Name,
                     Speaker = new SpeakerTypeGroup { TypeKey = key, FamilyName = LibraryFamily, TypeName = e.Name, Mapping = data }
                 });
             }

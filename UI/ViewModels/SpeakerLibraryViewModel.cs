@@ -24,6 +24,7 @@ namespace SoundCalcs.UI.ViewModels
         private const string AllMakers = "All manufacturers", AllKinds = "All kinds", AnyClass = "Any IP class", OrHigher = " or higher";
         private readonly MainViewModel _main;
         private readonly SpeakerGroupViewModel _target;
+        private readonly LayoutOptionsViewModel _layout;
         private List<SpeakerLibraryItem> _all = new List<SpeakerLibraryItem>();
         private string _search = "", _manufacturer = AllMakers, _kind = AllKinds, _protection = AnyClass;
         private SpeakerLibraryItem _selected;
@@ -31,20 +32,22 @@ namespace SoundCalcs.UI.ViewModels
         private Action _action;
         private bool _onWall;
 
-        /// <param name="target">The speaker type that gets the chosen speaker; null to only look.</param>
-        public SpeakerLibraryViewModel(MainViewModel main, SpeakerGroupViewModel target)
+        /// <param name="target">The speaker type that gets the chosen speaker, or null.</param>
+        /// <param name="layout">The suggested layout that gets it, or null. Without either the window is only to look.</param>
+        public SpeakerLibraryViewModel(MainViewModel main, SpeakerGroupViewModel target, LayoutOptionsViewModel layout = null)
         {
             _main = main;
             _target = target;
+            _layout = layout;
             _onWall = target?.ProfileSource == ProfileSourceType.WallMounted;
             main.ReadLibrary();
-            // The speaker the type has now, else the one its family names
-            string used = target?.GetMapping().Product;
+            // The speaker the type (or the layout) has now, else the one its family names
+            string used = layout != null ? layout.Speaker?.Speaker.Mapping.Product : target?.GetMapping().Product;
             Show(!string.IsNullOrEmpty(used) ? used : SpeakerLibrary.FindForFamily(main.SpeakerLibraryEntries, target?.GetGroup().FamilyData)?.Name);
         }
 
-        public bool HasTarget => _target != null;
-        public string Subtitle => HasTarget ? "For the type " + _target.DisplayName : "Speakers with their acoustic data, for every project";
+        public bool HasTarget => _target != null || _layout != null;
+        public string Subtitle => _layout != null ? "For the speaker layout to suggest" : HasTarget ? "For the type " + _target.DisplayName : "Speakers with their acoustic data, for every project";
         public string OwnText
         {
             get
@@ -415,10 +418,15 @@ namespace SoundCalcs.UI.ViewModels
         }
         public bool OnCeiling { get => !OnWall; set => OnWall = !value; }
 
-        /// <summary>Gives the chosen speaker's data to the type the window was opened for.</summary>
+        public string UseHint => _layout != null ? "Find a layout with this speaker" : "Give this speaker's data to the type. The tap power and tilt set there stay";
+
+        /// <summary>Gives the chosen speaker's data to the type, or the layout, the window was opened for.</summary>
         public void Use()
         {
-            if (CanUse) _main.UseLibrarySpeaker(_target, Selected.Entry, !ChoosesMounting ? SpeakerMounting.Unknown : OnWall ? SpeakerMounting.Wall : SpeakerMounting.Ceiling);
+            if (!CanUse) return;
+            SpeakerMounting mounting = !ChoosesMounting ? SpeakerMounting.Unknown : OnWall ? SpeakerMounting.Wall : SpeakerMounting.Ceiling;
+            if (_layout != null) _layout.Choose(Selected.Entry, mounting);
+            else _main.UseLibrarySpeaker(_target, Selected.Entry, mounting);
         }
 
         /// <summary>What the web is searched for: the chosen speaker, what was typed when nothing matches it, or the product the family names.</summary>

@@ -286,7 +286,7 @@ namespace SoundCalcs.IO
         {
             SpeakerProfileMapping data = e.Data.Clone();
             data.DirectivityFilePath = file;
-            return new SpeakerLibraryEntry { Name = e.Name, Manufacturer = e.Manufacturer, Model = e.Model, Data = data, Sheet = e.Sheet };
+            return new SpeakerLibraryEntry { Name = e.Name, Manufacturer = e.Manufacturer, Model = e.Model, Codes = e.Codes, Data = data, Sheet = e.Sheet };
         }
     }
 }
