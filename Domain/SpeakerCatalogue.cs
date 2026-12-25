@@ -335,6 +335,7 @@ namespace SoundCalcs.Domain
 
         static SpeakerLibraryEntry Built(string maker, string model, SpeakerSheet sheet, string[] codes = null)
         {
+            En54Marks.Mark(maker + " " + model, sheet);
             SpeakerLibraryEntry e = new SpeakerLibraryEntry { Name = maker + " " + model, Manufacturer = maker, Model = model, Codes = codes }.With(sheet);
             e.IsBuiltIn = true;
             return e;

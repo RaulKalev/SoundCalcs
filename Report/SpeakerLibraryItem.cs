@@ -29,7 +29,7 @@ namespace SoundCalcs.Report
         {
             Entry = entry;
             _sheet = entry.SheetOrData;
-            _words = string.Join(" ", entry.Name, entry.Manufacturer, entry.Model, string.Join(" ", entry.Codes ?? new string[0]), _sheet.Description, KindText, MountingText, _sheet.Protection).ToLowerInvariant();
+            _words = string.Join(" ", entry.Name, entry.Manufacturer, entry.Model, string.Join(" ", entry.Codes ?? new string[0]), _sheet.Description, KindText, MountingText, _sheet.Protection, En54 ? VoiceAlarm : "").ToLowerInvariant();
             _letters = Letters(_words);
         }
 
@@ -38,6 +38,12 @@ namespace SoundCalcs.Report
         /// <summary>What the speaker is. A number stays on one line with its unit.</summary>
         public string Description => Regex.Replace(_sheet.Description ?? "", @"(?<=\d) (?=(W|Ω|inch)\b)", "\u00a0");
         public bool IsOwn => !Entry.IsBuiltIn;
+
+        const string VoiceAlarm = "EN 54-24";
+        /// <summary>The sheet says that the speaker is certified for voice alarm systems. False when it does not say it.</summary>
+        public bool En54 => _sheet.En54;
+        /// <summary>For the list, beside the name: "EN 54-24"; "EN 54-24*" when it holds only with what the data sheet card names; else "".</summary>
+        public string En54Text => En54 ? VoiceAlarm.Replace(' ', '\u00a0') + (string.IsNullOrEmpty(_sheet.En54OnlyWith) ? "" : "*") : "";
 
         // ------------------------------------------------------------------ list columns
 
@@ -87,10 +93,11 @@ namespace SoundCalcs.Report
         /// <summary>
         /// Whether all words of the search are in the name, the maker, the code or the description. Spaces and dashes in a
         /// code do not matter: "lbc 3086" finds LBC3086/41. The other choices narrow it down: a kind, and an IP class of which
-        /// both numbers are reached. A speaker whose sheet does not say it is left out by them.
+        /// both numbers are reached, and a certificate to EN 54-24. A speaker whose sheet does not say it is left out by them.
         /// </summary>
-        public bool Matches(string search, string manufacturer, SpeakerKind kind = SpeakerKind.Unknown, string protection = "")
+        public bool Matches(string search, string manufacturer, SpeakerKind kind = SpeakerKind.Unknown, string protection = "", bool en54 = false)
         {
+            if (en54 && !En54) return false;
             if (!string.IsNullOrEmpty(manufacturer) && !string.Equals(Manufacturer, manufacturer, StringComparison.OrdinalIgnoreCase)) return false;
             if (kind != SpeakerKind.Unknown && Kind != kind) return false;
             if (!string.IsNullOrEmpty(protection) && !ProtectionClass.IsAtLeast(_sheet.Protection, protection)) return false;
@@ -148,6 +155,8 @@ namespace SoundCalcs.Report
                 Add("Made for", _sheet.Mounting == SpeakerMounting.Ceiling ? "Ceiling" : _sheet.Mounting == SpeakerMounting.Wall ? "Wall or bracket"
                     : _sheet.Mounting == SpeakerMounting.CeilingOrWall ? "Ceiling or wall" : "");
                 Add("IP class", _sheet.Protection);
+                Add(VoiceAlarm, !En54 ? "Not stated" : "Certified" + (string.IsNullOrEmpty(_sheet.En54Certificate) ? "" : $" ({_sheet.En54Certificate})")
+                    + (string.IsNullOrEmpty(_sheet.En54OnlyWith) ? "" : ", only with " + _sheet.En54OnlyWith));
                 Add("Power", _sheet.RatedPowerW == null ? "" : N(_sheet.RatedPowerW.Value) + " W" + (_sheet.MaxPowerW == null ? "" : $", at most {N(_sheet.MaxPowerW.Value)} W"));
                 Add("Taps", _sheet.TapsW == null ? "" : SpeakerSheet.TapsText(_sheet.TapsW) + " W");
                 Add("Frequency range", _sheet.LowHz == null || _sheet.HighHz == null ? "" : $"{Hz(_sheet.LowHz.Value)} to {Hz(_sheet.HighHz.Value)}");

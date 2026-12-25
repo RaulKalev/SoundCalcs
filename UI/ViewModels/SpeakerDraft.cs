@@ -59,6 +59,9 @@ namespace SoundCalcs.UI.ViewModels
             Source = s.Source ?? "";
             SourceUrl = s.SourceUrl ?? "";
             Description = s.Description ?? "";
+            En54 = s.En54;
+            En54Certificate = s.En54Certificate ?? "";
+            En54OnlyWith = s.En54OnlyWith ?? "";
             Show(s);
             // One saved from a type whose level at 1 m was typed has no sensitivity to ask for
             _hadNoLevel = from != null && !s.HasOctaveLevels && s.LevelDb == null;
@@ -73,7 +76,8 @@ namespace SoundCalcs.UI.ViewModels
         // ------------------------------------------------------------------ fields
 
         private string _name = "", _manufacturer = "", _model = "", _description = "", _rated = "", _max = "", _taps = "", _low = "", _high = "",
-            _at1k = "", _source = "", _sourceUrl = "", _file = "", _protection = "";
+            _at1k = "", _source = "", _sourceUrl = "", _file = "", _protection = "", _certificate = "", _onlyWith = "";
+        private bool _en54;
         private SpeakerMounting _mounting;
         private SpeakerKind _kind;
 
@@ -83,6 +87,15 @@ namespace SoundCalcs.UI.ViewModels
         public string Description { get => _description; set => Set(ref _description, value, nameof(Description)); }
         /// <summary>IP class: "IP65".</summary>
         public string Protection { get => _protection; set => Set(ref _protection, value, nameof(Protection)); }
+        /// <summary>The sheet says that the speaker is certified to EN 54-24. Never ticked by a paste: sheets name the standard beside accessories too.</summary>
+        public bool En54
+        {
+            get => _en54;
+            set { if (_en54 == value) return; _en54 = value; OnPropertyChanged(nameof(En54)); Changed(); }
+        }
+        public string En54Certificate { get => _certificate; set => Set(ref _certificate, value, nameof(En54Certificate)); }
+        /// <summary>What the certificate holds only with: "fire dome LBC3081/02".</summary>
+        public string En54OnlyWith { get => _onlyWith; set => Set(ref _onlyWith, value, nameof(En54OnlyWith)); }
         public string RatedPower { get => _rated; set => Set(ref _rated, value, nameof(RatedPower)); }
         public string MaxPower { get => _max; set => Set(ref _max, value, nameof(MaxPower)); }
         /// <summary>"6 / 3 / 1.5".</summary>
@@ -203,6 +216,7 @@ namespace SoundCalcs.UI.ViewModels
             var sheet = new SpeakerSheet
             {
                 Description = Description.Trim(), Mounting = Mounting, Kind = Kind, Protection = Protection.Trim(), Source = Source.Trim(), SourceUrl = SourceUrl.Trim(),
+                En54 = En54, En54Certificate = En54 ? En54Certificate.Trim() : "", En54OnlyWith = En54 ? En54OnlyWith.Trim() : "",
                 RatedPowerW = Number(RatedPower, "Rated power", 0.05, 5000, "W"), MaxPowerW = Number(MaxPower, "Maximum power", 0.05, 10000, "W"),
                 TapsW = TapsOf(Taps), LowHz = Number(LowHz, "Lowest frequency", 10, 20000, "Hz"), HighHz = Number(HighHz, "Highest frequency", 100, 40000, "Hz"),
                 Sensitivity1kDb = Number(LevelAt1k, "Level at 1 kHz", 50, 130, "dB"),
