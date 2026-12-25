@@ -191,12 +191,13 @@
                     <ColumnDefinition Width="150" />
                     <ColumnDefinition Width="142" />
                     <ColumnDefinition Width="164" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBox
                     x:Name="SearchBox"
                     AutomationProperties.Name="Search speakers"
                     Style="{StaticResource Input.Text}"
-                    Tag="Search by name or product code"
+                    Tag="Search by name or code"
                     Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=200}" />
                 <ComboBox
                     Grid.Column="1"
@@ -220,6 +221,15 @@
                     ItemsSource="{Binding Manufacturers}"
                     SelectedItem="{Binding SelectedManufacturer}"
                     Style="{StaticResource Input.Combo}" />
+                <CheckBox
+                    Grid.Column="4"
+                    Margin="12,0,0,0"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="Only speakers certified to EN 54-24"
+                    Content="EN 54-24"
+                    IsChecked="{Binding OnlyEn54}"
+                    Style="{StaticResource Input.Check}"
+                    ToolTip="Only speakers certified for voice alarm systems. Those whose data sheet does not say it are left out. * only with an accessory or setting, which the card on the right names" />
             </Grid>
             <TextBlock
                 Margin="0,8,0,0"
@@ -246,7 +256,12 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Margin="0,5" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Name, Mode=OneWay}" TextWrapping="Wrap" />
+                                            <TextBlock TextWrapping="Wrap">
+                                                <Run Text="{Binding Name, Mode=OneWay}" /><Run Text="  " /><Run
+                                                    FontSize="{StaticResource FontSize.Caption}"
+                                                    Foreground="{DynamicResource Text.Secondary}"
+                                                    Text="{Binding En54Text, Mode=OneWay}" />
+                                            </TextBlock>
                                             <TextBlock
                                                 Style="{StaticResource Type.Caption}"
                                                 Text="{Binding Description, Mode=OneWay}"
@@ -699,6 +714,37 @@
                                         Style="{StaticResource Input.Text}"
                                         Tag="IP65"
                                         Text="{Binding Draft.Protection, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                            </Grid>
+                            <CheckBox
+                                Margin="0,12,0,0"
+                                Content="Certified to EN 54-24 (voice alarm)"
+                                IsChecked="{Binding Draft.En54}"
+                                Style="{StaticResource Input.Check}"
+                                ToolTip="Tick it only when the data sheet calls the speaker itself certified, not one of its accessories" />
+                            <Grid Margin="0,8,0,0" Visibility="{Binding Draft.En54, Converter={StaticResource BoolToVis}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="1.4*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="Certificate" />
+                                    <TextBox
+                                        Margin="0,4,0,0"
+                                        AutomationProperties.Name="Number of the certificate"
+                                        Style="{StaticResource Input.Text}"
+                                        Tag="1438-CPR-0550"
+                                        Text="{Binding Draft.En54Certificate, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="Only with" />
+                                    <TextBox
+                                        Margin="0,4,0,0"
+                                        AutomationProperties.Name="Certified only with"
+                                        Style="{StaticResource Input.Text}"
+                                        Tag="a fire dome or a back box"
+                                        Text="{Binding Draft.En54OnlyWith, UpdateSourceTrigger=PropertyChanged}" />
                                 </StackPanel>
                             </Grid>
                             <Grid Margin="0,12,0,0">

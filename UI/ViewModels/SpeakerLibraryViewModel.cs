@@ -30,7 +30,7 @@ namespace SoundCalcs.UI.ViewModels
         private SpeakerLibraryItem _selected;
         private SpeakerDraft _draft;
         private Action _action;
-        private bool _onWall;
+        private bool _onWall, _onlyEn54;
 
         /// <param name="target">The speaker type that gets the chosen speaker, or null.</param>
         /// <param name="layout">The suggested layout that gets it, or null. Without either the window is only to look.</param>
@@ -150,6 +150,18 @@ namespace SoundCalcs.UI.ViewModels
             }
         }
 
+        /// <summary>Only speakers certified to EN 54-24, for voice alarm systems.</summary>
+        public bool OnlyEn54
+        {
+            get => _onlyEn54;
+            set
+            {
+                _onlyEn54 = value;
+                OnPropertyChanged(nameof(OnlyEn54));
+                Filter();
+            }
+        }
+
         public string StatusText => Speakers.Count == _all.Count ? $"{_all.Count} speakers" : $"{Speakers.Count} of {_all.Count} speakers";
         public bool IsEmpty => Speakers.Count == 0;
 
@@ -160,7 +172,7 @@ namespace SoundCalcs.UI.ViewModels
         {
             var i = (SpeakerLibraryItem)o;
             return (_kind == AllKinds || i.KindText == _kind)
-                && i.Matches(_search, _manufacturer == AllMakers ? "" : _manufacturer, protection: _protection == AnyClass ? "" : _protection.Replace(OrHigher, ""));
+                && i.Matches(_search, _manufacturer == AllMakers ? "" : _manufacturer, protection: _protection == AnyClass ? "" : _protection.Replace(OrHigher, ""), en54: _onlyEn54);
         }
 
         private void Filter()
@@ -182,7 +194,8 @@ namespace SoundCalcs.UI.ViewModels
             _manufacturer = AllMakers;
             _kind = AllKinds;
             _protection = AnyClass;
-            foreach (string p in new[] { nameof(Search), nameof(SelectedManufacturer), nameof(SelectedKind), nameof(SelectedProtection) }) OnPropertyChanged(p);
+            _onlyEn54 = false;
+            foreach (string p in new[] { nameof(Search), nameof(SelectedManufacturer), nameof(SelectedKind), nameof(SelectedProtection), nameof(OnlyEn54) }) OnPropertyChanged(p);
         }
 
         /// <summary>Lists the library again with <paramref name="choose"/> chosen, whatever was searched for.</summary>

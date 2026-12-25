@@ -11,18 +11,22 @@ namespace SoundCalcs.Domain
             double?[] horizontal, double?[] vertical, string date, string file, string note = "", SpeakerMounting? mounting = null, string codes = "") =>
             New("AMC", model, description, kind, protection, power, low, high, level, horizontal, vertical, SheetOrPage(date), Address(AmcSheets, file), note, mounting, codes);
 
+
+        const string NoCertificate = "The sheet says that it complies with EN 54-24, but names no certificate, and the maker's declaration of conformity does not list the "
+            + "standard: it is not marked as certified. ";
+
         static SpeakerLibraryEntry[] AmcSpeakers() => new[]
         {
             // recessed
             Amc("04C", "Ceiling loudspeaker, two-way, 4 inch, with back can, 20 W (30 W at 16 Ω)", Recessed, "", W(20, 10, 5), 65, 20000, 87, At1k(180), null,
                 "15 July 2026", "04c-technical-specification-2026-07-15.pdf", Unsaid),
             Amc("EVAC 5", "Ceiling loudspeaker for voice alarm, with fire dome, 5 inch, 6 W, 170°", Recessed, "", W(6, 3, 1.5, 0.75, 0.25), 240, 20000, 93, At1k(170), null,
-                "18 April 2025", "evac-5-technical-specification-2025-04-18.pdf", Unsaid),
+                "18 April 2025", "evac-5-technical-specification-2025-04-18.pdf", NoCertificate + Unsaid),
             Amc("EVAC 50X", "Ceiling loudspeaker for voice alarm, with fire dome, 5 inch, 6 W, 180°", Recessed, "", W(6, 3, 1.5, 0.75, 0.25), 150, 18000, 92, At1k(180), null,
-                "18 April 2025", "evac-50x-technical-specification-2025-04-18.pdf", Unsaid),
+                "18 April 2025", "evac-50x-technical-specification-2025-04-18.pdf", NoCertificate + Unsaid),
             Amc("EVAC 6", "Ceiling loudspeaker for voice alarm, with fire dome, coaxial, 6 inch, 10 W", Recessed, "", W(10, 5, 2.5), 150, 20000, 93, At1k(180), null,
-                "18 April 2025", "evac-6-technical-specification-2025-04-18.pdf", Unsaid),
-            Amc("MCR 4EN", "Ceiling loudspeaker, metal, EN 54-24, 4 inch, 6 W", Recessed, "", W(6, 3, 1.5), 110, 15000, 89, L(null, null, 180, 180, 150, 100, null), null,
+                "18 April 2025", "evac-6-technical-specification-2025-04-18.pdf", NoCertificate + Unsaid),
+            Amc("MCR 4EN", "Ceiling loudspeaker, metal, 4 inch, 6 W", Recessed, "", W(6, 3, 1.5), 110, 15000, 89, L(null, null, 180, 180, 150, 100, null), null,
                 "5 August 2025", "mcr-4en-technical-specification-2025-08-05.pdf", En54(77)),
             Amc("MCR 4T", "Ceiling loudspeaker, metal, rimless, 4 inch, 6 W", Recessed, "", W(6, 3, 1.5), 110, 17000, 90, At1k(120), null,
                 "18 April 2025", "mcr-4t-technical-specification-2025-04-18.pdf", Unsaid),
@@ -59,7 +63,7 @@ namespace SoundCalcs.Domain
                 "10 April 2025", "ispeak-5-technical-specification-2025-04-10.pdf", Unsaid),
             Amc("iSpeak 5R", "Cabinet loudspeaker with volume control, flat, 5 inch, 6 W", Surface, "", W(6, 3, 1.5), 70, 18000, 90, At1k(180), At1k(140),
                 "10 April 2025", "ispeak-5r-technical-specification-2025-04-10.pdf", Unsaid),
-            Amc("iSpeak 5EN", "Cabinet loudspeaker, flat, EN 54-24, 5 inch, 6 W", Surface, "", W(6, 3, 1.5), 200, 12000, 91, L(null, null, 230, 180, 113, 75, null), L(null, null, 230, 173, 115, 75, null),
+            Amc("iSpeak 5EN", "Cabinet loudspeaker, flat, 5 inch, 6 W", Surface, "", W(6, 3, 1.5), 200, 12000, 91, L(null, null, 230, 180, 113, 75, null), L(null, null, 230, 173, 115, 75, null),
                 "10 April 2025", "ispeak-5en-technical-specification-2025-04-10.pdf", En54(79)),
             Amc("iSpeak 6", "Cabinet loudspeaker, flat, 5.5 inch, 6 W", Surface, "", W(6, 3), 130, 17000, 92, At1k(180), At1k(140),
                 "10 April 2025", "ispeak-6-technical-specification-2025-04-10.pdf", Unsaid),
@@ -95,7 +99,7 @@ namespace SoundCalcs.Domain
             // sound projectors
             Amc("SP 10", "Sound projector, plastic, 5 inch, 10 W", Projector, "IP55", W(10, 5, 2.5), 130, 15000, 91, At1k(130), null,
                 "17 April 2025", "sp-10-technical-specification-2025-04-17.pdf", Unsaid),
-            Amc("SP 10EN", "Sound projector, plastic, EN 54-24, 5 inch, 10 W", Projector, "IP55", W(10, 5, 2.5), 150, 16000, 92, L(null, null, 360, 220, 121, 60, null), null,
+            Amc("SP 10EN", "Sound projector, plastic, 5 inch, 10 W", Projector, "IP55", W(10, 5, 2.5), 150, 16000, 92, L(null, null, 360, 220, 121, 60, null), null,
                 "17 April 2025", "sp-10en-technical-specification-2025-04-17.pdf", En54(80)),
             Amc("SPM 20", "Sound projector, aluminium, 5 inch, 20 W", Projector, "IP55", W(20, 10, 5), 130, 15000, 92, At1k(140), null,
                 "17 April 2025", "spm-20-technical-specification-2025-04-17.pdf", Unsaid),
@@ -128,7 +132,7 @@ namespace SoundCalcs.Domain
                 "15 April 2025", "hq-10-technical-specification-2025-04-15.pdf", Unsaid),
             Amc("HQ 15", "Horn loudspeaker, plastic, 15 W", HornKind, "IP66", W(15, 7.5), 400, 5000, 105, At1k(140), At1k(90),
                 "15 April 2025", "hq-15-technical-specification-2025-04-15.pdf", Unsaid),
-            Amc("HQ 15EN", "Horn loudspeaker, plastic, EN 54-24, 15 W", HornKind, "IP66", W(15, 7.5), 380, 10000, 101, L(null, null, 360, 150, 83, 40, null), L(null, null, 360, 135, 64, 41, null),
+            Amc("HQ 15EN", "Horn loudspeaker, plastic, 15 W", HornKind, "IP66", W(15, 7.5), 380, 10000, 101, L(null, null, 360, 150, 83, 40, null), L(null, null, 360, 135, 64, 41, null),
                 "15 April 2025", "hq-15en-technical-specification-2025-04-15.pdf", En54(89) + "It was measured with the equaliser settings that the sheet names."),
             Amc("HQ 30", "Horn loudspeaker, plastic, 30 W", HornKind, "IP66", W(30, 15), 400, 6000, 105, At1k(140), At1k(90),
                 "15 April 2025", "hq-30-technical-specification-2025-04-15.pdf", Unsaid),

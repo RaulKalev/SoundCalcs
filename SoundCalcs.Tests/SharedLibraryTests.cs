@@ -276,6 +276,72 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
+        public void En54_IsMarkedOnlyOnProductsTheLibraryHas()
+        {
+            var marked = SpeakerCatalogue.All.Where(e => e.Sheet.En54).ToList();
+            Assert.Equal(SpeakerCatalogue.En54Names.OrderBy(n => n, StringComparer.Ordinal), marked.Select(e => e.Name));
+            // The makers whose sheets never mention the standard
+            Assert.All(marked, e => Assert.Contains(e.Manufacturer, new[] { "AMC", "Biamp", "Bosch", "TOA" }));
+            Assert.All(marked.Where(e => e.Sheet.En54Certificate != ""), e => Assert.Matches(@"^(\d{4}-CPR-\d{4,9}|DoP \d\d-\d{3})$", e.Sheet.En54Certificate));
+            Assert.All(SpeakerCatalogue.All.Where(e => !e.Sheet.En54), e => Assert.Equal("", e.Sheet.En54Certificate + e.Sheet.En54OnlyWith));
+            // What a protection class needs, the certificate needs too: both are said on the same sheet
+            Assert.All(marked.Where(e => e.Sheet.Protection.Contains("LBC308")), e => Assert.EndsWith(e.Sheet.En54OnlyWith, e.Sheet.Protection));
+        }
+
+        [Theory]
+        [InlineData("Bosch LBC3099/41")]        // BS 5839-8 and EN 60849 only
+        [InlineData("Bosch LHM0606/10")]        // the certified one on its sheet is a fire dome
+        [InlineData("AMC EVAC 5")]              // the maker's declaration does not list the standard
+        [InlineData("TOA BS-680U")]
+        [InlineData("Biamp H10-G")]             // its version EN-H10-G is certified
+        [InlineData("Crestron SAROS IC4T")]
+        public void En54_ThatNobodyCertifies_IsNotStated(string name)
+        {
+            var item = new SpeakerLibraryItem(SpeakerCatalogue.All.First(e => e.Name.StartsWith(name)));
+            Assert.False(item.En54);
+            Assert.False(item.Matches("", "", en54: true));
+            Assert.Equal("", item.En54Text);
+            Assert.Equal("Not stated", item.Values.Single(v => v.Key == "EN 54-24").Value);
+        }
+
+        [Fact]
+        public void En54_IsFilteredSearchedAndSaid()
+        {
+            var all = SpeakerCatalogue.All.Select(e => new SpeakerLibraryItem(e)).ToList();
+            string Said(string name) => all.Single(i => i.Name == name).Values.Single(v => v.Key == "EN 54-24").Value;
+            Assert.Equal(SpeakerCatalogue.En54Names.Count(), all.Count(i => i.Matches("", "", en54: true)));
+            Assert.Equal(all.Where(i => i.En54), all.Where(i => i.Matches("en 54-24", "")));
+            Assert.All(all.Where(i => i.Matches("", "Bosch", SpeakerKind.Column, "IP65", true)), i => Assert.True(i.En54 && i.Kind == SpeakerKind.Column));
+            Assert.Equal("Certified", Said("Bosch LBC3018/01"));
+            Assert.Equal("Certified (1438-CPR-0507)", Said("AMC SP 10EN"));
+            Assert.Equal("Certified, only with fire dome LBC3081/02", Said("Bosch LBC3086/41"));
+            Assert.Equal("Certified (1438-CPR-0550), only with the equaliser settings in the data sheet", Said("AMC HQ 15EN"));
+            Assert.Equal("EN\u00a054-24*", all.Single(i => i.Name == "Bosch LBC3086/41").En54Text);
+            Assert.Equal("EN\u00a054-24", all.Single(i => i.Name == "Bosch LBC3018/01").En54Text);
+        }
+
+        [Fact]
+        public void Form_KeepsEn54_AndAPasteNeverTicksIt()
+        {
+            var d = new SpeakerDraft(SpeakerCatalogue.All.Single(e => e.Name == "AMC HQ 15EN"));
+            Assert.True(d.TryBuild(out SpeakerLibraryEntry same), d.Problem);
+            Assert.True(same.Sheet.En54);
+            Assert.Equal("1438-CPR-0550", same.Sheet.En54Certificate);
+            Assert.Equal("the equaliser settings in the data sheet", same.Sheet.En54OnlyWith);
+            // Taken away, nothing of it stays behind
+            d.En54 = false;
+            Assert.True(d.TryBuild(out SpeakerLibraryEntry without), d.Problem);
+            Assert.Equal("", without.Sheet.En54Certificate + without.Sheet.En54OnlyWith);
+
+            var pasted = new SpeakerDraft(null) { Name = "Pasted" };
+            pasted.Paste("1000 Hz 90\nPower 6 W\nLBC 3080/01 metal fire dome for ceiling loudspeakers, EN54-24 certified");
+            Assert.False(pasted.En54);
+
+            Save(Read(), same);
+            Assert.Equal("1438-CPR-0550", Read().Single().Sheet.En54Certificate);
+        }
+
+        [Fact]
         public void Form_KeepsKindAndProtection()
         {
             var d = new SpeakerDraft(null) { Name = "Outside", LevelAt1k = "90", Kind = SpeakerKind.Horn, Protection = "ip 66" };
@@ -312,6 +378,8 @@ namespace SoundCalcs.Tests
             var s = JsonConvert.DeserializeObject<SpeakerSheet>(@"{""Sensitivity1kDb"":88.0,""Mounting"":1}", SettingsStore.JsonSettings);
             Assert.Equal(SpeakerKind.Unknown, s.Kind);
             Assert.Equal("", s.Protection);
+            Assert.False(s.En54);
+            Assert.Equal("", s.En54Certificate + s.En54OnlyWith);
             Assert.Null(s.BroadbandDb);
             Assert.Equal(88, s.LevelDb);
         }

@@ -52,6 +52,16 @@ namespace SoundCalcs.Domain
         /// <summary>IP class as printed, with what it needs where it does: "IP65", "IP32 with fire dome LBC3080/01" (see <see cref="ProtectionClass"/>).</summary>
         public string Protection { get; set; } = "";
 
+        /// <summary>
+        /// The maker's sheet or product page says that the speaker is certified to EN 54-24 (voice alarm). False means that nothing
+        /// says so, never that it is not certified.
+        /// </summary>
+        public bool En54 { get; set; }
+        /// <summary>The number of the certificate or the declaration of performance, as printed: "1438-CPR-0550"; "" when there is none.</summary>
+        public string En54Certificate { get; set; } = "";
+        /// <summary>What the certificate holds only with: "fire dome LBC3081/02"; "" when it needs nothing.</summary>
+        public string En54OnlyWith { get; set; } = "";
+
         public double? RatedPowerW { get; set; }
         public double? MaxPowerW { get; set; }
 
