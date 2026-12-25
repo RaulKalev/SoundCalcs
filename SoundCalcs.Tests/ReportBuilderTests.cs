@@ -72,7 +72,7 @@ namespace SoundCalcs.Tests
             area.Input.Sources[0].Profile = m;
             List<string> row = Data().Rows.Single().Cells.ToList();
             Assert.Equal("Bosch LBC3086/41", row[1]);
-            Assert.Equal("Bosch data sheet V7, 3 July 2015", row[2]);
+            Assert.Equal("Bosch data sheet V9, 15 March 2017", row[2]);
             m.SensitivityDb = 90;
             Assert.Equal($"Bosch LBC3086/41 ({changed})", Data().Rows.Single().Cells[1]);
         }

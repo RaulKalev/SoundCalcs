@@ -7,8 +7,8 @@ using SoundCalcs.IO;
 
 namespace SoundCalcs.UI.ViewModels
 {
-    // The speaker library: the user's own speakers (one file for all projects) and the products that come with SoundCalcs.
-    // Free of Revit. The window that shows it is SpeakerLibraryWindow.
+    // The speaker library: the speakers the user or the team added (on this computer or in a folder the team shares) and the
+    // products that come with SoundCalcs. Free of Revit. The window that shows it is SpeakerLibraryWindow.
     public partial class MainViewModel
     {
         private List<SpeakerLibraryEntry> _ownSpeakers = new List<SpeakerLibraryEntry>();
@@ -19,7 +19,7 @@ namespace SoundCalcs.UI.ViewModels
         /// <summary>The user's own speakers, as stored.</summary>
         public IReadOnlyList<SpeakerLibraryEntry> OwnSpeakers => _ownSpeakers;
 
-        /// <summary>"19 speakers with their data sheet, 2 of your own".</summary>
+        /// <summary>"85 speakers with their data sheet, 2 of your own".</summary>
         public string LibrarySummary
         {
             get
@@ -29,10 +29,30 @@ namespace SoundCalcs.UI.ViewModels
             }
         }
 
-        /// <summary>Reads the stored speakers again: another Revit may have changed them.</summary>
+        /// <summary>The folder the team shares; "" for this computer only, null until the user has chosen.</summary>
+        public string LibraryFolder => _userSettings.SpeakerLibraryFolder;
+
+        /// <summary>Why the library, or some of its speakers, could not be read the last time; "" when all is well.</summary>
+        public string LibraryProblem { get; private set; } = "";
+
+        /// <summary>Keeps the library in <paramref name="folder"/> from now on; "" for this computer. Nothing is moved or deleted.</summary>
+        public void SetLibraryFolder(string folder)
+        {
+            _userSettings.SpeakerLibraryFolder = SpeakerLibraryStore.Folder = folder;
+            SettingsStore.Save(_userSettings);
+            _ownSpeakers = new List<SpeakerLibraryEntry>();       // the other place's
+            ReadLibrary();
+        }
+
+        /// <summary>
+        /// Reads the stored speakers again: a colleague or another Revit may have changed them. When the shared folder can't be
+        /// reached, those read before stay in the list and <see cref="LibraryProblem"/> says why.
+        /// </summary>
         public void ReadLibrary()
         {
-            if (SpeakerLibraryStore.TryRead(out List<SpeakerLibraryEntry> own, out _)) ShowLibrary(own);
+            bool read = SpeakerLibraryStore.TryRead(out List<SpeakerLibraryEntry> own, out string problem);
+            LibraryProblem = problem ?? "";
+            ShowLibrary(read ? own : _ownSpeakers);
         }
 
         private void ShowLibrary(List<SpeakerLibraryEntry> own)
@@ -45,20 +65,20 @@ namespace SoundCalcs.UI.ViewModels
         }
 
         /// <summary>
-        /// Changes the user's own speakers in the file as it is now. False (with the reason) when it can't be read or written.
-        /// <paramref name="undo"/> puts the speakers back as they were.
+        /// Changes the own speakers as they are stored now. False (with the reason) when they can't be read or written.
+        /// <paramref name="undo"/> puts back those that were changed; what others changed meanwhile stays.
         /// </summary>
         public bool ChangeLibrary(Func<List<SpeakerLibraryEntry>, List<SpeakerLibraryEntry>> change, out Func<string> undo, out string error)
         {
             undo = null;
             if (!SpeakerLibraryStore.TryRead(out List<SpeakerLibraryEntry> before, out error)) return false;
             List<SpeakerLibraryEntry> after = change(before.ToList());
-            if (!SpeakerLibraryStore.Save(after, out error)) return false;
-            ShowLibrary(after);
+            if (!SpeakerLibraryStore.Save(before, after, out error)) return false;
+            ReadLibrary();
             undo = () =>
             {
-                if (!SpeakerLibraryStore.Save(before, out string problem)) return $"The speaker library could not be saved: {problem}";
-                ShowLibrary(before);
+                if (!SpeakerLibraryStore.Save(after, before, out string problem)) return $"The speaker library could not be saved: {problem}";
+                ReadLibrary();
                 return "Speaker library restored.";
             };
             return true;

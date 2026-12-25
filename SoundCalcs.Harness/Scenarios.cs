@@ -1528,10 +1528,12 @@ namespace SoundCalcs.Harness
 
                     // A cabinet whose sheet gives no 125 Hz level
                     var cabinetSpec = run.Spec.Clone("_cabinet");
-                    cabinetSpec.Speakers[0].Profile = At("LBC3018/01", 6, "Cabinet : 6 W");
+                    SpeakerSheet gap = Product("LBC3018/01").Sheet.Clone();
+                    gap.OctaveSplDb[0] = null;
+                    cabinetSpec.Speakers[0].Profile = SpeakerLibrary.Apply(Product("LBC3018/01").With(gap), new SpeakerProfileMapping { TypeKey = "Cabinet : 6 W", TapPowerW = 6 });
                     var cabinet = ScenarioRun.Execute(cabinetSpec);
                     ReceiverResult c = cabinet.Output.Results.OrderBy(r => Angle(cabinet, r)).First();
-                    double?[] levels = Product("LBC3018/01").Sheet.OctaveSplDb;
+                    double?[] levels = gap.OctaveSplDb;
                     worst = Enumerable.Range(1, 6).Max(k => Math.Abs(c.SplDbByBand[k] - OnAxis(cabinet, c, levels[k].Value, 6, k)));
                     ctx.Assert("a sheet without a 125 Hz level: the other octaves keep theirs (±0.15 dB)", worst <= 0.15, $"worst {CheckContext.F(worst)} dB");
                     ctx.Assert("… and 125 Hz is silent", c.SplDbByBand[0] < c.SplDbByBand[3] - 38, $"125 Hz {CheckContext.F(c.SplDbByBand[0])} dB, 1 kHz {CheckContext.F(c.SplDbByBand[3])} dB");

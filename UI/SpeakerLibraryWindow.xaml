@@ -5,9 +5,9 @@
     xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
     xmlns:skia="clr-namespace:SkiaSharp.Views.WPF;assembly=SkiaSharp.Views.WPF"
     Title="Speaker library"
-    Width="1240"
+    Width="1280"
     Height="860"
-    MinWidth="1080"
+    MinWidth="1200"
     MinHeight="560"
     Background="{DynamicResource Window.Background}"
     ShowInTaskbar="False"
@@ -52,10 +52,52 @@
                 TextTrimming="CharacterEllipsis" />
         </StackPanel>
 
-        <!--  ================= Own speakers =================  -->
+        <!--  ================= Shared folder and own speakers =================  -->
         <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,0,0,12">
             <Border Padding="0,2" Style="{StaticResource Card}">
                 <StackPanel>
+                    <DockPanel IsEnabled="{Binding IsLooking}" Style="{StaticResource SettingRow}">
+                        <StackPanel
+                            VerticalAlignment="Center"
+                            DockPanel.Dock="Right"
+                            Orientation="Horizontal">
+                            <Button
+                                Margin="0,0,8,0"
+                                Click="ThisComputer_Click"
+                                Content="Only this computer"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="Keep the library on this computer. Nothing in the folder is deleted"
+                                Visibility="{Binding CanLeaveFolder, Converter={StaticResource BoolToVis}}" />
+                            <Button
+                                Click="ChooseFolder_Click"
+                                Content="Choose folder…"
+                                Style="{StaticResource Button.Primary}"
+                                Visibility="{Binding AsksForFolder, Converter={StaticResource BoolToVis}}" />
+                            <Button
+                                Click="ChooseFolder_Click"
+                                Content="{Binding FolderButton}"
+                                Style="{StaticResource Button.Secondary}"
+                                Visibility="{Binding HasChosenFolder, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource SettingText}">
+                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding FolderTitle}" />
+                            <TextBlock
+                                Style="{StaticResource Type.RowHint}"
+                                Text="{Binding FolderText}"
+                                TextTrimming="CharacterEllipsis"
+                                TextWrapping="NoWrap"
+                                ToolTip="{Binding FolderText}" />
+                            <TextBlock
+                                Margin="0,2,0,0"
+                                AutomationProperties.LiveSetting="Polite"
+                                Foreground="{DynamicResource Status.Warning}"
+                                Style="{StaticResource Type.Secondary}"
+                                Text="{Binding FolderProblem}"
+                                TextWrapping="Wrap"
+                                Visibility="{Binding FolderProblem, Converter={StaticResource NotEmptyToVis}}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <Rectangle Style="{StaticResource Hairline}" />
                     <DockPanel Style="{StaticResource SettingRow}">
                         <StackPanel
                             VerticalAlignment="Center"
@@ -67,14 +109,14 @@
                                 Content="Import…"
                                 IsEnabled="{Binding IsLooking}"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="Add the speakers of a colleague's exported file. Yours are never replaced" />
+                                ToolTip="Add the speakers of an exported file. Those you have are never replaced" />
                             <Button
                                 Margin="0,0,8,0"
                                 Click="Export_Click"
                                 Content="Export…"
                                 IsEnabled="{Binding HasOwn}"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="Write your own speakers to a file for a colleague" />
+                                ToolTip="Write your speakers to one file, for someone who does not use the folder" />
                             <Button
                                 Click="New_Click"
                                 Content="New speaker"
@@ -87,23 +129,6 @@
                             <TextBlock
                                 Style="{StaticResource Type.RowHint}"
                                 Text="{Binding OwnText}"
-                                TextTrimming="CharacterEllipsis"
-                                TextWrapping="NoWrap" />
-                        </StackPanel>
-                    </DockPanel>
-                    <DockPanel Style="{StaticResource SettingRow}">
-                        <Button
-                            VerticalAlignment="Center"
-                            Click="FindOnWeb_Click"
-                            Content="Find on the web…"
-                            DockPanel.Dock="Right"
-                            Style="{StaticResource Button.Secondary}"
-                            ToolTip="Opens a web search for the data sheet of what is in the search field, or of the chosen speaker" />
-                        <StackPanel Style="{StaticResource SettingText}">
-                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="More speakers" />
-                            <TextBlock
-                                Style="{StaticResource Type.RowHint}"
-                                Text="Open the maker's data sheet in the browser, copy its octave table and paste it into a new speaker"
                                 TextTrimming="CharacterEllipsis"
                                 TextWrapping="NoWrap" />
                         </StackPanel>
@@ -136,10 +161,10 @@
                             Content="Dismiss"
                             Style="{StaticResource Button.Plain}" />
                         <Button
-                            Click="Undo_Click"
-                            Content="Undo"
+                            Click="NewsAction_Click"
+                            Content="{Binding NewsAction}"
                             Style="{StaticResource Button.Secondary}"
-                            Visibility="{Binding CanUndo, Converter={StaticResource BoolToVis}}" />
+                            Visibility="{Binding NewsAction, Converter={StaticResource NotEmptyToVis}}" />
                     </StackPanel>
                     <StackPanel Style="{StaticResource SettingText}">
                         <TextBlock
@@ -160,22 +185,42 @@
 
         <!--  ================= Speakers =================  -->
         <DockPanel Grid.Row="2" IsEnabled="{Binding IsLooking}">
-            <DockPanel Margin="0,0,0,8" DockPanel.Dock="Top">
-                <ComboBox
-                    Width="190"
-                    Margin="8,0,0,0"
-                    AutomationProperties.Name="Manufacturer"
-                    DockPanel.Dock="Right"
-                    ItemsSource="{Binding Manufacturers}"
-                    SelectedItem="{Binding SelectedManufacturer}"
-                    Style="{StaticResource Input.Combo}" />
+            <Grid Margin="0,0,0,8" DockPanel.Dock="Top">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="150" />
+                    <ColumnDefinition Width="142" />
+                    <ColumnDefinition Width="164" />
+                </Grid.ColumnDefinitions>
                 <TextBox
                     x:Name="SearchBox"
                     AutomationProperties.Name="Search speakers"
                     Style="{StaticResource Input.Text}"
-                    Tag="Search by name, product code or kind of speaker"
+                    Tag="Search by name or product code"
                     Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=200}" />
-            </DockPanel>
+                <ComboBox
+                    Grid.Column="1"
+                    Margin="8,0,0,0"
+                    AutomationProperties.Name="Kind of speaker"
+                    ItemsSource="{Binding Kinds}"
+                    SelectedItem="{Binding SelectedKind}"
+                    Style="{StaticResource Input.Combo}" />
+                <ComboBox
+                    Grid.Column="2"
+                    Margin="8,0,0,0"
+                    AutomationProperties.Name="IP class"
+                    ItemsSource="{Binding ProtectionSteps}"
+                    SelectedItem="{Binding SelectedProtection}"
+                    Style="{StaticResource Input.Combo}"
+                    ToolTip="Protection against dust and water. Speakers whose data sheet gives no IP class are left out" />
+                <ComboBox
+                    Grid.Column="3"
+                    Margin="8,0,0,0"
+                    AutomationProperties.Name="Manufacturer"
+                    ItemsSource="{Binding Manufacturers}"
+                    SelectedItem="{Binding SelectedManufacturer}"
+                    Style="{StaticResource Input.Combo}" />
+            </Grid>
             <TextBlock
                 Margin="0,8,0,0"
                 AutomationProperties.LiveSetting="Polite"
@@ -212,15 +257,15 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTextColumn
-                                Width="64"
-                                Binding="{Binding LevelAt1k, Mode=OneWay, StringFormat={}{0:0.#}}"
+                                Width="56"
+                                Binding="{Binding Level, Mode=OneWay, StringFormat={}{0:0.#}}"
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}">
                                 <DataGridTextColumn.Header>
-                                    <TextBlock Text="dB" ToolTip="Level at 1 kHz, 1 m from the speaker with 1 W" />
+                                    <TextBlock Text="dB" ToolTip="Level at 1 kHz, 1 m from the speaker with 1 W. Over the whole range when the data sheet gives only that" />
                                 </DataGridTextColumn.Header>
                             </DataGridTextColumn>
                             <DataGridTextColumn
-                                Width="56"
+                                Width="50"
                                 Binding="{Binding PowerW, Mode=OneWay, StringFormat={}{0:0.#}}"
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}">
                                 <DataGridTextColumn.Header>
@@ -236,16 +281,24 @@
                                 </DataGridTextColumn.Header>
                             </DataGridTextColumn>
                             <DataGridTextColumn
-                                Width="104"
-                                Binding="{Binding MountingText, Mode=OneWay}"
+                                Width="120"
+                                Binding="{Binding KindText, Mode=OneWay}"
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                Header="Made for" />
+                                Header="Kind" />
                             <DataGridTextColumn
-                                Width="96"
+                                Width="62"
+                                Binding="{Binding ProtectionText, Mode=OneWay}"
+                                ElementStyle="{StaticResource Grid.ReadOnlyText}">
+                                <DataGridTextColumn.Header>
+                                    <TextBlock Text="IP" ToolTip="Protection against dust and water. * only with an accessory, which the card on the right names" />
+                                </DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn
+                                Width="84"
                                 Binding="{Binding OriginText, Mode=OneWay}"
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}">
                                 <DataGridTextColumn.Header>
-                                    <TextBlock Text="Data" ToolTip="Data sheet: comes with SoundCalcs, copied from the maker's data sheet. Yours: entered or changed by you" />
+                                    <TextBlock Text="Data" ToolTip="Data sheet: comes with SoundCalcs, copied from the maker's data sheet. Own: entered or changed by you or your team" />
                                 </DataGridTextColumn.Header>
                             </DataGridTextColumn>
                         </DataGrid.Columns>
@@ -264,9 +317,25 @@
                         <TextBlock
                             Margin="0,4,0,0"
                             Style="{StaticResource Type.Secondary}"
-                            Text="No speaker has all these words. Try fewer, or find the data sheet on the web and add the speaker."
+                            Text="{Binding EmptyText}"
                             TextAlignment="Center"
                             TextWrapping="Wrap" />
+                        <StackPanel
+                            Margin="0,12,0,0"
+                            HorizontalAlignment="Center"
+                            Orientation="Horizontal">
+                            <Button
+                                Click="ShowAll_Click"
+                                Content="Show all speakers"
+                                Style="{StaticResource Button.Secondary}" />
+                            <Button
+                                Margin="8,0,0,0"
+                                Click="FindOnWeb_Click"
+                                Content="Find on Google"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="{Binding WebName}"
+                                Visibility="{Binding CanSearchWeb, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -292,30 +361,68 @@
                         VerticalScrollBarVisibility="Auto"
                         Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
                         <StackPanel Margin="0,0,10,0">
-                            <TextBlock
-                                Style="{StaticResource Type.Heading}"
-                                Text="{Binding Selected.Name, Mode=OneWay}"
-                                TextWrapping="Wrap" />
-                            <TextBlock
-                                Margin="0,2,0,0"
-                                Style="{StaticResource Type.Secondary}"
-                                Text="{Binding Selected.Description, Mode=OneWay}"
-                                TextWrapping="Wrap"
-                                Visibility="{Binding Selected.Description, Converter={StaticResource NotEmptyToVis}}" />
+                            <DockPanel>
+                                <!--  Always this size, so that the text does not jump when a picture arrives  -->
+                                <Border
+                                    Width="112"
+                                    Height="112"
+                                    Margin="12,0,0,0"
+                                    VerticalAlignment="Top"
+                                    BorderBrush="{DynamicResource Surface.Stroke}"
+                                    BorderThickness="1"
+                                    CornerRadius="{StaticResource Radius.Control}"
+                                    DockPanel.Dock="Right">
+                                    <Grid>
+                                        <materialDesign:PackIcon
+                                            Margin="0"
+                                            VerticalAlignment="Center"
+                                            Kind="Speaker"
+                                            Style="{StaticResource EmptyGlyph}" />
+                                        <Border
+                                            Padding="4"
+                                            Background="{DynamicResource Picture.Background}"
+                                            CornerRadius="5"
+                                            Visibility="{Binding HasPicture, Converter={StaticResource BoolToVis}}">
+                                            <Image
+                                                AutomationProperties.Name="Picture of the speaker"
+                                                RenderOptions.BitmapScalingMode="HighQuality"
+                                                Source="{Binding Picture}"
+                                                Stretch="Uniform" />
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                                <StackPanel>
+                                    <TextBlock
+                                        Style="{StaticResource Type.Heading}"
+                                        Text="{Binding Selected.Name, Mode=OneWay}"
+                                        TextWrapping="Wrap" />
+                                    <TextBlock
+                                        Margin="0,2,0,0"
+                                        Style="{StaticResource Type.Secondary}"
+                                        Text="{Binding Selected.Description, Mode=OneWay}"
+                                        TextWrapping="Wrap"
+                                        Visibility="{Binding Selected.Description, Converter={StaticResource NotEmptyToVis}}" />
 
-                            <!--  Where the values are from comes before the values  -->
-                            <TextBlock Margin="0,6,0,0" Style="{StaticResource Type.Secondary}" TextWrapping="Wrap">
-                                <Run Text="Source:" />
-                                <Run Text="{Binding Selected.Source, Mode=OneWay}" />
-                            </TextBlock>
-                            <Button
-                                Margin="-8,2,0,0"
-                                HorizontalAlignment="Left"
-                                Click="OpenSource_Click"
-                                Content="Open the data sheet"
-                                Style="{StaticResource Button.Plain}"
-                                ToolTip="{Binding Selected.SourceUrl}"
-                                Visibility="{Binding Selected.SourceUrl, Converter={StaticResource NotEmptyToVis}}" />
+                                    <!--  Where the values are from comes before the values  -->
+                                    <TextBlock Margin="0,6,0,0" Style="{StaticResource Type.Secondary}" TextWrapping="Wrap">
+                                        <Run Text="Source:" />
+                                        <Run Text="{Binding Selected.Source, Mode=OneWay}" />
+                                    </TextBlock>
+                                </StackPanel>
+                            </DockPanel>
+                            <StackPanel Margin="-8,2,0,0" Orientation="Horizontal">
+                                <Button
+                                    Click="OpenSource_Click"
+                                    Content="Open the data sheet"
+                                    Style="{StaticResource Button.Plain}"
+                                    ToolTip="{Binding Selected.SourceUrl}"
+                                    Visibility="{Binding Selected.SourceUrl, Converter={StaticResource NotEmptyToVis}}" />
+                                <Button
+                                    Click="FindOnWeb_Click"
+                                    Content="Find on Google"
+                                    Style="{StaticResource Button.Plain}"
+                                    ToolTip="{Binding WebName}" />
+                            </StackPanel>
 
                             <!--  Octave bands: levels and opening angles  -->
                             <Grid Margin="0,12,0,2">
@@ -445,11 +552,17 @@
                                     ToolTip="Delete this speaker from your library (you can undo this)"
                                     Visibility="{Binding Selected.IsOwn, Converter={StaticResource BoolToVis}}" />
                                 <Button
+                                    Margin="0,0,8,0"
                                     Click="Edit_Click"
                                     Content="Make your own version…"
                                     Style="{StaticResource Button.Secondary}"
                                     ToolTip="Change the values in a copy of your own. It takes the place of this speaker until you delete it"
                                     Visibility="{Binding Selected.IsOwn, Converter={StaticResource BoolToVisInvertible}, ConverterParameter=Invert}" />
+                                <Button
+                                    Click="Picture_Click"
+                                    Content="{Binding PictureButton}"
+                                    Style="{StaticResource Button.Plain}"
+                                    ToolTip="A JPG or PNG file. It is copied into the library" />
                             </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
@@ -547,15 +660,46 @@
                                 AutomationProperties.Name="Description"
                                 Style="{StaticResource Input.Text}"
                                 Text="{Binding Draft.Description, UpdateSourceTrigger=PropertyChanged}" />
-                            <TextBlock Margin="0,12,0,0" Style="{StaticResource Type.Label}" Text="Made for" />
-                            <ComboBox
-                                Margin="0,4,0,0"
-                                AutomationProperties.Name="Made for"
-                                DisplayMemberPath="Value"
-                                ItemsSource="{Binding Draft.Mountings}"
-                                SelectedValue="{Binding Draft.Mounting}"
-                                SelectedValuePath="Key"
-                                Style="{StaticResource Input.Combo}" />
+                            <Grid Margin="0,12,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="76" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="Kind" />
+                                    <ComboBox
+                                        Margin="0,4,0,0"
+                                        AutomationProperties.Name="Kind of speaker"
+                                        DisplayMemberPath="Value"
+                                        ItemsSource="{Binding Draft.Kinds}"
+                                        SelectedValue="{Binding Draft.Kind}"
+                                        SelectedValuePath="Key"
+                                        Style="{StaticResource Input.Combo}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="Made for" />
+                                    <ComboBox
+                                        Margin="0,4,0,0"
+                                        AutomationProperties.Name="Made for"
+                                        DisplayMemberPath="Value"
+                                        ItemsSource="{Binding Draft.Mountings}"
+                                        SelectedValue="{Binding Draft.Mounting}"
+                                        SelectedValuePath="Key"
+                                        Style="{StaticResource Input.Combo}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="4">
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="IP class" />
+                                    <TextBox
+                                        Margin="0,4,0,0"
+                                        AutomationProperties.Name="IP class"
+                                        Style="{StaticResource Input.Text}"
+                                        Tag="IP65"
+                                        Text="{Binding Draft.Protection, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                            </Grid>
                             <Grid Margin="0,12,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="1.6*" />

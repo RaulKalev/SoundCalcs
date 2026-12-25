@@ -35,7 +35,7 @@ namespace SoundCalcs.Domain
             SpeakerProfileMapping data = (Data ?? new SpeakerProfileMapping()).Clone();
             // Values that came from the old sheet and are not in the new one
             if (old.HasOctaveLevels && !sheet.HasOctaveLevels) data.SpectrumShapeByBand = null;
-            if (!sheet.HasOctaveLevels && sheet.Sensitivity1kDb == null) data.SensitivityDb = null;
+            if (!sheet.HasOctaveLevels && sheet.LevelDb == null) data.SensitivityDb = null;
             if (!sheet.HasCoverage)
             {
                 bool wasColumn = data.IsColumn;
@@ -172,6 +172,7 @@ namespace SoundCalcs.Domain
             SpeakerSheet own = SpeakerSheet.FromData(data);
             entry.Sheet.OctaveSplDb = own.OctaveSplDb;
             entry.Sheet.Sensitivity1kDb = own.Sensitivity1kDb;
+            entry.Sheet.BroadbandDb = null;
             entry.Sheet.HorizontalDeg = own.HorizontalDeg;
             entry.Sheet.VerticalDeg = own.VerticalDeg;
             entry.Sheet.Note = "";

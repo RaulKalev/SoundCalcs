@@ -28,7 +28,7 @@ namespace SoundCalcs.Report
         {
             Entry = entry;
             _sheet = entry.SheetOrData;
-            _words = string.Join(" ", entry.Name, entry.Manufacturer, entry.Model, _sheet.Description, MountingText).ToLowerInvariant();
+            _words = string.Join(" ", entry.Name, entry.Manufacturer, entry.Model, _sheet.Description, KindText, MountingText, _sheet.Protection).ToLowerInvariant();
             _letters = Letters(_words);
         }
 
@@ -41,6 +41,8 @@ namespace SoundCalcs.Report
 
         /// <summary>dB, 1 W, 1 m, at 1 kHz: the number people know a speaker by.</summary>
         public double? LevelAt1k => _sheet.Sensitivity1kDb ?? (_sheet.HasOctaveLevels ? _sheet.OctaveSplDb[3] : null);
+        /// <summary>For the list: at 1 kHz, or over the whole range when the sheet gives only that.</summary>
+        public double? Level => LevelAt1k ?? _sheet.BroadbandDb;
         public double? PowerW => _sheet.RatedPowerW;
 
         /// <summary>Opening angles at 1 and 4 kHz: "160° / 50°", with two planes "210×80° / 94×22°" (horizontal × vertical).</summary>
@@ -60,18 +62,32 @@ namespace SoundCalcs.Report
             _sheet.Mounting == SpeakerMounting.Ceiling ? "Ceiling" : _sheet.Mounting == SpeakerMounting.Wall ? "Wall"
             : _sheet.Mounting == SpeakerMounting.CeilingOrWall ? "Ceiling, wall" : "";
 
-        public string OriginText => IsOwn ? "Yours" : "Data sheet";
+        public SpeakerKind Kind => _sheet.Kind;
+        public string KindText => NameOf(_sheet.Kind);
+
+        /// <summary>What people call the kinds; "" for one that is not known.</summary>
+        public static string NameOf(SpeakerKind kind) =>
+            kind == SpeakerKind.Recessed ? "Recessed" : kind == SpeakerKind.SurfaceMounted ? "Surface-mounted" : kind == SpeakerKind.Pendant ? "Pendant"
+            : kind == SpeakerKind.SoundProjector ? "Sound projector" : kind == SpeakerKind.Column ? "Column" : kind == SpeakerKind.Horn ? "Horn" : "";
+
+        /// <summary>"IP65"; "IP32*" when it holds only with an accessory, which the data sheet card names.</summary>
+        public string ProtectionText => ProtectionClass.CodeOf(_sheet.Protection) + (ProtectionClass.IsConditional(_sheet.Protection) ? "*" : "");
+
+        public string OriginText => IsOwn ? "Own" : "Data sheet";
 
         /// <summary>Whether the user chooses how it hangs; the others are made for one of the two.</summary>
         public bool HangsEitherWay => _sheet.Mounting == SpeakerMounting.CeilingOrWall || _sheet.Mounting == SpeakerMounting.Unknown;
 
         /// <summary>
         /// Whether all words of the search are in the name, the maker, the code or the description. Spaces and dashes in a
-        /// code do not matter: "lbc 3086" finds LBC3086/41.
+        /// code do not matter: "lbc 3086" finds LBC3086/41. The other choices narrow it down: a kind, and an IP class of which
+        /// both numbers are reached. A speaker whose sheet does not say it is left out by them.
         /// </summary>
-        public bool Matches(string search, string manufacturer)
+        public bool Matches(string search, string manufacturer, SpeakerKind kind = SpeakerKind.Unknown, string protection = "")
         {
             if (!string.IsNullOrEmpty(manufacturer) && !string.Equals(Manufacturer, manufacturer, StringComparison.OrdinalIgnoreCase)) return false;
+            if (kind != SpeakerKind.Unknown && Kind != kind) return false;
+            if (!string.IsNullOrEmpty(protection) && !ProtectionClass.IsAtLeast(_sheet.Protection, protection)) return false;
             string s = (search ?? "").Trim().ToLowerInvariant();
             if (s.Length == 0) return true;
             return s.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
@@ -111,12 +127,15 @@ namespace SoundCalcs.Report
                 void Add(string key, string value) { if (!string.IsNullOrEmpty(value)) rows.Add(new KeyValuePair<string, string>(key, value)); }
                 SpeakerProfileMapping d = Entry.Data;
                 Add("Product code", Entry.Model);
+                Add("Kind", KindText);
                 Add("Made for", _sheet.Mounting == SpeakerMounting.Ceiling ? "Ceiling" : _sheet.Mounting == SpeakerMounting.Wall ? "Wall or bracket"
                     : _sheet.Mounting == SpeakerMounting.CeilingOrWall ? "Ceiling or wall" : "");
+                Add("IP class", _sheet.Protection);
                 Add("Power", _sheet.RatedPowerW == null ? "" : N(_sheet.RatedPowerW.Value) + " W" + (_sheet.MaxPowerW == null ? "" : $", at most {N(_sheet.MaxPowerW.Value)} W"));
                 Add("Taps", _sheet.TapsW == null ? "" : SpeakerSheet.TapsText(_sheet.TapsW) + " W");
                 Add("Frequency range", _sheet.LowHz == null || _sheet.HighHz == null ? "" : $"{Hz(_sheet.LowHz.Value)} to {Hz(_sheet.HighHz.Value)}");
                 Add("Level at 1 kHz", LevelAt1k == null ? "" : $"{N(LevelAt1k.Value)} dB (1 W, 1 m)");
+                Add("Level of noise", _sheet.BroadbandDb == null ? "" : $"{N(_sheet.BroadbandDb.Value)} dB (1 W, 1 m, over its whole range)");
                 Add("Level calculated with", d.SensitivityDb == null ? $"{N(d.OnAxisSplDb)} dB at 1 m"
                     : $"{N(d.SensitivityDb.Value)} dB (1 W, 1 m)" + (_sheet.HasOctaveLevels ? ", the mean energy of the octave levels" : ""));
                 if (d.LevelIsCalculated) Add($"At {N(d.TapPowerW.Value)} W", $"{N(d.OnAxisSplDb)} dB at 1 m");

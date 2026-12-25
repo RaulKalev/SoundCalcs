@@ -37,6 +37,7 @@
     <Compile Include="../IO/SettingsStore.cs" />
     <Compile Include="../IO/ProjectStore.cs" />
     <Compile Include="../IO/SpeakerLibraryStore.cs" />
+    <Compile Include="../IO/SpeakerPictures.cs" />
 
     <!-- Job files and the clean-up of old ones -->
     <Compile Include="../IO/JobSerializer.cs" />

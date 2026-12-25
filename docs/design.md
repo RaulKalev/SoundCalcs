@@ -117,13 +117,17 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   of range opens its fold. A new area starts with *Automatic* (`AnalysisSettings.ForNewArea`); an area that exists keeps
   what it has. The texts at the folds' right ends are `Domain/PageSummaries.cs` (unit tested).
 - **Speaker library** (its own window; *Open…* on the Speakers page to look, *Choose…* on a type to pick one for it):
-  the list with a search and a maker filter on the left, the chosen speaker's data sheet on the right: octave table,
+  the list with a search and filters by kind, IP class and maker on the left, the chosen speaker's data sheet on the right:
+  its picture (a place of fixed size, so that nothing jumps when it arrives; on `Picture.Background`), octave table,
   polar diagram (`Curve.*` colours; 500 Hz is `Text.Secondary`; where bands coincide they take turns along the line; a
   speaker with two different planes has the horizontal one in the left half and the vertical one in the right),
   facts, and in `Status.Warning` what the calculation assumes where the sheet is silent. The source is always named.
   Built-in products can't be changed; *Make your own version…* copies one, and the copy takes its place in the list.
   The form for one's own replaces the data sheet and fills itself from pasted text. Saving, deleting and importing
   offer Undo in a row above the list. *Use this speaker* is the one primary button, and is only there for a type.
+  The first row is where the library is kept: until the user has chosen, it asks (*Choose folder…* is primary, *Only this
+  computer* beside it); later it shows the folder and, in `Status.Warning`, why it can't be read. *Find on Google* searches for
+  the speaker's name alone; it is beside the data sheet link, and in the empty list for what was typed.
 - The Run page asks **Ready to calculate?**: the floor and speakers the run will use, and warnings when they
   do not belong together (speakers outside the walls, on another level, or picked in another project; walls
   from another project). Each line that needs something has the button that fixes it: *Choose speaker*, *Read from model* for

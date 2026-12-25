@@ -129,7 +129,7 @@ namespace SoundCalcs.Tests
             _options.Speaker = _options.Speakers.Single(s => s.Name == "Bosch LBC3086/41 (library)");
             SpeakerProfileMapping used = _options.Request(new AnalysisArea(), "A").Speaker.Mapping;
             Assert.Equal("Bosch LBC3086/41", used.Product);
-            Assert.StartsWith("Bosch data sheet V7", used.ProductSource);
+            Assert.StartsWith("Bosch data sheet V9", used.ProductSource);
         }
 
         [Fact]

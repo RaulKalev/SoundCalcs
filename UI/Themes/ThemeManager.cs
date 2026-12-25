@@ -232,6 +232,7 @@ namespace SoundCalcs.UI
             d["Control.Plain.Pressed"] = highlight;
             d["Row.Hover"] = btn;
             d["Viewer.CanvasBrush"] = window;
+            d["Picture.Background"] = b(Colors.White);
             d["Viewer.Canvas"] = SystemColors.WindowColor;
             d["Viewer.Panel"] = SystemColors.WindowColor;
             d["Viewer.Wall"] = SystemColors.WindowTextColor;
