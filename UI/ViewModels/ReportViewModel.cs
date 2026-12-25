@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using SoundCalcs.Domain;
 using SoundCalcs.IO;
 using SoundCalcs.Report;
+using SoundCalcs.UI.Language;
 using SoundCalcs.Report.Pdf;
 
 namespace SoundCalcs.UI.ViewModels
@@ -24,7 +25,7 @@ namespace SoundCalcs.UI.ViewModels
         {
             _area = area;
             RoomName = roomName;
-            Name = PlanFigureBuilder.RoomDisplayName(roomName);
+            Name = PlanFigureBuilder.RoomDisplayName(roomName, UiText.ReportWords);
         }
 
         /// <summary>The room's full name in the job (the exclusion key).</summary>

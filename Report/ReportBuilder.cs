@@ -202,7 +202,7 @@ namespace SoundCalcs.Report
             string mean = t.Mean.ToLowerInvariant();
             var cols = new List<SummaryColumn>
             {
-                new SummaryColumn { Column = new TableColumn(t.Room, 2.35f), Cell = (r, a) => PlanFigureBuilder.RoomDisplayName(r.Name) },
+                new SummaryColumn { Column = new TableColumn(t.Room, 2.35f), Cell = (r, a) => PlanFigureBuilder.RoomDisplayName(r.Name, t) },
                 new SummaryColumn { Column = new TableColumn(t.FloorArea, 1.05f, CellAlign.Right), Cell = (r, a) => r.AreaM2 > 0 ? r.AreaM2.ToString("0.0", Inv) : "–" },
                 new SummaryColumn { Column = new TableColumn(t.Speakers, 0.8f, CellAlign.Right), Cell = (r, a) => r.SpeakerCount.ToString(Inv) }
             };
@@ -339,7 +339,7 @@ namespace SoundCalcs.Report
                 new[] { label }.Concat((bands ?? new double[7]).Select(v => v.ToString("0", Inv))).ToArray();
             table.AddRow(Noise(t.BackgroundNoise + (ownNoise.Count > 0 ? " (" + t.WholeArea + ")" : ""), e.BackgroundNoiseByBand));
             foreach (RoomPolygon r in ownNoise)
-                table.AddRow(Noise(t.BackgroundNoise + ", " + PlanFigureBuilder.RoomDisplayName(r.Name), r.BackgroundNoiseByBand));
+                table.AddRow(Noise(t.BackgroundNoise + ", " + PlanFigureBuilder.RoomDisplayName(r.Name, t), r.BackgroundNoiseByBand));
             // Not where every room has an estimate of its own (in the rooms' tables): the values entered count nowhere then
             if (!perRoom || rooms.Any(r => r.RT60ByBand == null))
                 table.AddRow(new[] { t.Rt60 + (perRoom ? " (" + t.Entered + ")" : "") }.Concat((e.RT60ByBand ?? new double[7]).Select(v => v.ToString("0.00", Inv))).ToArray());
@@ -522,7 +522,7 @@ namespace SoundCalcs.Report
             RoomStatistics r = a.Rooms[index];
             RoomAssessment ra = a.Assessments[index];
             AcousticJobOutput output = a.Area.Output;
-            b.Heading(3, PlanFigureBuilder.RoomDisplayName(r.Name), false);
+            b.Heading(3, PlanFigureBuilder.RoomDisplayName(r.Name, t), false);
 
             if (o.IncludeRoomDetails)
             {
@@ -728,7 +728,7 @@ namespace SoundCalcs.Report
                     RoomStatistics r = a.Rooms[i];
                     var row = new List<string>
                     {
-                        Q(a.Area.AreaName), Q(PlanFigureBuilder.RoomDisplayName(r.Name)), N(r.AreaM2, "0.0"), N(r.VolumeM3, "0"),
+                        Q(a.Area.AreaName), Q(PlanFigureBuilder.RoomDisplayName(r.Name, t)), N(r.AreaM2, "0.0"), N(r.VolumeM3, "0"),
                         r.SpeakerCount.ToString(culture), r.ReceiverCount.ToString(culture)
                     };
                     row.AddRange(cells.Select(c => c(r)));
@@ -770,7 +770,7 @@ namespace SoundCalcs.Report
                         ReceiverResult x = a.Area.Output.Results[i];
                         var cells = new List<string>
                         {
-                            a.Area.AreaName.Replace(sep, " "), PlanFigureBuilder.RoomDisplayName(r.Name).Replace(sep, " "),
+                            a.Area.AreaName.Replace(sep, " "), PlanFigureBuilder.RoomDisplayName(r.Name, t).Replace(sep, " "),
                             x.Position.X.ToString("0.00", culture), x.Position.Y.ToString("0.00", culture)
                         };
                         cells.AddRange(cols.Select(c => c.Cell(x)));

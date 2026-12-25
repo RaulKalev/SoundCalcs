@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 using SoundCalcs.Domain;
+using SoundCalcs.UI.Language;
 
 namespace SoundCalcs.UI.ViewModels
 {
@@ -23,10 +24,11 @@ namespace SoundCalcs.UI.ViewModels
 
         public CeilingTypeUse Type { get; private set; }
 
-        public string Name => Type.Name.Length > 0 ? Type.Name : "Without a name";
+        public string Name => Type.Name.Length > 0 ? Type.Name : UiText.T("Without a name");
         public string AreaText => Type.AreaM2.ToString("F0", CultureInfo.InvariantCulture) + " m²";
 
-        public string Tip => Name + "\nIn " + PageSummaries.Count(Type.RoomCount, "room") + ". " + (Type.Read != null ? "Its name and layers say: " + SurfaceMaterialCatalog.CeilingName(Type.Read.Value)
+        /// <summary>In the window's language already: the name is the model's own.</summary>
+        public string NameTip => Name + "\n" + UiText.T($"In {Type.RoomCount} room{(Type.RoomCount == 1 ? "" : "s")}.") + " " + UiText.T(Type.Read != null ? "Its name and layers say: " + SurfaceMaterialCatalog.CeilingName(Type.Read.Value)
             : "Its name and layers do not say what it is made of");
 
         /// <summary>The materials; "Not known" only where the model does not tell, so what was chosen can be taken back.</summary>
@@ -50,7 +52,7 @@ namespace SoundCalcs.UI.ViewModels
             bool sameChoices = (Type.Read == null) == (type.Read == null);
             Type = type;
             if (!sameChoices) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Choices)));
-            foreach (string name in new[] { nameof(AreaText), nameof(Tip), nameof(Choice) })
+            foreach (string name in new[] { nameof(AreaText), nameof(NameTip), nameof(Choice) })
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         }
 

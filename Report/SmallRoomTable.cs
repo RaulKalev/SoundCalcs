@@ -84,7 +84,7 @@ namespace SoundCalcs.Report
                 void Cell(string text, CellStatus s = CellStatus.None) { cells.Add(text); status.Add(s); }
                 CellStatus plain = judged ? CellStatus.None : CellStatus.Muted;
 
-                Cell(PlanFigureBuilder.RoomDisplayName(r.Name));
+                Cell(PlanFigureBuilder.RoomDisplayName(r.Name, t));
                 Cell(r.AreaM2 > 0 ? r.AreaM2.ToString(r.AreaM2 < 1000 ? "0.0" : "0", Inv) : "–");
                 Cell(r.CeilingHeightM.ToString("0.0#", Inv) + (IsAssumed(r) ? "*" : ""));
                 Cell(r.SpeakerCount.ToString(Inv));

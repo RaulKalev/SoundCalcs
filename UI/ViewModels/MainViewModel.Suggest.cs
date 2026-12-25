@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using SoundCalcs.Compute;
 using SoundCalcs.Domain;
+using SoundCalcs.UI.Language;
 using SoundCalcs.IO;
 
 namespace SoundCalcs.UI.ViewModels
@@ -42,7 +43,7 @@ namespace SoundCalcs.UI.ViewModels
             _saveTimer.Stop();
             SaveSettingsCore();
             AnalysisArea source = _project.ActiveArea;
-            LayoutRequest request = LayoutOptions.Request(source.DeepCopy(), _project.SuggestedAreaName(source.Name));
+            LayoutRequest request = LayoutOptions.Request(source.DeepCopy(), _project.SuggestedAreaName(source.Name, UiText.T("suggested")));
             CurrentProject(out string projectKey, out string projectName);
             FileLogger.Log($"SuggestLayout: {request.RoomPoints.Count} room(s) of '{source.Name}' with '{request.Speaker.TypeKey}', " +
                 $"{request.Speaker.Mapping.OnAxisSplDb:F1} dB at 1 m, level >= {request.Criteria.SplMinDbA} dBA, STI >= {request.Criteria.StiMin}");

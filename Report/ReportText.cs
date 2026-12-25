@@ -240,6 +240,10 @@ namespace SoundCalcs.Report
             OutsideRooms = et ? "Väljaspool ruume" : "Outside rooms";
 
             CriteriaPicture = et ? "Nõuded" : "Requirements";
+            WholeFloor = et ? "Kogu ala" : "Whole area";
+            OpenArea = et ? "Avatud ala" : "Open area";
+            Change = et ? "Muutus" : "Change";
+            To = et ? " kuni " : " to ";
             NeedsFormat = et ? "{0} {1}, vaja {2}" : "{0} {1}, needs {2}";
             LegendPass = et ? "Vastab nõuetele" : "Meets the requirements";
             LegendAllowedMiss = et ? "Alla piiri, lubatud osa" : "Below a limit, allowed share";
@@ -275,7 +279,10 @@ namespace SoundCalcs.Report
         public readonly string[] MethodParagraphs;
         public readonly string StiBad, StiPoor, StiFair, StiGood, StiExcellent, OutsideRooms;
         /// <summary>The plan that shows whether rooms meet the criteria, and the legends of all plans.</summary>
-        public readonly string CriteriaPicture, NeedsFormat, LegendPass, LegendAllowedMiss, LegendFail, LegendMiss, LegendNotAssessed, PointsEvery, SuggestedDots;
+        public readonly string CriteriaPicture, NeedsFormat, LegendPass, LegendAllowedMiss, LegendFail, LegendMiss, LegendNotAssessed, PointsEvery, SuggestedDots, Change, To;
+        /// <summary>The name of a floor that no walls divide.</summary>
+        public readonly string WholeFloor;
+        public readonly string OpenArea;
 
         /// <summary>IEC 60268-16 category name of an STI value.</summary>
         public string StiCategory(double sti) => StiCategoryName(Report.RoomStatisticsCalculator.StiCategory(sti));

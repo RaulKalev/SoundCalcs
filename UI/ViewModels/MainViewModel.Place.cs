@@ -7,6 +7,7 @@ using Autodesk.Revit.UI.Selection;
 using SoundCalcs.Domain;
 using SoundCalcs.IO;
 using SoundCalcs.Revit;
+using SoundCalcs.UI.Language;
 
 namespace SoundCalcs.UI.ViewModels
 {
@@ -84,7 +85,7 @@ namespace SoundCalcs.UI.ViewModels
             const ObjectSnapTypes snap = ObjectSnapTypes.Endpoints | ObjectSnapTypes.Intersections;
             Vec2 Pick(string prompt)
             {
-                XYZ p = uidoc.Selection.PickPoint(snap, prompt);
+                XYZ p = uidoc.Selection.PickPoint(snap, UiText.T(prompt));
                 return new Vec2(UnitConversion.FtToM(p.X), UnitConversion.FtToM(p.Y));
             }
 

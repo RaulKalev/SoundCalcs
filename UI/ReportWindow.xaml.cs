@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using SkiaSharp;
 using SkiaSharp.Views.Desktop;
+using SoundCalcs.UI.Language;
 using SoundCalcs.UI.ViewModels;
 
 namespace SoundCalcs.UI
@@ -123,8 +124,8 @@ namespace SoundCalcs.UI
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "Logo for the report cover",
-                Filter = "Images (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg",
+                Title = UiText.T("Logo for the report cover"),
+                Filter = UiText.T("Images (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg"),
                 CheckFileExists = true
             };
             string current = _vm.LogoPath;
@@ -141,7 +142,7 @@ namespace SoundCalcs.UI
         {
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
-                Title = "Save the report",
+                Title = UiText.T("Save the report"),
                 Filter = "PDF (*.pdf)|*.pdf",
                 DefaultExt = ".pdf",
                 InitialDirectory = _vm.DefaultFolder(),
@@ -154,28 +155,27 @@ namespace SoundCalcs.UI
             var button = sender as Button;
             if (button != null) button.IsEnabled = false;
             OpenButton.Visibility = Visibility.Collapsed;
-            ExportStatus.Text = "Saving the report…";
+            Say("Saving the report…");
             Cursor = Cursors.Wait;
             try
             {
                 int pages = await _vm.ExportAsync(dialog.FileName, CsvCheck.IsChecked == true);
                 _lastPdf = dialog.FileName;
-                ExportStatus.Text = $"Saved {pages} page{(pages == 1 ? "" : "s")}: {dialog.FileName}" +
-                    (CsvCheck.IsChecked == true ? " (and CSV tables)" : "");
+                Say($"Saved {pages} page{(pages == 1 ? "" : "s")}{(CsvCheck.IsChecked == true ? " and CSV tables" : "")}: {dialog.FileName}");
                 OpenButton.Visibility = Visibility.Visible;
             }
             catch (IOException ex)
             {
-                ExportStatus.Text = "Could not write the file. Is it open in another program? " + ex.Message;
+                Say("Could not write the file. Is it open in another program? " + ex.Message);
             }
             catch (UnauthorizedAccessException)
             {
-                ExportStatus.Text = "That folder cannot be written to. Choose another one.";
+                Say("That folder cannot be written to. Choose another one.");
             }
             catch (Exception ex)
             {
                 IO.FileLogger.Log($"Report export failed: {ex}");
-                ExportStatus.Text = "The report could not be saved: " + ex.Message;
+                Say("The report could not be saved: " + ex.Message);
             }
             finally
             {
@@ -183,6 +183,8 @@ namespace SoundCalcs.UI
                 if (button != null) button.IsEnabled = _vm.CanExport;
             }
         }
+
+        private void Say(string text) => ExportStatus.Text = UiText.T(text);
 
         private void OpenPdf_Click(object sender, RoutedEventArgs e)
         {
@@ -193,7 +195,7 @@ namespace SoundCalcs.UI
             }
             catch (Exception ex)
             {
-                ExportStatus.Text = "The PDF could not be opened: " + ex.Message;
+                Say("The PDF could not be opened: " + ex.Message);
             }
         }
 

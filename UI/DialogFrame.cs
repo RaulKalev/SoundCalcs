@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Shell;
 using MaterialDesignThemes.Wpf;
+using SoundCalcs.UI.Language;
 
 namespace SoundCalcs.UI
 {
@@ -72,8 +73,8 @@ namespace SoundCalcs.UI
 
         private static void Name(Button button, string name)
         {
-            button.ToolTip = name;
-            AutomationProperties.SetName(button, name);
+            button.ToolTip = UiText.T(name);
+            AutomationProperties.SetName(button, UiText.T(name));
         }
     }
 }

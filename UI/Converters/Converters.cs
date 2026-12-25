@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
+using SoundCalcs.UI.Language;
 using SoundCalcs.UI.ViewModels;
 
 namespace SoundCalcs.UI.Converters
@@ -65,10 +66,10 @@ namespace SoundCalcs.UI.Converters
             {
                 switch (mode)
                 {
-                    case VisualizationMode.SPL:     return "SPL  (Broadband)";
-                    case VisualizationMode.SPL_A:   return "SPL  (A-weighted, dBA)";
-                    case VisualizationMode.STI:     return "STI  (Intelligibility)";
-                    case VisualizationMode.C80:     return "C80  (Clarity)";
+                    case VisualizationMode.SPL:     return UiText.T("SPL  (Broadband)");
+                    case VisualizationMode.SPL_A:   return UiText.T("SPL  (A-weighted, dBA)");
+                    case VisualizationMode.STI:     return UiText.T("STI  (Intelligibility)");
+                    case VisualizationMode.C80:     return UiText.T("C80  (Clarity)");
                     case VisualizationMode.SPL_125: return "125 Hz";
                     case VisualizationMode.SPL_250: return "250 Hz";
                     case VisualizationMode.SPL_500: return "500 Hz";

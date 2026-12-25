@@ -2,9 +2,10 @@
     x:Class="SoundCalcs.UI.SpeakerLibraryWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:t="clr-namespace:SoundCalcs.UI.Language"
     xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
     xmlns:skia="clr-namespace:SkiaSharp.Views.WPF;assembly=SkiaSharp.Views.WPF"
-    Title="Speaker library"
+    Title="{t:T 'Speaker library'}"
     Width="1280"
     Height="860"
     MinWidth="1200"
@@ -44,11 +45,11 @@
 
         <!--  The strip DialogFrame moves the window by: no controls here  -->
         <StackPanel Grid.ColumnSpan="3" Margin="0,0,104,12">
-            <TextBlock Style="{StaticResource Type.Title}" Text="Speaker library" />
+            <TextBlock Style="{StaticResource Type.Title}" Text="{t:T 'Speaker library'}" />
             <TextBlock
                 Margin="0,2,0,0"
                 Style="{StaticResource Type.Secondary}"
-                Text="{Binding Subtitle}"
+                Text="{Binding Subtitle, Converter={StaticResource Tr}}"
                 TextTrimming="CharacterEllipsis" />
         </StackPanel>
 
@@ -64,35 +65,35 @@
                             <Button
                                 Margin="0,0,8,0"
                                 Click="ThisComputer_Click"
-                                Content="Only this computer"
+                                Content="{t:T 'Only this computer'}"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="Keep the library on this computer. Nothing in the folder is deleted"
+                                ToolTip="{t:T 'Keep the library on this computer. Nothing in the folder is deleted'}"
                                 Visibility="{Binding CanLeaveFolder, Converter={StaticResource BoolToVis}}" />
                             <Button
                                 Click="ChooseFolder_Click"
-                                Content="Choose folder…"
+                                Content="{t:T 'Choose folder…'}"
                                 Style="{StaticResource Button.Primary}"
                                 Visibility="{Binding AsksForFolder, Converter={StaticResource BoolToVis}}" />
                             <Button
                                 Click="ChooseFolder_Click"
-                                Content="{Binding FolderButton}"
+                                Content="{Binding FolderButton, Converter={StaticResource Tr}}"
                                 Style="{StaticResource Button.Secondary}"
                                 Visibility="{Binding HasChosenFolder, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
                         <StackPanel Style="{StaticResource SettingText}">
-                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding FolderTitle}" />
+                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding FolderTitle, Converter={StaticResource Tr}}" />
                             <TextBlock
                                 Style="{StaticResource Type.RowHint}"
-                                Text="{Binding FolderText}"
+                                Text="{Binding FolderText, Converter={StaticResource Tr}}"
                                 TextTrimming="CharacterEllipsis"
                                 TextWrapping="NoWrap"
-                                ToolTip="{Binding FolderText}" />
+                                ToolTip="{Binding FolderText, Converter={StaticResource Tr}}" />
                             <TextBlock
                                 Margin="0,2,0,0"
                                 AutomationProperties.LiveSetting="Polite"
                                 Foreground="{DynamicResource Status.Warning}"
                                 Style="{StaticResource Type.Secondary}"
-                                Text="{Binding FolderProblem}"
+                                Text="{Binding FolderProblem, Converter={StaticResource Tr}}"
                                 TextWrapping="Wrap"
                                 Visibility="{Binding FolderProblem, Converter={StaticResource NotEmptyToVis}}" />
                         </StackPanel>
@@ -106,29 +107,29 @@
                             <Button
                                 Margin="0,0,8,0"
                                 Click="Import_Click"
-                                Content="Import…"
+                                Content="{t:T 'Import…'}"
                                 IsEnabled="{Binding IsLooking}"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="Add the speakers of an exported file. Those you have are never replaced" />
+                                ToolTip="{t:T 'Add the speakers of an exported file. Those you have are never replaced'}" />
                             <Button
                                 Margin="0,0,8,0"
                                 Click="Export_Click"
-                                Content="Export…"
+                                Content="{t:T 'Export…'}"
                                 IsEnabled="{Binding HasOwn}"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="Write your speakers to one file, for someone who does not use the folder" />
+                                ToolTip="{t:T 'Write your speakers to one file, for someone who does not use the folder'}" />
                             <Button
                                 Click="New_Click"
-                                Content="New speaker"
+                                Content="{t:T 'New speaker'}"
                                 IsEnabled="{Binding IsLooking}"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="Enter a speaker from its data sheet. The values can be pasted" />
+                                ToolTip="{t:T 'Enter a speaker from its data sheet. The values can be pasted'}" />
                         </StackPanel>
                         <StackPanel Style="{StaticResource SettingText}">
-                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Your speakers" />
+                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Your speakers'}" />
                             <TextBlock
                                 Style="{StaticResource Type.RowHint}"
-                                Text="{Binding OwnText}"
+                                Text="{Binding OwnText, Converter={StaticResource Tr}}"
                                 TextTrimming="CharacterEllipsis"
                                 TextWrapping="NoWrap" />
                         </StackPanel>
@@ -158,11 +159,11 @@
                         <Button
                             Margin="0,0,8,0"
                             Click="CloseNews_Click"
-                            Content="Dismiss"
+                            Content="{t:T 'Dismiss'}"
                             Style="{StaticResource Button.Plain}" />
                         <Button
                             Click="NewsAction_Click"
-                            Content="{Binding NewsAction}"
+                            Content="{Binding NewsAction, Converter={StaticResource Tr}}"
                             Style="{StaticResource Button.Secondary}"
                             Visibility="{Binding NewsAction, Converter={StaticResource NotEmptyToVis}}" />
                     </StackPanel>
@@ -170,13 +171,13 @@
                         <TextBlock
                             AutomationProperties.LiveSetting="Polite"
                             Style="{StaticResource Type.RowLabel}"
-                            Text="{Binding NewsTitle}" />
+                            Text="{Binding NewsTitle, Converter={StaticResource Tr}}" />
                         <TextBlock
                             Style="{StaticResource Type.RowHint}"
-                            Text="{Binding NewsText}"
+                            Text="{Binding NewsText, Converter={StaticResource Tr}}"
                             TextTrimming="CharacterEllipsis"
                             TextWrapping="NoWrap"
-                            ToolTip="{Binding NewsText}"
+                            ToolTip="{Binding NewsText, Converter={StaticResource Tr}}"
                             Visibility="{Binding NewsText, Converter={StaticResource NotEmptyToVis}}" />
                     </StackPanel>
                 </DockPanel>
@@ -195,29 +196,32 @@
                 </Grid.ColumnDefinitions>
                 <TextBox
                     x:Name="SearchBox"
-                    AutomationProperties.Name="Search speakers"
+                    AutomationProperties.Name="{t:T 'Search speakers'}"
                     Style="{StaticResource Input.Text}"
-                    Tag="Search by name or code"
+                    Tag="{t:T 'Search by name or code'}"
                     Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=200}" />
                 <ComboBox
                     Grid.Column="1"
                     Margin="8,0,0,0"
-                    AutomationProperties.Name="Kind of speaker"
+                    AutomationProperties.Name="{t:T 'Kind of speaker'}"
+                    ItemTemplate="{StaticResource Choice.Text}"
                     ItemsSource="{Binding Kinds}"
                     SelectedItem="{Binding SelectedKind}"
                     Style="{StaticResource Input.Combo}" />
                 <ComboBox
                     Grid.Column="2"
                     Margin="8,0,0,0"
-                    AutomationProperties.Name="IP class"
+                    AutomationProperties.Name="{t:T 'IP class'}"
+                    ItemTemplate="{StaticResource Choice.Text}"
                     ItemsSource="{Binding ProtectionSteps}"
                     SelectedItem="{Binding SelectedProtection}"
                     Style="{StaticResource Input.Combo}"
-                    ToolTip="Protection against dust and water. Speakers whose data sheet gives no IP class are left out" />
+                    ToolTip="{t:T 'Protection against dust and water. Speakers whose data sheet gives no IP class are left out'}" />
                 <ComboBox
                     Grid.Column="3"
                     Margin="8,0,0,0"
-                    AutomationProperties.Name="Manufacturer"
+                    AutomationProperties.Name="{t:T 'Manufacturer'}"
+                    ItemTemplate="{StaticResource Choice.Text}"
                     ItemsSource="{Binding Manufacturers}"
                     SelectedItem="{Binding SelectedManufacturer}"
                     Style="{StaticResource Input.Combo}" />
@@ -225,23 +229,23 @@
                     Grid.Column="4"
                     Margin="12,0,0,0"
                     VerticalAlignment="Center"
-                    AutomationProperties.Name="Only speakers certified to EN 54-24"
-                    Content="EN 54-24"
+                    AutomationProperties.Name="{t:T 'Only speakers certified to EN 54-24'}"
+                    Content="{t:T 'EN 54-24'}"
                     IsChecked="{Binding OnlyEn54}"
                     Style="{StaticResource Input.Check}"
-                    ToolTip="Only speakers certified for voice alarm systems. Those whose data sheet does not say it are left out. * only with an accessory or setting, which the card on the right names" />
+                    ToolTip="{t:T 'Only speakers certified for voice alarm systems. Those whose data sheet does not say it are left out. * only with an accessory or setting, which the card on the right names'}" />
             </Grid>
             <TextBlock
                 Margin="0,8,0,0"
                 AutomationProperties.LiveSetting="Polite"
                 DockPanel.Dock="Bottom"
                 Style="{StaticResource Type.Caption}"
-                Text="{Binding StatusText}" />
+                Text="{Binding StatusText, Converter={StaticResource Tr}}" />
             <Border Padding="0,4" Style="{StaticResource Surface}">
                 <Grid>
                     <DataGrid
                         x:Name="SpeakerList"
-                        AutomationProperties.Name="Speakers in the library"
+                        AutomationProperties.Name="{t:T 'Speakers in the library'}"
                         ItemsSource="{Binding Speakers}"
                         MouseDoubleClick="SpeakerList_MouseDoubleClick"
                         SelectedItem="{Binding Selected}"
@@ -251,7 +255,7 @@
                             <DataGridTemplateColumn
                                 Width="*"
                                 MinWidth="160"
-                                Header="Speaker"
+                                Header="{t:T 'Speaker'}"
                                 SortMemberPath="Name">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -260,11 +264,11 @@
                                                 <Run Text="{Binding Name, Mode=OneWay}" /><Run Text="  " /><Run
                                                     FontSize="{StaticResource FontSize.Caption}"
                                                     Foreground="{DynamicResource Text.Secondary}"
-                                                    Text="{Binding En54Text, Mode=OneWay}" />
+                                                    Text="{Binding En54Text, Mode=OneWay, Converter={StaticResource Tr}}" />
                                             </TextBlock>
                                             <TextBlock
                                                 Style="{StaticResource Type.Caption}"
-                                                Text="{Binding Description, Mode=OneWay}"
+                                                Text="{Binding Description, Mode=OneWay, Converter={StaticResource Tr}}"
                                                 TextWrapping="Wrap"
                                                 Visibility="{Binding Description, Converter={StaticResource NotEmptyToVis}}" />
                                         </StackPanel>
@@ -276,7 +280,7 @@
                                 Binding="{Binding Level, Mode=OneWay, StringFormat={}{0:0.#}}"
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}">
                                 <DataGridTextColumn.Header>
-                                    <TextBlock Text="dB" ToolTip="Level at 1 kHz, 1 m from the speaker with 1 W. Over the whole range when the data sheet gives only that" />
+                                    <TextBlock Text="{t:T 'dB'}" ToolTip="{t:T 'Level at 1 kHz, 1 m from the speaker with 1 W. Over the whole range when the data sheet gives only that'}" />
                                 </DataGridTextColumn.Header>
                             </DataGridTextColumn>
                             <DataGridTextColumn
@@ -284,7 +288,7 @@
                                 Binding="{Binding PowerW, Mode=OneWay, StringFormat={}{0:0.#}}"
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}">
                                 <DataGridTextColumn.Header>
-                                    <TextBlock Text="W" ToolTip="Rated power" />
+                                    <TextBlock Text="W" ToolTip="{t:T 'Rated power'}" />
                                 </DataGridTextColumn.Header>
                             </DataGridTextColumn>
                             <DataGridTextColumn
@@ -292,28 +296,28 @@
                                 Binding="{Binding AnglesText, Mode=OneWay}"
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}">
                                 <DataGridTextColumn.Header>
-                                    <TextBlock Text="Angle" ToolTip="Opening angle (−6 dB) at 1 kHz and at 4 kHz, once when it is the same; horizontal × vertical where they differ" />
+                                    <TextBlock Text="{t:T 'Angle'}" ToolTip="{t:T 'Opening angle (−6 dB) at 1 kHz and at 4 kHz, once when it is the same; horizontal × vertical where they differ'}" />
                                 </DataGridTextColumn.Header>
                             </DataGridTextColumn>
                             <DataGridTextColumn
                                 Width="120"
-                                Binding="{Binding KindText, Mode=OneWay}"
+                                Binding="{Binding KindText, Mode=OneWay, Converter={StaticResource Tr}}"
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                Header="Kind" />
+                                Header="{t:T 'Kind'}" />
                             <DataGridTextColumn
                                 Width="62"
-                                Binding="{Binding ProtectionText, Mode=OneWay}"
+                                Binding="{Binding ProtectionText, Mode=OneWay, Converter={StaticResource Tr}}"
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}">
                                 <DataGridTextColumn.Header>
-                                    <TextBlock Text="IP" ToolTip="Protection against dust and water. * only with an accessory, which the card on the right names" />
+                                    <TextBlock Text="{t:T 'IP'}" ToolTip="{t:T 'Protection against dust and water. * only with an accessory, which the card on the right names'}" />
                                 </DataGridTextColumn.Header>
                             </DataGridTextColumn>
                             <DataGridTextColumn
                                 Width="84"
-                                Binding="{Binding OriginText, Mode=OneWay}"
+                                Binding="{Binding OriginText, Mode=OneWay, Converter={StaticResource Tr}}"
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}">
                                 <DataGridTextColumn.Header>
-                                    <TextBlock Text="Data" ToolTip="Data sheet: comes with SoundCalcs, copied from the maker's data sheet. Own: entered or changed by you or your team" />
+                                    <TextBlock Text="{t:T 'Data'}" ToolTip="{t:T 'Data sheet: comes with SoundCalcs, copied from the maker’s data sheet. Own: entered or changed by you or your team'}" />
                                 </DataGridTextColumn.Header>
                             </DataGridTextColumn>
                         </DataGrid.Columns>
@@ -328,11 +332,11 @@
                         <TextBlock
                             HorizontalAlignment="Center"
                             Style="{StaticResource Type.Heading}"
-                            Text="Nothing matches" />
+                            Text="{t:T 'Nothing matches'}" />
                         <TextBlock
                             Margin="0,4,0,0"
                             Style="{StaticResource Type.Secondary}"
-                            Text="{Binding EmptyText}"
+                            Text="{Binding EmptyText, Converter={StaticResource Tr}}"
                             TextAlignment="Center"
                             TextWrapping="Wrap" />
                         <StackPanel
@@ -341,14 +345,14 @@
                             Orientation="Horizontal">
                             <Button
                                 Click="ShowAll_Click"
-                                Content="Show all speakers"
+                                Content="{t:T 'Show all speakers'}"
                                 Style="{StaticResource Button.Secondary}" />
                             <Button
                                 Margin="8,0,0,0"
                                 Click="FindOnWeb_Click"
-                                Content="Find on Google"
+                                Content="{t:T 'Find on Google'}"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="{Binding WebName}"
+                                ToolTip="{Binding WebName, Converter={StaticResource Tr}}"
                                 Visibility="{Binding CanSearchWeb, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
                     </StackPanel>
@@ -367,7 +371,7 @@
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         Style="{StaticResource Type.Secondary}"
-                        Text="Choose a speaker to see its data"
+                        Text="{t:T 'Choose a speaker to see its data'}"
                         Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisInvertible}, ConverterParameter=Invert}" />
                     <ScrollViewer
                         x:Name="SheetScroll"
@@ -399,7 +403,7 @@
                                             CornerRadius="5"
                                             Visibility="{Binding HasPicture, Converter={StaticResource BoolToVis}}">
                                             <Image
-                                                AutomationProperties.Name="Picture of the speaker"
+                                                AutomationProperties.Name="{t:T 'Picture of the speaker'}"
                                                 RenderOptions.BitmapScalingMode="HighQuality"
                                                 Source="{Binding Picture}"
                                                 Stretch="Uniform" />
@@ -414,29 +418,29 @@
                                     <TextBlock
                                         Margin="0,2,0,0"
                                         Style="{StaticResource Type.Secondary}"
-                                        Text="{Binding Selected.Description, Mode=OneWay}"
+                                        Text="{Binding Selected.Description, Mode=OneWay, Converter={StaticResource Tr}}"
                                         TextWrapping="Wrap"
                                         Visibility="{Binding Selected.Description, Converter={StaticResource NotEmptyToVis}}" />
 
                                     <!--  Where the values are from comes before the values  -->
                                     <TextBlock Margin="0,6,0,0" Style="{StaticResource Type.Secondary}" TextWrapping="Wrap">
-                                        <Run Text="Source:" />
-                                        <Run Text="{Binding Selected.Source, Mode=OneWay}" />
+                                        <Run Text="{t:T 'Source:'}" />
+                                        <Run Text="{Binding Selected.Source, Mode=OneWay, Converter={StaticResource Tr}}" />
                                     </TextBlock>
                                 </StackPanel>
                             </DockPanel>
                             <StackPanel Margin="-8,2,0,0" Orientation="Horizontal">
                                 <Button
                                     Click="OpenSource_Click"
-                                    Content="Open the data sheet"
+                                    Content="{t:T 'Open the data sheet'}"
                                     Style="{StaticResource Button.Plain}"
                                     ToolTip="{Binding Selected.SourceUrl}"
                                     Visibility="{Binding Selected.SourceUrl, Converter={StaticResource NotEmptyToVis}}" />
                                 <Button
                                     Click="FindOnWeb_Click"
-                                    Content="Find on Google"
+                                    Content="{t:T 'Find on Google'}"
                                     Style="{StaticResource Button.Plain}"
-                                    ToolTip="{Binding WebName}" />
+                                    ToolTip="{Binding WebName, Converter={StaticResource Tr}}" />
                             </StackPanel>
 
                             <!--  Octave bands: levels and opening angles  -->
@@ -456,7 +460,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Hz" TextAlignment="Left" />
+                                <TextBlock Text="{t:T 'Hz'}" TextAlignment="Left" />
                                 <TextBlock Grid.Column="1" Text="125" />
                                 <TextBlock Grid.Column="2" Text="250" />
                                 <TextBlock Grid.Column="3" Text="500" />
@@ -466,7 +470,7 @@
                                 <TextBlock Grid.Column="7" Text="8k" />
                             </Grid>
                             <ItemsControl
-                                AutomationProperties.Name="Level and opening angle per octave band"
+                                AutomationProperties.Name="{t:T 'Level and opening angle per octave band'}"
                                 Focusable="False"
                                 ItemsSource="{Binding Selected.Bands}">
                                 <ItemsControl.ItemTemplate>
@@ -490,7 +494,7 @@
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Text="{Binding Name, Mode=OneWay}" TextAlignment="Left" />
+                                                <TextBlock Text="{Binding Name, Mode=OneWay, Converter={StaticResource Tr}}" TextAlignment="Left" />
                                                 <TextBlock Grid.Column="1" Text="{Binding Values[0], Mode=OneWay}" />
                                                 <TextBlock Grid.Column="2" Text="{Binding Values[1], Mode=OneWay}" />
                                                 <TextBlock Grid.Column="3" Text="{Binding Values[2], Mode=OneWay}" />
@@ -506,7 +510,7 @@
                             <TextBlock
                                 Margin="0,2,0,0"
                                 Style="{StaticResource Type.Caption}"
-                                Text="{Binding Selected.BandsText, Mode=OneWay}"
+                                Text="{Binding Selected.BandsText, Mode=OneWay, Converter={StaticResource Tr}}"
                                 TextWrapping="Wrap"
                                 Visibility="{Binding Selected.BandsText, Converter={StaticResource NotEmptyToVis}}" />
 
@@ -514,13 +518,13 @@
                                 x:Name="PolarCanvas"
                                 Height="300"
                                 Margin="0,14,0,0"
-                                AutomationProperties.Name="Polar diagram: how much quieter the speaker is to the sides"
+                                AutomationProperties.Name="{t:T 'Polar diagram: how much quieter the speaker is to the sides'}"
                                 PaintSurface="PolarCanvas_PaintSurface"
                                 SizeChanged="PolarCanvas_SizeChanged" />
 
                             <ItemsControl
                                 Margin="0,10,0,0"
-                                AutomationProperties.Name="Data of the speaker"
+                                AutomationProperties.Name="{t:T 'Data of the speaker'}"
                                 Focusable="False"
                                 ItemsSource="{Binding Selected.Values}">
                                 <ItemsControl.ItemTemplate>
@@ -534,12 +538,12 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock
                                                     Style="{StaticResource Type.Secondary}"
-                                                    Text="{Binding Key, Mode=OneWay}"
+                                                    Text="{Binding Key, Mode=OneWay, Converter={StaticResource Tr}}"
                                                     TextWrapping="Wrap" />
                                                 <TextBlock
                                                     Grid.Column="2"
                                                     Style="{StaticResource Type.Body}"
-                                                    Text="{Binding Value, Mode=OneWay}"
+                                                    Text="{Binding Value, Mode=OneWay, Converter={StaticResource Tr}}"
                                                     TextWrapping="Wrap" />
                                             </Grid>
                                             <Rectangle Margin="0" Style="{StaticResource Hairline}" />
@@ -551,34 +555,34 @@
                                 Margin="0,10,0,0"
                                 Foreground="{DynamicResource Status.Warning}"
                                 Style="{StaticResource Type.Secondary}"
-                                Text="{Binding Selected.Remarks, Mode=OneWay}"
+                                Text="{Binding Selected.Remarks, Mode=OneWay, Converter={StaticResource Tr}}"
                                 TextWrapping="Wrap"
                                 Visibility="{Binding Selected.Remarks, Converter={StaticResource NotEmptyToVis}}" />
                             <StackPanel Margin="0,12,0,0" Orientation="Horizontal">
                                 <Button
                                     Margin="0,0,8,0"
                                     Click="Edit_Click"
-                                    Content="Edit"
+                                    Content="{t:T 'Edit'}"
                                     Style="{StaticResource Button.Secondary}"
                                     Visibility="{Binding Selected.IsOwn, Converter={StaticResource BoolToVis}}" />
                                 <Button
                                     Click="Delete_Click"
-                                    Content="Delete"
+                                    Content="{t:T 'Delete'}"
                                     Style="{StaticResource Button.Plain.Destructive}"
-                                    ToolTip="Delete this speaker from your library (you can undo this)"
+                                    ToolTip="{t:T 'Delete this speaker from your library (you can undo this)'}"
                                     Visibility="{Binding Selected.IsOwn, Converter={StaticResource BoolToVis}}" />
                                 <Button
                                     Margin="0,0,8,0"
                                     Click="Edit_Click"
-                                    Content="Make your own version…"
+                                    Content="{t:T 'Make your own version…'}"
                                     Style="{StaticResource Button.Secondary}"
-                                    ToolTip="Change the values in a copy of your own. It takes the place of this speaker until you delete it"
+                                    ToolTip="{t:T 'Change the values in a copy of your own. It takes the place of this speaker until you delete it'}"
                                     Visibility="{Binding Selected.IsOwn, Converter={StaticResource BoolToVisInvertible}, ConverterParameter=Invert}" />
                                 <Button
                                     Click="Picture_Click"
-                                    Content="{Binding PictureButton}"
+                                    Content="{Binding PictureButton, Converter={StaticResource Tr}}"
                                     Style="{StaticResource Button.Plain}"
-                                    ToolTip="A JPG or PNG file. It is copied into the library" />
+                                    ToolTip="{t:T 'A JPG or PNG file. It is copied into the library'}" />
                             </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
@@ -592,18 +596,18 @@
                             AutomationProperties.LiveSetting="Assertive"
                             Foreground="{DynamicResource Status.Error}"
                             Style="{StaticResource Type.Secondary}"
-                            Text="{Binding Draft.Problem}"
+                            Text="{Binding Draft.Problem, Converter={StaticResource Tr}}"
                             TextWrapping="Wrap"
                             Visibility="{Binding Draft.Problem, Converter={StaticResource NotEmptyToVis}}" />
                         <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
                             <Button
                                 Margin="0,0,8,0"
                                 Click="CancelEdit_Click"
-                                Content="Cancel"
+                                Content="{t:T 'Cancel'}"
                                 Style="{StaticResource Button.Secondary}" />
                             <Button
                                 Click="Save_Click"
-                                Content="Save to library"
+                                Content="{t:T 'Save to library'}"
                                 Style="{StaticResource Button.Primary}" />
                         </StackPanel>
                     </StackPanel>
@@ -614,32 +618,32 @@
                         <StackPanel Margin="0,0,10,0">
                             <TextBlock
                                 Style="{StaticResource Type.Heading}"
-                                Text="{Binding DraftTitle}"
+                                Text="{Binding DraftTitle, Converter={StaticResource Tr}}"
                                 TextWrapping="Wrap" />
                             <Button
                                 Margin="0,10,0,0"
                                 HorizontalAlignment="Left"
                                 Click="Paste_Click"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="Fills the fields from text you copied out of a data sheet or a spreadsheet">
+                                ToolTip="{t:T 'Fills the fields from text you copied out of a data sheet or a spreadsheet'}">
                                 <StackPanel Orientation="Horizontal">
                                     <materialDesign:PackIcon Kind="ContentPaste" Style="{StaticResource ButtonIconLabel}" />
-                                    <TextBlock Text="Paste from the data sheet" />
+                                    <TextBlock Text="{t:T 'Paste from the data sheet'}" />
                                 </StackPanel>
                             </Button>
                             <TextBlock
                                 Margin="0,6,0,0"
                                 AutomationProperties.LiveSetting="Polite"
                                 Style="{StaticResource Type.Secondary}"
-                                Text="{Binding Draft.Note}"
+                                Text="{Binding Draft.Note, Converter={StaticResource Tr}}"
                                 TextWrapping="Wrap"
                                 Visibility="{Binding Draft.Note, Converter={StaticResource NotEmptyToVis}}" />
 
-                            <TextBlock Margin="0,12,0,0" Style="{StaticResource Type.Label}" Text="Name" />
+                            <TextBlock Margin="0,12,0,0" Style="{StaticResource Type.Label}" Text="{t:T 'Name'}" />
                             <TextBox
                                 x:Name="DraftNameBox"
                                 Margin="0,4,0,0"
-                                AutomationProperties.Name="Name"
+                                AutomationProperties.Name="{t:T 'Name'}"
                                 Style="{StaticResource Input.Text}"
                                 Text="{Binding Draft.Name, UpdateSourceTrigger=PropertyChanged}" />
                             <Grid Margin="0,12,0,0">
@@ -649,18 +653,18 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource Type.Label}" Text="Manufacturer" />
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="{t:T 'Manufacturer'}" />
                                     <TextBox
                                         Margin="0,4,0,0"
-                                        AutomationProperties.Name="Manufacturer"
+                                        AutomationProperties.Name="{t:T 'Manufacturer'}"
                                         Style="{StaticResource Input.Text}"
                                         Text="{Binding Draft.Manufacturer, UpdateSourceTrigger=PropertyChanged}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock Style="{StaticResource Type.Label}" Text="Product code" />
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="{t:T 'Product code'}" />
                                     <TextBox
                                         Margin="0,4,0,0"
-                                        AutomationProperties.Name="Product code"
+                                        AutomationProperties.Name="{t:T 'Product code'}"
                                         Style="{StaticResource Input.Text}"
                                         Text="{Binding Draft.Model, UpdateSourceTrigger=PropertyChanged}" />
                                 </StackPanel>
@@ -668,12 +672,12 @@
                             <TextBlock
                                 Margin="0,4,0,0"
                                 Style="{StaticResource Type.RowHint}"
-                                Text="Speakers whose Revit family has this code get the data by themselves"
+                                Text="{t:T 'Speakers whose Revit family has this code get the data by themselves'}"
                                 TextWrapping="Wrap" />
-                            <TextBlock Margin="0,12,0,0" Style="{StaticResource Type.Label}" Text="Description" />
+                            <TextBlock Margin="0,12,0,0" Style="{StaticResource Type.Label}" Text="{t:T 'Description'}" />
                             <TextBox
                                 Margin="0,4,0,0"
-                                AutomationProperties.Name="Description"
+                                AutomationProperties.Name="{t:T 'Description'}"
                                 Style="{StaticResource Input.Text}"
                                 Text="{Binding Draft.Description, UpdateSourceTrigger=PropertyChanged}" />
                             <Grid Margin="0,12,0,0">
@@ -685,43 +689,43 @@
                                     <ColumnDefinition Width="76" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource Type.Label}" Text="Kind" />
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="{t:T 'Kind'}" />
                                     <ComboBox
                                         Margin="0,4,0,0"
-                                        AutomationProperties.Name="Kind of speaker"
-                                        DisplayMemberPath="Value"
+                                        AutomationProperties.Name="{t:T 'Kind of speaker'}"
+                                        ItemTemplate="{StaticResource Choice.Value}"
                                         ItemsSource="{Binding Draft.Kinds}"
                                         SelectedValue="{Binding Draft.Kind}"
                                         SelectedValuePath="Key"
                                         Style="{StaticResource Input.Combo}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock Style="{StaticResource Type.Label}" Text="Made for" />
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="{t:T 'Made for'}" />
                                     <ComboBox
                                         Margin="0,4,0,0"
-                                        AutomationProperties.Name="Made for"
-                                        DisplayMemberPath="Value"
+                                        AutomationProperties.Name="{t:T 'Made for'}"
+                                        ItemTemplate="{StaticResource Choice.Value}"
                                         ItemsSource="{Binding Draft.Mountings}"
                                         SelectedValue="{Binding Draft.Mounting}"
                                         SelectedValuePath="Key"
                                         Style="{StaticResource Input.Combo}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="4">
-                                    <TextBlock Style="{StaticResource Type.Label}" Text="IP class" />
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="{t:T 'IP class'}" />
                                     <TextBox
                                         Margin="0,4,0,0"
-                                        AutomationProperties.Name="IP class"
+                                        AutomationProperties.Name="{t:T 'IP class'}"
                                         Style="{StaticResource Input.Text}"
-                                        Tag="IP65"
+                                        Tag="{t:T 'IP65'}"
                                         Text="{Binding Draft.Protection, UpdateSourceTrigger=PropertyChanged}" />
                                 </StackPanel>
                             </Grid>
                             <CheckBox
                                 Margin="0,12,0,0"
-                                Content="Certified to EN 54-24 (voice alarm)"
+                                Content="{t:T 'Certified to EN 54-24 (voice alarm)'}"
                                 IsChecked="{Binding Draft.En54}"
                                 Style="{StaticResource Input.Check}"
-                                ToolTip="Tick it only when the data sheet calls the speaker itself certified, not one of its accessories" />
+                                ToolTip="{t:T 'Tick it only when the data sheet calls the speaker itself certified, not one of its accessories'}" />
                             <Grid Margin="0,8,0,0" Visibility="{Binding Draft.En54, Converter={StaticResource BoolToVis}}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -729,21 +733,21 @@
                                     <ColumnDefinition Width="1.4*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource Type.Label}" Text="Certificate" />
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="{t:T 'Certificate'}" />
                                     <TextBox
                                         Margin="0,4,0,0"
-                                        AutomationProperties.Name="Number of the certificate"
+                                        AutomationProperties.Name="{t:T 'Number of the certificate'}"
                                         Style="{StaticResource Input.Text}"
-                                        Tag="1438-CPR-0550"
+                                        Tag="{t:T '1438-CPR-0550'}"
                                         Text="{Binding Draft.En54Certificate, UpdateSourceTrigger=PropertyChanged}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock Style="{StaticResource Type.Label}" Text="Only with" />
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="{t:T 'Only with'}" />
                                     <TextBox
                                         Margin="0,4,0,0"
-                                        AutomationProperties.Name="Certified only with"
+                                        AutomationProperties.Name="{t:T 'Certified only with'}"
                                         Style="{StaticResource Input.Text}"
-                                        Tag="a fire dome or a back box"
+                                        Tag="{t:T 'a fire dome or a back box'}"
                                         Text="{Binding Draft.En54OnlyWith, UpdateSourceTrigger=PropertyChanged}" />
                                 </StackPanel>
                             </Grid>
@@ -756,37 +760,37 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Style="{StaticResource Type.Label}" Text="Rated power" />
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="{t:T 'Rated power'}" />
                                     <DockPanel Margin="0,4,0,0">
                                         <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Unit}" Text="W" />
                                         <TextBox
                                             Width="Auto"
                                             HorizontalAlignment="Stretch"
-                                            AutomationProperties.Name="Rated power in watts"
+                                            AutomationProperties.Name="{t:T 'Rated power in watts'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding Draft.RatedPower, UpdateSourceTrigger=PropertyChanged}" />
                                     </DockPanel>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock Style="{StaticResource Type.Label}" Text="Max. power" />
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="{t:T 'Max. power'}" />
                                     <DockPanel Margin="0,4,0,0">
                                         <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Unit}" Text="W" />
                                         <TextBox
                                             Width="Auto"
                                             HorizontalAlignment="Stretch"
-                                            AutomationProperties.Name="Maximum power in watts"
+                                            AutomationProperties.Name="{t:T 'Maximum power in watts'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding Draft.MaxPower, UpdateSourceTrigger=PropertyChanged}" />
                                     </DockPanel>
                                 </StackPanel>
                                 <StackPanel Grid.Column="4">
-                                    <TextBlock Style="{StaticResource Type.Label}" Text="Level at 1 kHz" />
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="{t:T 'Level at 1 kHz'}" />
                                     <DockPanel Margin="0,4,0,0">
-                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Unit}" Text="dB" />
+                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Unit}" Text="{t:T 'dB'}" />
                                         <TextBox
                                             Width="Auto"
                                             HorizontalAlignment="Stretch"
-                                            AutomationProperties.Name="Level at 1 kilohertz with 1 watt at 1 metre, in dB"
+                                            AutomationProperties.Name="{t:T 'Level at 1 kilohertz with 1 watt at 1 metre, in dB'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding Draft.LevelAt1k, UpdateSourceTrigger=PropertyChanged}" />
                                     </DockPanel>
@@ -801,36 +805,36 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource Type.Label}" Text="Taps" />
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="{t:T 'Taps'}" />
                                     <DockPanel Margin="0,4,0,0">
                                         <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Unit}" Text="W" />
                                         <TextBox
-                                            AutomationProperties.Name="Transformer taps in watts"
+                                            AutomationProperties.Name="{t:T 'Transformer taps in watts'}"
                                             Style="{StaticResource Input.Text}"
                                             Tag="6 / 3 / 1.5"
                                             Text="{Binding Draft.Taps, UpdateSourceTrigger=PropertyChanged}" />
                                     </DockPanel>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock Style="{StaticResource Type.Label}" Text="Range from" />
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="{t:T 'Range from'}" />
                                     <DockPanel Margin="0,4,0,0">
-                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Unit}" Text="Hz" />
+                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Unit}" Text="{t:T 'Hz'}" />
                                         <TextBox
                                             Width="Auto"
                                             HorizontalAlignment="Stretch"
-                                            AutomationProperties.Name="Lowest frequency in hertz"
+                                            AutomationProperties.Name="{t:T 'Lowest frequency in hertz'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding Draft.LowHz, UpdateSourceTrigger=PropertyChanged}" />
                                     </DockPanel>
                                 </StackPanel>
                                 <StackPanel Grid.Column="4">
-                                    <TextBlock Style="{StaticResource Type.Label}" Text="Range to" />
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="{t:T 'Range to'}" />
                                     <DockPanel Margin="0,4,0,0">
-                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Unit}" Text="Hz" />
+                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Unit}" Text="{t:T 'Hz'}" />
                                         <TextBox
                                             Width="Auto"
                                             HorizontalAlignment="Stretch"
-                                            AutomationProperties.Name="Highest frequency in hertz"
+                                            AutomationProperties.Name="{t:T 'Highest frequency in hertz'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding Draft.HighHz, UpdateSourceTrigger=PropertyChanged}" />
                                     </DockPanel>
@@ -840,10 +844,10 @@
                             <TextBlock
                                 Margin="0,16,0,0"
                                 Style="{StaticResource Type.Label}"
-                                Text="Per octave band" />
+                                Text="{t:T 'Per octave band'}" />
                             <TextBlock
                                 Style="{StaticResource Type.RowHint}"
-                                Text="The level with 1 W at 1 m, and the full opening angles to −6 dB. Leave the second row of angles empty when the sheet gives one"
+                                Text="{t:T 'The level with 1 W at 1 m, and the full opening angles to −6 dB. Leave the second row of angles empty when the sheet gives one'}"
                                 TextWrapping="Wrap" />
                             <Grid Margin="0,8,-4,0">
                                 <Grid.Resources>
@@ -868,7 +872,7 @@
                                     <RowDefinition Height="32" />
                                     <RowDefinition Height="32" />
                                 </Grid.RowDefinitions>
-                                <TextBlock Text="Hz" TextAlignment="Left" />
+                                <TextBlock Text="{t:T 'Hz'}" TextAlignment="Left" />
                                 <TextBlock Grid.Column="1" Text="125" />
                                 <TextBlock Grid.Column="2" Text="250" />
                                 <TextBlock Grid.Column="3" Text="500" />
@@ -876,133 +880,133 @@
                                 <TextBlock Grid.Column="5" Text="2k" />
                                 <TextBlock Grid.Column="6" Text="4k" />
                                 <TextBlock Grid.Column="7" Text="8k" />
-                                <TextBlock Grid.Row="1" VerticalAlignment="Center" Text="dB" TextAlignment="Left" />
-                                <TextBlock Grid.Row="2" VerticalAlignment="Center" Text="Horiz. °" TextAlignment="Left" />
-                                <TextBlock Grid.Row="3" VerticalAlignment="Center" Text="Vert. °" TextAlignment="Left" />
+                                <TextBlock Grid.Row="1" VerticalAlignment="Center" Text="{t:T 'dB'}" TextAlignment="Left" />
+                                <TextBlock Grid.Row="2" VerticalAlignment="Center" Text="{t:T 'Horiz. °'}" TextAlignment="Left" />
+                                <TextBlock Grid.Row="3" VerticalAlignment="Center" Text="{t:T 'Vert. °'}" TextAlignment="Left" />
                                 <TextBox
                                     Grid.Row="1"
                                     Grid.Column="1"
-                                    AutomationProperties.Name="Level at 125 hertz, dB"
+                                    AutomationProperties.Name="{t:T 'Level at 125 hertz, dB'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Levels[0], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="1"
                                     Grid.Column="2"
-                                    AutomationProperties.Name="Level at 250 hertz, dB"
+                                    AutomationProperties.Name="{t:T 'Level at 250 hertz, dB'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Levels[1], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="1"
                                     Grid.Column="3"
-                                    AutomationProperties.Name="Level at 500 hertz, dB"
+                                    AutomationProperties.Name="{t:T 'Level at 500 hertz, dB'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Levels[2], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="1"
                                     Grid.Column="4"
-                                    AutomationProperties.Name="Level at 1000 hertz, dB"
+                                    AutomationProperties.Name="{t:T 'Level at 1000 hertz, dB'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Levels[3], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="1"
                                     Grid.Column="5"
-                                    AutomationProperties.Name="Level at 2000 hertz, dB"
+                                    AutomationProperties.Name="{t:T 'Level at 2000 hertz, dB'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Levels[4], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="1"
                                     Grid.Column="6"
-                                    AutomationProperties.Name="Level at 4000 hertz, dB"
+                                    AutomationProperties.Name="{t:T 'Level at 4000 hertz, dB'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Levels[5], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="1"
                                     Grid.Column="7"
-                                    AutomationProperties.Name="Level at 8000 hertz, dB"
+                                    AutomationProperties.Name="{t:T 'Level at 8000 hertz, dB'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Levels[6], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="2"
                                     Grid.Column="1"
-                                    AutomationProperties.Name="Horizontal opening angle at 125 hertz, degrees"
+                                    AutomationProperties.Name="{t:T 'Horizontal opening angle at 125 hertz, degrees'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Horizontal[0], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="2"
                                     Grid.Column="2"
-                                    AutomationProperties.Name="Horizontal opening angle at 250 hertz, degrees"
+                                    AutomationProperties.Name="{t:T 'Horizontal opening angle at 250 hertz, degrees'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Horizontal[1], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="2"
                                     Grid.Column="3"
-                                    AutomationProperties.Name="Horizontal opening angle at 500 hertz, degrees"
+                                    AutomationProperties.Name="{t:T 'Horizontal opening angle at 500 hertz, degrees'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Horizontal[2], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="2"
                                     Grid.Column="4"
-                                    AutomationProperties.Name="Horizontal opening angle at 1000 hertz, degrees"
+                                    AutomationProperties.Name="{t:T 'Horizontal opening angle at 1000 hertz, degrees'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Horizontal[3], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="2"
                                     Grid.Column="5"
-                                    AutomationProperties.Name="Horizontal opening angle at 2000 hertz, degrees"
+                                    AutomationProperties.Name="{t:T 'Horizontal opening angle at 2000 hertz, degrees'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Horizontal[4], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="2"
                                     Grid.Column="6"
-                                    AutomationProperties.Name="Horizontal opening angle at 4000 hertz, degrees"
+                                    AutomationProperties.Name="{t:T 'Horizontal opening angle at 4000 hertz, degrees'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Horizontal[5], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="2"
                                     Grid.Column="7"
-                                    AutomationProperties.Name="Horizontal opening angle at 8000 hertz, degrees"
+                                    AutomationProperties.Name="{t:T 'Horizontal opening angle at 8000 hertz, degrees'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Horizontal[6], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="3"
                                     Grid.Column="1"
-                                    AutomationProperties.Name="Vertical opening angle at 125 hertz, degrees"
+                                    AutomationProperties.Name="{t:T 'Vertical opening angle at 125 hertz, degrees'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Vertical[0], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="3"
                                     Grid.Column="2"
-                                    AutomationProperties.Name="Vertical opening angle at 250 hertz, degrees"
+                                    AutomationProperties.Name="{t:T 'Vertical opening angle at 250 hertz, degrees'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Vertical[1], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="3"
                                     Grid.Column="3"
-                                    AutomationProperties.Name="Vertical opening angle at 500 hertz, degrees"
+                                    AutomationProperties.Name="{t:T 'Vertical opening angle at 500 hertz, degrees'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Vertical[2], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="3"
                                     Grid.Column="4"
-                                    AutomationProperties.Name="Vertical opening angle at 1000 hertz, degrees"
+                                    AutomationProperties.Name="{t:T 'Vertical opening angle at 1000 hertz, degrees'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Vertical[3], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="3"
                                     Grid.Column="5"
-                                    AutomationProperties.Name="Vertical opening angle at 2000 hertz, degrees"
+                                    AutomationProperties.Name="{t:T 'Vertical opening angle at 2000 hertz, degrees'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Vertical[4], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="3"
                                     Grid.Column="6"
-                                    AutomationProperties.Name="Vertical opening angle at 4000 hertz, degrees"
+                                    AutomationProperties.Name="{t:T 'Vertical opening angle at 4000 hertz, degrees'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Vertical[5], UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Row="3"
                                     Grid.Column="7"
-                                    AutomationProperties.Name="Vertical opening angle at 8000 hertz, degrees"
+                                    AutomationProperties.Name="{t:T 'Vertical opening angle at 8000 hertz, degrees'}"
                                     Style="{StaticResource Input.Band}"
                                     Text="{Binding Draft.Vertical[6], UpdateSourceTrigger=PropertyChanged}" />
                             </Grid>
@@ -1010,44 +1014,44 @@
                             <DockPanel Margin="0,12,0,0">
                                 <Button
                                     Height="28"
-                                    AutomationProperties.Name="Clear the directivity file"
+                                    AutomationProperties.Name="{t:T 'Clear the directivity file'}"
                                     Click="ClearFile_Click"
-                                    Content="Clear"
+                                    Content="{t:T 'Clear'}"
                                     DockPanel.Dock="Right"
                                     IsEnabled="{Binding Draft.HasDirectivityFile}"
                                     Style="{StaticResource Button.Plain}"
-                                    ToolTip="Back to the opening angles" />
+                                    ToolTip="{t:T 'Back to the opening angles'}" />
                                 <Button
                                     Height="28"
                                     Margin="8,0,4,0"
-                                    AutomationProperties.Name="Choose a directivity CSV file"
+                                    AutomationProperties.Name="{t:T 'Choose a directivity CSV file'}"
                                     Click="BrowseFile_Click"
-                                    Content="Browse…"
+                                    Content="{t:T 'Browse…'}"
                                     DockPanel.Dock="Right"
                                     Style="{StaticResource Button.Secondary}"
-                                    ToolTip="Polar table: header 'angle,125,250,500,1k,2k,4k,8k', rows 0 to 180 degrees with attenuation in dB. Replaces the opening angles." />
+                                    ToolTip="{t:T 'Polar table: header ’angle,125,250,500,1k,2k,4k,8k’, rows 0 to 180 degrees with attenuation in dB. Replaces the opening angles.'}" />
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource Type.Label}" Text="Directivity file (CSV)" />
+                                    <TextBlock Style="{StaticResource Type.Label}" Text="{t:T 'Directivity file (CSV)'}" />
                                     <TextBlock
                                         Style="{StaticResource Type.RowHint}"
-                                        Text="{Binding Draft.DirectivityFileText}"
+                                        Text="{Binding Draft.DirectivityFileText, Converter={StaticResource Tr}}"
                                         TextTrimming="CharacterEllipsis"
                                         TextWrapping="NoWrap"
                                         ToolTip="{Binding Draft.DirectivityFilePath}" />
                                 </StackPanel>
                             </DockPanel>
 
-                            <TextBlock Margin="0,16,0,0" Style="{StaticResource Type.Label}" Text="Source" />
-                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Name the data sheet, its version and date, so that others can check the values" />
+                            <TextBlock Margin="0,16,0,0" Style="{StaticResource Type.Label}" Text="{t:T 'Source'}" />
+                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Name the data sheet, its version and date, so that others can check the values'}" />
                             <TextBox
                                 Margin="0,4,0,0"
-                                AutomationProperties.Name="Source"
+                                AutomationProperties.Name="{t:T 'Source'}"
                                 Style="{StaticResource Input.Text}"
                                 Text="{Binding Draft.Source, UpdateSourceTrigger=PropertyChanged}" />
-                            <TextBlock Margin="0,12,0,0" Style="{StaticResource Type.Label}" Text="Web address" />
+                            <TextBlock Margin="0,12,0,0" Style="{StaticResource Type.Label}" Text="{t:T 'Web address'}" />
                             <TextBox
                                 Margin="0,4,0,0"
-                                AutomationProperties.Name="Web address"
+                                AutomationProperties.Name="{t:T 'Web address'}"
                                 Style="{StaticResource Input.Text}"
                                 Text="{Binding Draft.SourceUrl, UpdateSourceTrigger=PropertyChanged}" />
                         </StackPanel>
@@ -1067,36 +1071,36 @@
                     Margin="0,0,16,0"
                     VerticalAlignment="Center"
                     Style="{StaticResource Segmented}"
-                    ToolTip="On the ceiling it is aimed straight down, on a wall the way the family faces"
+                    ToolTip="{t:T 'On the ceiling it is aimed straight down, on a wall the way the family faces'}"
                     Visibility="{Binding ChoosesMounting, Converter={StaticResource BoolToVis}}">
                     <StackPanel Orientation="Horizontal">
                         <RadioButton
-                            Content="On the ceiling"
+                            Content="{t:T 'On the ceiling'}"
                             IsChecked="{Binding OnCeiling, Mode=TwoWay}"
                             Style="{StaticResource Segment}" />
                         <RadioButton
-                            Content="On a wall"
+                            Content="{t:T 'On a wall'}"
                             IsChecked="{Binding OnWall, Mode=TwoWay}"
                             Style="{StaticResource Segment}" />
                     </StackPanel>
                 </Border>
                 <Button
                     Click="Close_Click"
-                    Content="Close"
+                    Content="{t:T 'Close'}"
                     Style="{StaticResource Button.Secondary}" />
                 <Button
                     Margin="8,0,0,0"
                     Click="Use_Click"
-                    Content="Use this speaker"
+                    Content="{t:T 'Use this speaker'}"
                     IsEnabled="{Binding CanUse}"
                     Style="{StaticResource Button.Primary}"
-                    ToolTip="{Binding UseHint}"
+                    ToolTip="{Binding UseHint, Converter={StaticResource Tr}}"
                     Visibility="{Binding HasTarget, Converter={StaticResource BoolToVis}}" />
             </StackPanel>
             <TextBlock
                 VerticalAlignment="Center"
                 Style="{StaticResource Type.Caption}"
-                Text="Data sheet values are the makers'. Check them against the version of the product you order."
+                Text="{t:T 'Data sheet values are the makers’. Check them against the version of the product you order.'}"
                 TextTrimming="CharacterEllipsis" />
         </DockPanel>
     </Grid>

@@ -131,7 +131,7 @@ namespace SoundCalcs.Domain
             return new Ceilings
             {
                 Title = $"Material known for {known} of {all.Count} rooms",
-                Detail = (all.Count - known == 1 ? "The other one counts" : $"The other {all.Count - known} count") + " as the ceiling chosen above"
+                Detail = all.Count - known == 1 ? "The other one counts as the ceiling chosen above" : $"The other {all.Count - known} count as the ceiling chosen above"
             };
         }
 

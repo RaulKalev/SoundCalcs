@@ -2,9 +2,10 @@
     x:Class="SoundCalcs.UI.ReportWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:t="clr-namespace:SoundCalcs.UI.Language"
     xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
     xmlns:skia="clr-namespace:SkiaSharp.Views.WPF;assembly=SkiaSharp.Views.WPF"
-    Title="SoundCalcs report"
+    Title="{t:T 'SoundCalcs report'}"
     Width="1320"
     Height="880"
     MinWidth="1080"
@@ -47,11 +48,11 @@
         </Grid.ColumnDefinitions>
 
         <StackPanel Grid.ColumnSpan="5" Margin="0,0,0,12">
-            <TextBlock Style="{StaticResource Type.Title}" Text="PDF report" />
+            <TextBlock Style="{StaticResource Type.Title}" Text="{t:T 'PDF report'}" />
             <TextBlock
                 Margin="0,2,0,0"
                 Style="{StaticResource Type.Secondary}"
-                Text="Tick the areas and rooms to include, choose the contents and requirements, check the pages on the right and save." />
+                Text="{t:T 'Tick the areas and rooms to include, choose the contents and requirements, check the pages on the right and save.'}" />
         </StackPanel>
 
         <!--  ================= Areas and rooms =================  -->
@@ -59,24 +60,24 @@
             <TextBlock
                 DockPanel.Dock="Top"
                 Style="{StaticResource Type.GroupTitle}"
-                Text="Areas and rooms" />
+                Text="{t:T 'Areas and rooms'}" />
             <StackPanel Margin="0,10,0,0" DockPanel.Dock="Bottom">
                 <Button
                     HorizontalAlignment="Left"
                     Click="Calculate_Click"
                     IsEnabled="{Binding CanCalculate}"
                     Style="{StaticResource Button.Secondary}"
-                    ToolTip="Run the areas that are not calculated or changed since (Full quality)">
+                    ToolTip="{t:T 'Run the areas that are not calculated or changed since (Full quality)'}">
                     <StackPanel Orientation="Horizontal">
                         <materialDesign:PackIcon Kind="PlaylistPlay" Style="{StaticResource ButtonIconLabel}" />
-                        <TextBlock Text="{Binding CalculateLabel}" />
+                        <TextBlock Text="{Binding CalculateLabel, Converter={StaticResource Tr}}" />
                     </StackPanel>
                 </Button>
                 <StackPanel Margin="0,8,0,0" Visibility="{Binding Main.IsRunningAll, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Style="{StaticResource Type.Caption}" Text="{Binding Main.RunAllProgress}" />
+                    <TextBlock Style="{StaticResource Type.Caption}" Text="{Binding Main.RunAllProgress, Converter={StaticResource Tr}}" />
                     <ProgressBar
                         Margin="0,4,0,0"
-                        AutomationProperties.Name="Calculation progress"
+                        AutomationProperties.Name="{t:T 'Calculation progress'}"
                         Maximum="1"
                         Minimum="0"
                         Style="{StaticResource Progress.Bar}"
@@ -99,7 +100,7 @@
                                             DockPanel.Dock="Right"
                                             Foreground="{DynamicResource Text.Tertiary}"
                                             Kind="CircleOutline"
-                                            ToolTip="{Binding StatusText}" />
+                                            ToolTip="{Binding StatusText, Converter={StaticResource Tr}}" />
                                         <CheckBox
                                             IsChecked="{Binding IsChecked}"
                                             IsEnabled="{Binding HasResults}"
@@ -109,7 +110,7 @@
                                                     Style="{StaticResource Type.RowLabel}"
                                                     Text="{Binding Name}"
                                                     TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding StatusText}" />
+                                                <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding StatusText, Converter={StaticResource Tr}}" />
                                             </StackPanel>
                                         </CheckBox>
                                     </DockPanel>
@@ -123,11 +124,11 @@
                                                         VerticalAlignment="Center"
                                                         DockPanel.Dock="Right"
                                                         Style="{StaticResource Type.Caption}"
-                                                        Text="{Binding Outcome}" />
+                                                        Text="{Binding Outcome, Converter={StaticResource Tr}}" />
                                                     <CheckBox IsChecked="{Binding IsChecked}" Style="{StaticResource Input.Check}">
                                                         <StackPanel>
                                                             <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Style="{StaticResource Type.Caption}" Text="{Binding Summary}" />
+                                                            <TextBlock Style="{StaticResource Type.Caption}" Text="{Binding Summary, Converter={StaticResource Tr}}" />
                                                         </StackPanel>
                                                     </CheckBox>
                                                 </DockPanel>
@@ -167,20 +168,20 @@
             Grid.Column="2"
             Style="{StaticResource PageScroll}">
             <StackPanel Margin="0,0,0,16">
-                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Project" />
+                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Project'}" />
                 <Border Padding="0,2" Style="{StaticResource Card}">
                     <StackPanel>
                                 <DockPanel Style="{StaticResource SettingRow}">
                                     <TextBox
                                         Width="220"
                                         VerticalAlignment="Center"
-                                        AutomationProperties.Name="Project"
+                                        AutomationProperties.Name="{t:T 'Project'}"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource Input.Text}"
                                         Text="{Binding Info.ProjectName, UpdateSourceTrigger=PropertyChanged}" />
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Project" />
-                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="Name on the cover and in the page header" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Project'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Name on the cover and in the page header'}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -188,12 +189,12 @@
                                     <TextBox
                                         Width="220"
                                         VerticalAlignment="Center"
-                                        AutomationProperties.Name="Project number"
+                                        AutomationProperties.Name="{t:T 'Project number'}"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource Input.Text}"
                                         Text="{Binding Info.ProjectNumber, UpdateSourceTrigger=PropertyChanged}" />
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Project number" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Project number'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -201,12 +202,12 @@
                                     <TextBox
                                         Width="220"
                                         VerticalAlignment="Center"
-                                        AutomationProperties.Name="Client"
+                                        AutomationProperties.Name="{t:T 'Client'}"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource Input.Text}"
                                         Text="{Binding Info.Client, UpdateSourceTrigger=PropertyChanged}" />
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Client" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Client'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -214,12 +215,12 @@
                                     <TextBox
                                         Width="220"
                                         VerticalAlignment="Center"
-                                        AutomationProperties.Name="Company"
+                                        AutomationProperties.Name="{t:T 'Company'}"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource Input.Text}"
                                         Text="{Binding Info.Company, UpdateSourceTrigger=PropertyChanged}" />
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Company" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Company'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -227,12 +228,12 @@
                                     <TextBox
                                         Width="220"
                                         VerticalAlignment="Center"
-                                        AutomationProperties.Name="Prepared by"
+                                        AutomationProperties.Name="{t:T 'Prepared by'}"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource Input.Text}"
                                         Text="{Binding Info.Author, UpdateSourceTrigger=PropertyChanged}" />
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Prepared by" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Prepared by'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -240,12 +241,12 @@
                                     <TextBox
                                         Width="220"
                                         VerticalAlignment="Center"
-                                        AutomationProperties.Name="Checked by"
+                                        AutomationProperties.Name="{t:T 'Checked by'}"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource Input.Text}"
                                         Text="{Binding Info.CheckedBy, UpdateSourceTrigger=PropertyChanged}" />
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Checked by" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Checked by'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -253,12 +254,12 @@
                                     <TextBox
                                         Width="120"
                                         VerticalAlignment="Center"
-                                        AutomationProperties.Name="Revision"
+                                        AutomationProperties.Name="{t:T 'Revision'}"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource Input.Text}"
                                         Text="{Binding Info.Revision, UpdateSourceTrigger=PropertyChanged}" />
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Revision" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Revision'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -271,18 +272,16 @@
                                             Margin="0,0,4,0"
                                             Click="BrowseLogo_Click"
                                             Style="{StaticResource Button.Plain}"
-                                            ToolTip="PNG or JPEG drawn on the cover">
-                                            Choose…
-                                        </Button>
+                                            ToolTip="{t:T 'PNG or JPEG drawn on the cover'}"
+                                            Content="{t:T 'Choose…'}" />
                                         <Button
                                             Click="ClearLogo_Click"
                                             Style="{StaticResource Button.Plain}"
-                                            Visibility="{Binding LogoPath, Converter={StaticResource NotEmptyToVis}}">
-                                            Remove
-                                        </Button>
+                                            Visibility="{Binding LogoPath, Converter={StaticResource NotEmptyToVis}}"
+                                            Content="{t:T 'Remove'}" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Logo" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Logo'}" />
                                         <TextBlock
                                             Style="{StaticResource Type.RowHint}"
                                             Text="{Binding LogoPath}"
@@ -291,79 +290,79 @@
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
                                 <StackPanel Margin="14,8,8,10">
-                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Description" />
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Description'}" />
                                     <TextBox
                                         Margin="0,6,0,0"
-                                        AutomationProperties.Name="Description"
+                                        AutomationProperties.Name="{t:T 'Description'}"
                                         Style="{StaticResource Input.MultiLine}"
                                         Text="{Binding Info.Description, UpdateSourceTrigger=PropertyChanged}" />
                                 </StackPanel>
                     </StackPanel>
                 </Border>
 
-                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Contents" />
+                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Contents'}" />
                 <Border Padding="0,6" Style="{StaticResource Card}">
                     <StackPanel>
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeCover}"
                                     Style="{StaticResource Input.Check}">
-                                    <TextBlock Text="Cover page" TextWrapping="Wrap" />
+                                    <TextBlock Text="{t:T 'Cover page'}" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeContents}"
                                     Style="{StaticResource Input.Check}">
-                                    <TextBlock Text="Contents" TextWrapping="Wrap" />
+                                    <TextBlock Text="{t:T 'Contents'}" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeSummary}"
                                     Style="{StaticResource Input.Check}">
-                                    <TextBlock Text="Summary of all rooms" TextWrapping="Wrap" />
+                                    <TextBlock Text="{t:T 'Summary of all rooms'}" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeInputs}"
                                     Style="{StaticResource Input.Check}">
-                                    <TextBlock Text="Inputs (grid, environment, bands)" TextWrapping="Wrap" />
+                                    <TextBlock Text="{t:T 'Inputs (grid, environment, bands)'}" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeWalls}"
                                     Style="{StaticResource Input.Check}">
-                                    <TextBlock Text="Walls" TextWrapping="Wrap" />
+                                    <TextBlock Text="{t:T 'Walls'}" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeSpeakers}"
                                     Style="{StaticResource Input.Check}">
-                                    <TextBlock Text="Speaker types" TextWrapping="Wrap" />
+                                    <TextBlock Text="{t:T 'Speaker types'}" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeSpeakerInstances}"
                                     Style="{StaticResource Input.Check}">
-                                    <TextBlock Text="Speaker positions table" TextWrapping="Wrap" />
+                                    <TextBlock Text="{t:T 'Speaker positions table'}" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeRoomDetails}"
                                     Style="{StaticResource Input.Check}">
-                                    <TextBlock Text="Room details (statistics, STI distribution, requirements check)" TextWrapping="Wrap" />
+                                    <TextBlock Text="{t:T 'Room details (statistics, STI distribution, requirements check)'}" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeValueCharts}"
                                     Style="{StaticResource Input.Check}">
-                                    <TextBlock Text="Value charts (numbers on the grid, per room)" TextWrapping="Wrap" />
+                                    <TextBlock Text="{t:T 'Value charts (numbers on the grid, per room)'}" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeSpeakerContributions}"
                                     Style="{StaticResource Input.Check}"
-                                    ToolTip="Each speaker's level at the room centre: one extra model run per speaker">
-                                    <TextBlock Text="Speaker contributions per room" TextWrapping="Wrap" />
+                                    ToolTip="{t:T 'Each speaker’s level at the room centre: one extra model run per speaker'}">
+                                    <TextBlock Text="{t:T 'Speaker contributions per room'}" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <DockPanel Margin="14,4,8,4">
                                     <StackPanel
@@ -372,21 +371,21 @@
                                         Orientation="Horizontal">
                                         <TextBox
                                             Width="56"
-                                            AutomationProperties.Name="Largest small room"
+                                            AutomationProperties.Name="{t:T 'Largest small room'}"
                                             IsEnabled="{Binding Options.SmallRoomsInTable}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding Options.SmallRoomMaxM2, UpdateSourceTrigger=LostFocus}"
-                                            ToolTip="Largest floor area of a small room" />
-                                        <TextBlock Style="{StaticResource Type.Unit}" Text="m²" />
+                                            ToolTip="{t:T 'Largest floor area of a small room'}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="{t:T 'm²'}" />
                                     </StackPanel>
                                     <CheckBox
                                         VerticalAlignment="Center"
                                         IsChecked="{Binding Options.SmallRoomsInTable}"
                                         Style="{StaticResource Input.Check}"
-                                        ToolTip="Off: every room gets its own statistics, value charts and speaker contributions, about two pages each">
+                                        ToolTip="{t:T 'Off: every room gets its own statistics, value charts and speaker contributions, about two pages each'}">
                                         <StackPanel>
-                                            <TextBlock Text="Small rooms in one table, up to" TextWrapping="Wrap" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Also rooms without speakers" TextWrapping="Wrap" />
+                                            <TextBlock Text="{t:T 'Small rooms in one table, up to'}" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Also rooms without speakers'}" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </CheckBox>
                                 </DockPanel>
@@ -394,24 +393,24 @@
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeCriteria}"
                                     Style="{StaticResource Input.Check}">
-                                    <TextBlock Text="Requirements" TextWrapping="Wrap" />
+                                    <TextBlock Text="{t:T 'Requirements'}" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeMethod}"
                                     Style="{StaticResource Input.Check}">
-                                    <TextBlock Text="Calculation method" TextWrapping="Wrap" />
+                                    <TextBlock Text="{t:T 'Calculation method'}" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.ShowIsolines}"
                                     Style="{StaticResource Input.Check}">
-                                    <TextBlock Text="Contour lines on the plans" TextWrapping="Wrap" />
+                                    <TextBlock Text="{t:T 'Contour lines on the plans'}" TextWrapping="Wrap" />
                                 </CheckBox>
                     </StackPanel>
                 </Border>
 
-                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Quantities" />
+                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Quantities'}" />
                 <Border Padding="14,8,8,10" Style="{StaticResource Card}">
                     <StackPanel>
                     <Grid>
@@ -433,141 +432,141 @@
                             Grid.Column="1"
                             HorizontalAlignment="Center"
                             Style="{StaticResource Type.Caption}"
-                            Text="Tables, CSV"
-                            ToolTip="Summary, room statistics and the CSV files" />
+                            Text="{t:T 'Tables, CSV'}"
+                            ToolTip="{t:T 'Summary, room statistics and the CSV files'}" />
                         <TextBlock
                             Grid.Column="2"
                             HorizontalAlignment="Center"
                             Style="{StaticResource Type.Caption}"
-                            Text="Plans"
-                            ToolTip="A coloured plan of each area" />
+                            Text="{t:T 'Plans'}"
+                            ToolTip="{t:T 'A coloured plan of each area'}" />
                         <TextBlock
                             Grid.Column="3"
                             HorizontalAlignment="Center"
                             Style="{StaticResource Type.Caption}"
-                            Text="Value charts"
-                            ToolTip="The number at every grid point, per room" />
+                            Text="{t:T 'Value charts'}"
+                            ToolTip="{t:T 'The number at every grid point, per room'}" />
                         <TextBlock
                             Grid.Row="1"
                             VerticalAlignment="Center"
                             Style="{StaticResource Type.RowLabel}"
-                            Text="Sound level SPL (dB)" />
+                            Text="{t:T 'Sound level SPL (dB)'}" />
                         <CheckBox
                             Grid.Row="1"
                             Grid.Column="1"
                             HorizontalAlignment="Center"
-                            AutomationProperties.Name="Sound level SPL (dB) in tables"
+                            AutomationProperties.Name="{t:T 'Sound level SPL (dB) in tables'}"
                             IsChecked="{Binding TableSpl}"
                             Style="{StaticResource Input.Check}" />
                         <CheckBox
                             Grid.Row="1"
                             Grid.Column="2"
                             HorizontalAlignment="Center"
-                            AutomationProperties.Name="Sound level SPL (dB) plans"
+                            AutomationProperties.Name="{t:T 'Sound level SPL (dB) plans'}"
                             IsChecked="{Binding PlanSpl}"
                             Style="{StaticResource Input.Check}" />
                         <CheckBox
                             Grid.Row="1"
                             Grid.Column="3"
                             HorizontalAlignment="Center"
-                            AutomationProperties.Name="Sound level SPL (dB) value charts"
+                            AutomationProperties.Name="{t:T 'Sound level SPL (dB) value charts'}"
                             IsChecked="{Binding ChartSpl}"
                             Style="{StaticResource Input.Check}" />
                         <TextBlock
                             Grid.Row="2"
                             VerticalAlignment="Center"
                             Style="{StaticResource Type.RowLabel}"
-                            Text="A-weighted level (dBA)" />
+                            Text="{t:T 'A-weighted level (dBA)'}" />
                         <CheckBox
                             Grid.Row="2"
                             Grid.Column="1"
                             HorizontalAlignment="Center"
-                            AutomationProperties.Name="A-weighted level (dBA) in tables"
+                            AutomationProperties.Name="{t:T 'A-weighted level (dBA) in tables'}"
                             IsChecked="{Binding TableSplA}"
                             Style="{StaticResource Input.Check}" />
                         <CheckBox
                             Grid.Row="2"
                             Grid.Column="2"
                             HorizontalAlignment="Center"
-                            AutomationProperties.Name="A-weighted level (dBA) plans"
+                            AutomationProperties.Name="{t:T 'A-weighted level (dBA) plans'}"
                             IsChecked="{Binding PlanSplA}"
                             Style="{StaticResource Input.Check}" />
                         <CheckBox
                             Grid.Row="2"
                             Grid.Column="3"
                             HorizontalAlignment="Center"
-                            AutomationProperties.Name="A-weighted level (dBA) value charts"
+                            AutomationProperties.Name="{t:T 'A-weighted level (dBA) value charts'}"
                             IsChecked="{Binding ChartSplA}"
                             Style="{StaticResource Input.Check}" />
                         <TextBlock
                             Grid.Row="3"
                             VerticalAlignment="Center"
                             Style="{StaticResource Type.RowLabel}"
-                            Text="Speech intelligibility STI" />
+                            Text="{t:T 'Speech intelligibility STI'}" />
                         <CheckBox
                             Grid.Row="3"
                             Grid.Column="1"
                             HorizontalAlignment="Center"
-                            AutomationProperties.Name="Speech intelligibility STI in tables"
+                            AutomationProperties.Name="{t:T 'Speech intelligibility STI in tables'}"
                             IsChecked="{Binding TableSti}"
                             Style="{StaticResource Input.Check}" />
                         <CheckBox
                             Grid.Row="3"
                             Grid.Column="2"
                             HorizontalAlignment="Center"
-                            AutomationProperties.Name="Speech intelligibility STI plans"
+                            AutomationProperties.Name="{t:T 'Speech intelligibility STI plans'}"
                             IsChecked="{Binding PlanSti}"
                             Style="{StaticResource Input.Check}" />
                         <CheckBox
                             Grid.Row="3"
                             Grid.Column="3"
                             HorizontalAlignment="Center"
-                            AutomationProperties.Name="Speech intelligibility STI value charts"
+                            AutomationProperties.Name="{t:T 'Speech intelligibility STI value charts'}"
                             IsChecked="{Binding ChartSti}"
                             Style="{StaticResource Input.Check}" />
                         <TextBlock
                             Grid.Row="4"
                             VerticalAlignment="Center"
                             Style="{StaticResource Type.RowLabel}"
-                            Text="Clarity C80 (and D50)" />
+                            Text="{t:T 'Clarity C80 (and D50)'}" />
                         <CheckBox
                             Grid.Row="4"
                             Grid.Column="1"
                             HorizontalAlignment="Center"
-                            AutomationProperties.Name="Clarity C80 (and D50) in tables"
+                            AutomationProperties.Name="{t:T 'Clarity C80 (and D50) in tables'}"
                             IsChecked="{Binding TableC80}"
                             Style="{StaticResource Input.Check}" />
                         <CheckBox
                             Grid.Row="4"
                             Grid.Column="2"
                             HorizontalAlignment="Center"
-                            AutomationProperties.Name="Clarity C80 (and D50) plans"
+                            AutomationProperties.Name="{t:T 'Clarity C80 (and D50) plans'}"
                             IsChecked="{Binding PlanC80}"
                             Style="{StaticResource Input.Check}" />
                         <CheckBox
                             Grid.Row="4"
                             Grid.Column="3"
                             HorizontalAlignment="Center"
-                            AutomationProperties.Name="Clarity C80 (and D50) value charts"
+                            AutomationProperties.Name="{t:T 'Clarity C80 (and D50) value charts'}"
                             IsChecked="{Binding ChartC80}"
                             Style="{StaticResource Input.Check}" />
                         <TextBlock
                             Grid.Row="5"
                             VerticalAlignment="Center"
                             Style="{StaticResource Type.RowLabel}"
-                            Text="Octave bands 125 Hz – 8 kHz" />
+                            Text="{t:T 'Octave bands 125 Hz – 8 kHz'}" />
                         <CheckBox
                             Grid.Row="5"
                             Grid.Column="1"
                             HorizontalAlignment="Center"
-                            AutomationProperties.Name="Octave bands 125 Hz – 8 kHz in tables"
+                            AutomationProperties.Name="{t:T 'Octave bands 125 Hz – 8 kHz in tables'}"
                             IsChecked="{Binding TableBands}"
                             Style="{StaticResource Input.Check}" />
                     </Grid>
                     <TextBlock
                         Margin="0,6,0,0"
                         Style="{StaticResource Type.RowHint}"
-                        Text="Requirements are checked whatever is chosen here."
+                        Text="{t:T 'Requirements are checked whatever is chosen here.'}"
                         TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
@@ -575,7 +574,7 @@
                 <TextBlock
                     x:Name="CriteriaTitle"
                     Style="{StaticResource Type.GroupTitle}"
-                    Text="Requirements" />
+                    Text="{t:T 'Requirements'}" />
                 <Border Padding="0,2" Style="{StaticResource Card}">
                     <StackPanel>
                                 <DockPanel Style="{StaticResource SettingRow}">
@@ -584,7 +583,7 @@
                                         DockPanel.Dock="Right"
                                         Orientation="Horizontal">
                                         <TextBox
-                                            AutomationProperties.Name="STI at every point"
+                                            AutomationProperties.Name="{t:T 'STI at every point'}"
                                             IsEnabled="{Binding Criteria.CheckStiMin}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding Criteria.StiMin, UpdateSourceTrigger=LostFocus, StringFormat=0.00}" />
@@ -595,8 +594,8 @@
                                         IsChecked="{Binding Criteria.CheckStiMin}"
                                         Style="{StaticResource Input.Check}">
                                         <StackPanel>
-                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="STI at every point" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Lowest STI allowed anywhere in a room" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'STI at every point'}" />
+                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Lowest STI allowed anywhere in a room'}" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </CheckBox>
                                 </DockPanel>
@@ -607,7 +606,7 @@
                                         DockPanel.Dock="Right"
                                         Orientation="Horizontal">
                                         <TextBox
-                                            AutomationProperties.Name="Room average STI"
+                                            AutomationProperties.Name="{t:T 'Room average STI'}"
                                             IsEnabled="{Binding Criteria.CheckStiMean}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding Criteria.StiMeanMin, UpdateSourceTrigger=LostFocus, StringFormat=0.00}" />
@@ -618,8 +617,8 @@
                                         IsChecked="{Binding Criteria.CheckStiMean}"
                                         Style="{StaticResource Input.Check}">
                                         <StackPanel>
-                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Room average STI" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Lowest room-average STI" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Room average STI'}" />
+                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Lowest room-average STI'}" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </CheckBox>
                                 </DockPanel>
@@ -630,19 +629,19 @@
                                         DockPanel.Dock="Right"
                                         Orientation="Horizontal">
                                         <TextBox
-                                            AutomationProperties.Name="SPL variation"
+                                            AutomationProperties.Name="{t:T 'SPL variation'}"
                                             IsEnabled="{Binding Criteria.CheckSplSpread}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding Criteria.SplSpreadMaxDb, UpdateSourceTrigger=LostFocus}" />
-                                        <TextBlock Style="{StaticResource Type.Unit}" Text="dB" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="{t:T 'dB'}" />
                                     </StackPanel>
                                     <CheckBox
                                         VerticalAlignment="Center"
                                         IsChecked="{Binding Criteria.CheckSplSpread}"
                                         Style="{StaticResource Input.Check}">
                                         <StackPanel>
-                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="SPL variation" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Largest max − min SPL within a room" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'SPL variation'}" />
+                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Largest max − min SPL within a room'}" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </CheckBox>
                                 </DockPanel>
@@ -653,19 +652,19 @@
                                         DockPanel.Dock="Right"
                                         Orientation="Horizontal">
                                         <TextBox
-                                            AutomationProperties.Name="Sound level"
+                                            AutomationProperties.Name="{t:T 'Sound level'}"
                                             IsEnabled="{Binding Criteria.CheckSplMinA}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding Criteria.SplMinDbA, UpdateSourceTrigger=LostFocus}" />
-                                        <TextBlock Style="{StaticResource Type.Unit}" Text="dBA" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="{t:T 'dBA'}" />
                                     </StackPanel>
                                     <CheckBox
                                         VerticalAlignment="Center"
                                         IsChecked="{Binding Criteria.CheckSplMinA}"
                                         Style="{StaticResource Input.Check}">
                                         <StackPanel>
-                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Sound level" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Lowest A-weighted level anywhere" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Sound level'}" />
+                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Lowest A-weighted level anywhere'}" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </CheckBox>
                                 </DockPanel>
@@ -676,19 +675,19 @@
                                         DockPanel.Dock="Right"
                                         Orientation="Horizontal">
                                         <TextBox
-                                            AutomationProperties.Name="Signal to noise"
+                                            AutomationProperties.Name="{t:T 'Signal to noise'}"
                                             IsEnabled="{Binding Criteria.CheckSignalToNoise}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding Criteria.SignalToNoiseMinDb, UpdateSourceTrigger=LostFocus}" />
-                                        <TextBlock Style="{StaticResource Type.Unit}" Text="dB" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="{t:T 'dB'}" />
                                     </StackPanel>
                                     <CheckBox
                                         VerticalAlignment="Center"
                                         IsChecked="{Binding Criteria.CheckSignalToNoise}"
                                         Style="{StaticResource Input.Check}">
                                         <StackPanel>
-                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Signal to noise" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Lowest margin over the background noise" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Signal to noise'}" />
+                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Lowest margin over the background noise'}" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </CheckBox>
                                 </DockPanel>
@@ -699,16 +698,16 @@
                                         DockPanel.Dock="Right"
                                         Orientation="Horizontal">
                                         <TextBox
-                                            AutomationProperties.Name="Share of points"
+                                            AutomationProperties.Name="{t:T 'Share of points'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding PointCoveragePercent, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="%" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Share of points" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Share of points'}" />
                                         <TextBlock
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Points that must meet the point requirements (100 % = every point; 90 % ignores the worst tenth)"
+                                            Text="{t:T 'Points that must meet the point requirements (100 % = every point; 90 % ignores the worst tenth)'}"
                                             TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
@@ -717,13 +716,13 @@
                                     Margin="14,8,8,8"
                                     IsChecked="{Binding Criteria.SkipRoomsWithoutSpeakers}"
                                     Style="{StaticResource Input.Check}"
-                                    ToolTip="Sound arriving from the next room is not a design target">
-                                    <TextBlock Text="Do not assess rooms without speakers" TextWrapping="Wrap" />
+                                    ToolTip="{t:T 'Sound arriving from the next room is not a design target'}">
+                                    <TextBlock Text="{t:T 'Do not assess rooms without speakers'}" TextWrapping="Wrap" />
                                 </CheckBox>
                     </StackPanel>
                 </Border>
 
-                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Page" />
+                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Page'}" />
                 <Border Padding="0,2" Style="{StaticResource Card}">
                     <StackPanel>
                                 <DockPanel Style="{StaticResource SettingRow}">
@@ -742,7 +741,7 @@
                                                 Style="{StaticResource Segment}" />
                                         </StackPanel>
                                     </Border>
-                                    <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Language" />
+                                    <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="{t:T 'Language'}" />
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
                                 <DockPanel Style="{StaticResource SettingRow}">
@@ -761,7 +760,7 @@
                                                 Style="{StaticResource Segment}" />
                                         </StackPanel>
                                     </Border>
-                                    <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Paper" />
+                                    <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="{t:T 'Paper'}" />
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
                     </StackPanel>
@@ -777,35 +776,35 @@
                     DockPanel.Dock="Right"
                     Orientation="Horizontal">
                     <Button
-                        AutomationProperties.Name="Previous page"
+                        AutomationProperties.Name="{t:T 'Previous page'}"
                         Click="PrevPage_Click"
                         Style="{StaticResource Button.Icon}"
-                        ToolTip="Previous page (Page Up)">
+                        ToolTip="{t:T 'Previous page (Page Up)'}">
                         <materialDesign:PackIcon Width="18" Height="18" Kind="ChevronLeft" />
                     </Button>
                     <TextBlock
                         MinWidth="90"
                         VerticalAlignment="Center"
                         Style="{StaticResource Type.Secondary}"
-                        Text="{Binding PageLabel}"
+                        Text="{Binding PageLabel, Converter={StaticResource Tr}}"
                         TextAlignment="Center" />
                     <Button
-                        AutomationProperties.Name="Next page"
+                        AutomationProperties.Name="{t:T 'Next page'}"
                         Click="NextPage_Click"
                         Style="{StaticResource Button.Icon}"
-                        ToolTip="Next page (Page Down)">
+                        ToolTip="{t:T 'Next page (Page Down)'}">
                         <materialDesign:PackIcon Width="18" Height="18" Kind="ChevronRight" />
                     </Button>
                 </StackPanel>
                 <TextBlock
                     VerticalAlignment="Center"
                     Style="{StaticResource Type.GroupTitle}"
-                    Text="Preview" />
+                    Text="{t:T 'Preview'}" />
                 <TextBlock
                     Margin="12,0,0,0"
                     VerticalAlignment="Center"
                     Style="{StaticResource Type.Caption}"
-                    Text="Updating…"
+                    Text="{t:T 'Updating…'}"
                     Visibility="{Binding IsBuilding, Converter={StaticResource BoolToVis}}" />
             </DockPanel>
             <Border x:Name="PreviewFrame" Style="{StaticResource Surface}">
@@ -819,7 +818,7 @@
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         Style="{StaticResource Type.Secondary}"
-                        Text="{Binding PreviewError}"
+                        Text="{Binding PreviewError, Converter={StaticResource Tr}}"
                         TextAlignment="Center"
                         TextWrapping="Wrap"
                         Visibility="{Binding PreviewError, Converter={StaticResource NotEmptyToVis}}" />
@@ -837,17 +836,16 @@
                     Margin="0,0,8,0"
                     Click="Close_Click"
                     IsCancel="True"
-                    Style="{StaticResource Button.Secondary}">
-                    Close
-                </Button>
+                    Style="{StaticResource Button.Secondary}"
+                    Content="{t:T 'Close'}" />
                 <Button
                     Click="SavePdf_Click"
                     IsEnabled="{Binding CanExport}"
                     Style="{StaticResource Button.Primary}"
-                    ToolTip="Choose where to save the PDF">
+                    ToolTip="{t:T 'Choose where to save the PDF'}">
                     <StackPanel Orientation="Horizontal">
                         <materialDesign:PackIcon Kind="FilePdfBox" Style="{StaticResource ButtonIconLabel}" />
-                        <TextBlock Text="Save PDF…" />
+                        <TextBlock Text="{t:T 'Save PDF…'}" />
                     </StackPanel>
                 </Button>
             </StackPanel>
@@ -855,8 +853,8 @@
                 x:Name="CsvCheck"
                 VerticalAlignment="Center"
                 Style="{StaticResource Input.Check}"
-                ToolTip="Also write the room summary and every grid value as CSV next to the PDF (opens in Excel)">
-                <TextBlock Text="Also save CSV tables" />
+                ToolTip="{t:T 'Also write the room summary and every grid value as CSV next to the PDF (opens in Excel)'}">
+                <TextBlock Text="{t:T 'Also save CSV tables'}" />
             </CheckBox>
             <Button
                 x:Name="OpenButton"
@@ -864,9 +862,8 @@
                 VerticalAlignment="Center"
                 Click="OpenPdf_Click"
                 Style="{StaticResource Button.Plain}"
-                Visibility="Collapsed">
-                Open
-            </Button>
+                Visibility="Collapsed"
+                Content="{t:T 'Open'}" />
             <TextBlock
                 x:Name="ExportStatus"
                 Margin="12,0,0,0"

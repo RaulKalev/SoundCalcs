@@ -25,7 +25,7 @@ namespace SoundCalcs.Report
             foreach (ReceiverResult r in output.Results) extent.Add(new Vec2(r.Position.X, r.Position.Y));
             foreach (ComputeSource s in input.Sources) extent.Add(new Vec2(s.Position.X, s.Position.Y));
             extent.Apply(f, 0.6);
-            AddRooms(f, output, -1);
+            AddRooms(f, output, -1, text);
             return f;
         }
 
@@ -46,7 +46,7 @@ namespace SoundCalcs.Report
             foreach (int i in room.ResultIndices)
                 extent.Add(new Vec2(output.Results[i].Position.X, output.Results[i].Position.Y));
             extent.Apply(f, 1.0);
-            AddRooms(f, output, room.RoomIndex);
+            AddRooms(f, output, room.RoomIndex, text);
             return f;
         }
 
@@ -80,21 +80,26 @@ namespace SoundCalcs.Report
 
         // How far the walls go round a room, which RoomDetector adds to its name; the report has it in a table
         static readonly Regex Enclosure = new Regex(@" \((enclosed|open|partial [^()]*)\)$", RegexOptions.CultureInvariant);
+        // The name RoomDetector gives; one from Revit stays as it is there
+        static readonly Regex Numbered = new Regex(@"^Room \d+$", RegexOptions.CultureInvariant);
 
         /// <summary>
         /// A room name as people read it: "Boundary – Room 1 (enclosed)" → "Room 1", and the floor that no walls divide, "Boundary
-        /// (enclosed)" → "Whole area".
+        /// (enclosed)" → "Whole area". The number stays in every language, so a room of the window is found in the report.
         /// </summary>
-        public static string RoomDisplayName(string name)
+        /// <param name="text">The language; null = English.</param>
+        public static string RoomDisplayName(string name, ReportText text = null)
         {
             if (string.IsNullOrEmpty(name)) return "";
             name = Enclosure.Replace(name, "");
-            if (name == "Boundary") return "Whole area";
+            if (name == "Boundary" || name == "Whole area") return text?.WholeFloor ?? "Whole area";
             int k = name.IndexOf(" – ", StringComparison.Ordinal);
-            return k > 0 && k + 3 < name.Length ? name.Substring(k + 3) : name;
+            if (k > 0 && k + 3 < name.Length) name = name.Substring(k + 3);
+            if (text != null && name == "Open area") return text.OpenArea;
+            return text != null && Numbered.IsMatch(name) ? text.Room + name.Substring(4) : name;
         }
 
-        static void AddRooms(PlanFigure f, AcousticJobOutput output, int highlight)
+        static void AddRooms(PlanFigure f, AcousticJobOutput output, int highlight, ReportText text)
         {
             var rooms = output.Rooms ?? new List<RoomPolygon>();
             for (int i = 0; i < rooms.Count; i++)
@@ -104,7 +109,7 @@ namespace SoundCalcs.Report
                 f.Rooms.Add(new FigureRoom
                 {
                     Rings = r.Rings().Select(ring => ring.ToList()).ToList(),
-                    Label = RoomDisplayName(r.Name),
+                    Label = RoomDisplayName(r.Name, text),
                     LabelAt = ClearOfSpeakers(LabelPoint(r, output, i), r, f.Speakers),
                     Highlight = i == highlight
                 });

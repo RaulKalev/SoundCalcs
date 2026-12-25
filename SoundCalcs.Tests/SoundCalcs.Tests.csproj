@@ -46,6 +46,11 @@
     <!-- The window's keyboard shortcuts (no WPF in this file) -->
     <Compile Include="../UI/Shortcuts/ShortcutMap.cs" />
 
+    <!-- The window's Estonian texts (no WPF in these files) -->
+    <Compile Include="../UI/Language/UiText.cs" />
+    <Compile Include="../UI/Language/EstonianTexts.cs" />
+    <Compile Include="../UI/Language/EstonianCatalogueTexts.cs" />
+
     <!-- Acoustic compute engine (pure math, no Revit references) -->
     <Compile Include="../Compute/ISpeakerDirectivityProvider.cs" />
     <Compile Include="../Compute/SimpleOmniProvider.cs" />

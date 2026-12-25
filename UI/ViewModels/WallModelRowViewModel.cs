@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using SoundCalcs.Domain;
+using SoundCalcs.UI.Language;
 
 namespace SoundCalcs.UI.ViewModels
 {
@@ -18,7 +19,7 @@ namespace SoundCalcs.UI.ViewModels
         public WallModelRowViewModel(LinkSelection link, string openModelName, bool isUsed, Action<WallModelRowViewModel> usedChanged)
         {
             Link = link;
-            Name = link == null ? "This model" : link.LinkName;
+            Name = link == null ? UiText.T("This model") : link.LinkName;
             Path = link == null ? openModelName : link.FilePath;
             _isUsed = isUsed;
             _usedChanged = usedChanged;

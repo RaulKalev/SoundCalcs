@@ -110,7 +110,7 @@ namespace SoundCalcs.Harness
             // A room is not lost between the pages and the table of small rooms: each is in one of them, once
             TableBlock small = area.TableRooms.Count == 0 ? null : doc.Blocks.OfType<TableBlock>().Single(t => t.Columns.Any(c => c.Header == new ReportText(lang).CeilingShort));
             var places = doc.Blocks.OfType<HeadingBlock>().Where(h => h.Level == 3).Select(h => h.Text).Concat(small?.Rows.Select(r => r.Cells[0]) ?? new string[0]).ToList();
-            var lost = area.Rooms.Select(r => PlanFigureBuilder.RoomDisplayName(r.Name)).GroupBy(n => n).Where(g => places.Count(p => p == g.Key) != g.Count()).Select(g => g.Key).ToList();
+            var lost = area.Rooms.Select(r => PlanFigureBuilder.RoomDisplayName(r.Name, new ReportText(lang))).GroupBy(n => n).Where(g => places.Count(p => p == g.Key) != g.Count()).Select(g => g.Key).ToList();
             ctx.Assert("report: every room has its own pages or a row in the table of small rooms", lost.Count == 0, string.Join(", ", lost));
             if (small != null)
             {
@@ -156,7 +156,7 @@ namespace SoundCalcs.Harness
             string text = PdfText(pdf);
             if (text != null)
             {
-                var missing = area.Rooms.Select(r => PlanFigureBuilder.RoomDisplayName(r.Name)).Where(n => !text.Contains(n)).ToList();
+                var missing = area.Rooms.Select(r => PlanFigureBuilder.RoomDisplayName(r.Name, new ReportText(lang))).Where(n => !text.Contains(n)).ToList();
                 ctx.Assert("report: PDF text holds every room name (text is selectable)", missing.Count == 0, string.Join(", ", missing));
             }
         }

@@ -35,15 +35,7 @@ namespace SoundCalcs.Commands
                     return Result.Succeeded;
                 }
 
-                UIApplication uiApp = commandData.Application;
-
-                _window = new UI.MainWindow(uiApp);
-                // Not Process.MainWindowHandle: that is any window without an owner, and SoundCalcs would go when that one closes
-                new System.Windows.Interop.WindowInteropHelper(_window) { Owner = uiApp.MainWindowHandle };
-
-                _window.Closed += (s, e) => { _window = null; };
-                _window.Show();
-
+                Open(commandData.Application);
                 return Result.Succeeded;
             }
             catch (Exception ex)
@@ -53,6 +45,25 @@ namespace SoundCalcs.Commands
                 message = ex.Message;
                 return Result.Failed;
             }
+        }
+
+        /// <summary>Opens the window. Runs in Revit's API context, which the window's external event needs.</summary>
+        private static void Open(UIApplication uiApp)
+        {
+            UI.MainWindow window = _window = new UI.MainWindow(uiApp);
+            // Not Process.MainWindowHandle: that is any window without an owner, and SoundCalcs would go when that one closes
+            new System.Windows.Interop.WindowInteropHelper(window) { Owner = uiApp.MainWindowHandle };
+
+            window.Closed += (s, e) => { if (_window == window) _window = null; };
+            window.Reopen = () =>
+            {
+                window.Close();
+                Open(uiApp);
+                // Not from here: the settings are a dialog, which would keep Revit in this event until it closes
+                UI.MainWindow made = _window;
+                made.Dispatcher.BeginInvoke(new Action(made.ShowSettings), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            };
+            window.Show();
         }
     }
 }

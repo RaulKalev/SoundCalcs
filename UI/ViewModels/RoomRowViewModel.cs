@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 using SoundCalcs.Domain;
+using SoundCalcs.UI.Language;
 
 namespace SoundCalcs.UI.ViewModels
 {
@@ -40,7 +41,7 @@ namespace SoundCalcs.UI.ViewModels
         /// <summary>The room as the calculation sees it, with its height worked out.</summary>
         public RoomPolygon Room { get; private set; }
 
-        public string RoomName => Report.PlanFigureBuilder.RoomDisplayName(Room.Name);
+        public string RoomName => Report.PlanFigureBuilder.RoomDisplayName(Room.Name, UiText.ReportWords);
         public string FloorAreaText => Room.EffectiveAreaM2.ToString("F0", CultureInfo.InvariantCulture) + " m²";
 
         /// <summary>The height the calculation uses; typing one replaces it, clearing the cell goes back to automatic.</summary>
@@ -124,16 +125,16 @@ namespace SoundCalcs.UI.ViewModels
             {
                 string height = "Height: " + SurfaceMaterialCatalog.InSentence(CeilingSourceTip);
                 string material;
-                if (Settings.CeilingSurface.HasValue) material = "chosen for this room";
+                if (Settings.CeilingSurface.HasValue) material = UiText.T("chosen for this room");
                 else if (Room.CeilingParts != null)
-                    material = (Room.CeilingSurfaceSource == CeilingSurfaceSource.RoomFinish ? "the Revit room's ceiling finish, " : "") +
-                        string.Join(", ", Room.CeilingParts.Select(p => (string.IsNullOrEmpty(p.Name) ? "without a name" : p.Name) + ": " +
-                            (p.Surface.HasValue ? SurfaceMaterialCatalog.InSentence(SurfaceMaterialCatalog.CeilingName(p.Surface.Value)) : AsAbove) +
+                    material = (Room.CeilingSurfaceSource == CeilingSurfaceSource.RoomFinish ? UiText.T("the Revit room's ceiling finish") + ", " : "") +
+                        string.Join(", ", Room.CeilingParts.Select(p => (string.IsNullOrEmpty(p.Name) ? UiText.T("without a name") : p.Name) + ": " +
+                            UiText.T(p.Surface.HasValue ? SurfaceMaterialCatalog.InSentence(SurfaceMaterialCatalog.CeilingName(p.Surface.Value)) : AsAbove) +
                             (Room.CeilingParts.Count > 1 ? " (" + (100 * p.Share).ToString("F0", CultureInfo.InvariantCulture) + " %)" : "")));
-                else if (Settings.ModelCeiling == null) material = "not found in the model, so it is as chosen above";
+                else if (Settings.ModelCeiling == null) material = UiText.T("not found in the model, so it is as chosen above");
                 else if (!Settings.ModelCeilingCounts(Room.CeilingHeightM))
-                    material = "the model has no ceiling at this height, only the floor or roof above it, so it is as chosen above";
-                else material = string.Join(", ", Settings.ModelCeiling.Select(p => string.IsNullOrEmpty(p.Name) ? "without a name" : p.Name)) + ", as chosen above";
+                    material = UiText.T("the model has no ceiling at this height, only the floor or roof above it, so it is as chosen above");
+                else material = string.Join(", ", Settings.ModelCeiling.Select(p => string.IsNullOrEmpty(p.Name) ? UiText.T("without a name") : p.Name)) + ", " + UiText.T(AsAbove);
                 return height.TrimEnd('.') + ".\nMaterial: " + material + ".";
             }
         }
