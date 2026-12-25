@@ -74,7 +74,7 @@ Report/Pdf/        SkiaSharp painter: pages for the PDF, the dialog preview and 
 Revit/             Revit API helpers (data collector, dispatcher, compat shims)
 UI/                WPF panel (MainWindow, MainViewModel, converters, themes)
 Visualization/     The picture of a result and its painters, shared by the viewer, Revit and the report; FilledRegionRenderer places it in a view
-Assets/            Ribbon icon
+Assets/            Ribbon icons (black for the light Revit theme, white for the dark one)
 Properties/        AssemblyInfo, application settings
 ```
 
