@@ -80,6 +80,16 @@ namespace SoundCalcs.Tests
         }
 
         [Fact]
+        public void LinesDrawnElsewhere_HaveNoneOfTheWalls()
+        {
+            RoomPolygon Outline(double x) => new RoomPolygon { Vertices = new List<Vec2> { new Vec2(x, 0), new Vec2(x + 5, 0), new Vec2(x + 5, 5), new Vec2(x, 5) } };
+            WallLineGroup At(double x) => new WallLineGroup { Segments = { new WallSegment2D { Start = new Vec2(x, 0), End = new Vec2(x, 5) } } };
+            Assert.True(JobInputBuilder.HasWalls(Outline(0), new[] { At(2) }));
+            Assert.True(JobInputBuilder.HasWalls(Outline(0), new[] { At(40), At(5.3) }));    // drawn along the wall's inner face
+            Assert.False(JobInputBuilder.HasWalls(Outline(0), new[] { At(40), At(-3) }));
+        }
+
+        [Fact]
         public void Walls_SayWhereTheyCameFromAndWhichToCheck()
         {
             var walls = new[] { Wall("SS-01 150"), Wall("Betoon 200"), Wall("Kergplokk 200") };
@@ -90,6 +100,15 @@ namespace SoundCalcs.Tests
             Assert.Equal("Walls from the lines you drew", PageSummaries.Walls(walls, 1253, 14, false, "2.korrus").Title);
             Assert.Equal("Only the outline of the floor", PageSummaries.Walls(new WallLineGroup[0], 80, 1, false, "").Title);
             Assert.Equal("No walls yet", PageSummaries.Walls(null, 0, 0, false, "").Title);
+            Assert.EndsWith("80 m². Only the part inside the lines you drew counts: Clear and detect again for the whole floor.",
+                PageSummaries.Walls(walls, 80, 2, true, "2.korrus", insideLines: true).Detail);
+
+            Assert.Equal("308 walls found on 2.korrus. 14 of the 53 types need a look.", PageSummaries.WallsFound(308, 53, 14, "2.korrus"));
+            Assert.Equal("7 walls found. 1 of the 2 types needs a look.", PageSummaries.WallsFound(7, 2, 1, ""));
+            Assert.Equal("1 wall found on Level 1. Its type needs a look.", PageSummaries.WallsFound(1, 1, 1, "Level 1"));
+            Assert.Equal("7 walls found on Level 1. Their type needs a look.", PageSummaries.WallsFound(7, 1, 1, "Level 1"));
+            Assert.Equal("9 walls found on Level 1. Both types need a look.", PageSummaries.WallsFound(9, 2, 2, "Level 1"));
+            Assert.Equal("9 walls found on Level 1.", PageSummaries.WallsFound(9, 3, 0, "Level 1"));
 
             Assert.StartsWith("Its name does not say", PageSummaries.WallTypesToCheck(walls, true));
             Assert.EndsWith("The other 2 are known.", PageSummaries.WallTypesToCheck(walls, true));

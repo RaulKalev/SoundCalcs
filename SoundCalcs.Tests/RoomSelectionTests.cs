@@ -141,7 +141,7 @@ namespace SoundCalcs.Tests
             var outside = RunPreflight.Check(Input(new RoomSelection { Name = "C301", Polygon = new RoomPolygon { Vertices = Rect(30, 0, 36, 8) } }));
             var none = RunPreflight.Check(Input(null));
 
-            Assert.Contains(inside, i => i.IsOk && i.Title == "Calculating one room" && i.Detail.Contains("B201, 48 m²"));
+            Assert.Contains(inside, i => i.IsOk && i.Title == "Only one room" && i.Detail.Contains("B201, 48 m²"));
             Assert.Null(RunPreflight.BlockReason(inside));
             Assert.Contains(outside, i => i.IsBlocker && i.Title == "Selected room is outside the walls");
             Assert.DoesNotContain(none, i => i.Title.Contains("room"));

@@ -48,6 +48,7 @@ namespace SoundCalcs.CompileCheck
             MaterialDesignThemes.Wpf.PackIconKind.SpeakerMultiple,
             MaterialDesignThemes.Wpf.PackIconKind.StopCircleOutline,
             MaterialDesignThemes.Wpf.PackIconKind.SwapVertical,
+            MaterialDesignThemes.Wpf.PackIconKind.TimerSand,
             MaterialDesignThemes.Wpf.PackIconKind.TrashCanOutline,
             MaterialDesignThemes.Wpf.PackIconKind.TrayArrowDown,
             MaterialDesignThemes.Wpf.PackIconKind.TrendingDown,

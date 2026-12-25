@@ -198,7 +198,7 @@ namespace SoundCalcs.Report
             string mean = t.Mean.ToLowerInvariant();
             var cols = new List<SummaryColumn>
             {
-                new SummaryColumn { Column = new TableColumn(t.Room, 2.5f), Cell = (r, a) => PlanFigureBuilder.RoomDisplayName(r.Name) },
+                new SummaryColumn { Column = new TableColumn(t.Room, 2.35f), Cell = (r, a) => PlanFigureBuilder.RoomDisplayName(r.Name) },
                 new SummaryColumn { Column = new TableColumn(t.FloorArea, 1.05f, CellAlign.Right), Cell = (r, a) => r.AreaM2 > 0 ? r.AreaM2.ToString("0.0", Inv) : "–" },
                 new SummaryColumn { Column = new TableColumn(t.Speakers, 0.8f, CellAlign.Right), Cell = (r, a) => r.SpeakerCount.ToString(Inv) }
             };
@@ -212,7 +212,7 @@ namespace SoundCalcs.Report
             if (o.InTables(VisualizationMode.STI))
             {
                 cols.Add(new SummaryColumn { Column = new TableColumn("STI " + mean + " (min)", 1.4f, CellAlign.Right), Cell = (r, a) => F2(r[VisualizationMode.STI].Mean) + " (" + F2(r[VisualizationMode.STI].Min) + ")" });
-                cols.Add(new SummaryColumn { Column = new TableColumn(t.StiClass, 1.1f), Cell = (r, a) => t.StiCategory(r[VisualizationMode.STI].Mean) });
+                cols.Add(new SummaryColumn { Column = new TableColumn(t.StiClass, 1.45f), Cell = (r, a) => t.StiCategory(r[VisualizationMode.STI].Mean) });
             }
             if (o.InTables(VisualizationMode.C80))
                 cols.Add(new SummaryColumn { Column = new TableColumn("C80 dB " + mean, 1.0f, CellAlign.Right), Cell = (r, a) => F1(r[VisualizationMode.C80].Mean) });
@@ -326,7 +326,9 @@ namespace SoundCalcs.Report
             table.AddRow(Noise(t.BackgroundNoise + (ownNoise.Count > 0 ? " (" + t.WholeArea + ")" : ""), e.BackgroundNoiseByBand));
             foreach (RoomPolygon r in ownNoise)
                 table.AddRow(Noise(t.BackgroundNoise + ", " + PlanFigureBuilder.RoomDisplayName(r.Name), r.BackgroundNoiseByBand));
-            table.AddRow(new[] { t.Rt60 + (perRoom ? " (" + t.Entered + ")" : "") }.Concat((e.RT60ByBand ?? new double[7]).Select(v => v.ToString("0.00", Inv))).ToArray());
+            // Not where every room has an estimate of its own (in the rooms' tables): the values entered count nowhere then
+            if (!perRoom || (input.Rooms ?? new List<RoomPolygon>()).Any(r => r.RT60ByBand == null))
+                table.AddRow(new[] { t.Rt60 + (perRoom ? " (" + t.Entered + ")" : "") }.Concat((e.RT60ByBand ?? new double[7]).Select(v => v.ToString("0.00", Inv))).ToArray());
             b.Add(table);
         }
 

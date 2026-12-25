@@ -25,7 +25,7 @@ namespace SoundCalcs.UI.ViewModels
 
         /// <summary>The metres of wall, for sorting too.</summary>
         public double LengthM => _group.TotalLengthM;
-        public string LengthText => (LengthM < 10 ? $"{LengthM:F1}" : $"{LengthM:F0}") + " m";
+        public string LengthText => (LengthM < 10 ? FormattableString.Invariant($"{LengthM:F1}") : $"{LengthM:F0}") + " m";
 
         /// <summary>The wall type is a guess the user has not looked at.</summary>
         public bool NeedsCheck => _group.NeedsCheck;

@@ -234,6 +234,7 @@ namespace SoundCalcs.Report
             LegendFail = et ? "Ei vasta nõuetele" : "Does not meet the requirements";
             LegendMiss = et ? "Alla piiri" : "Below a limit";
             LegendNotAssessed = et ? "Hindamata" : "Not assessed";
+            SuggestedDots = et ? "Sinine täpp: soovitatud kõlar" : "Blue dot: suggested speaker";
             PointsEvery = et ? "Punktid iga {0:0.##} m järel" : "Points every {0:0.##} m";
         }
 
@@ -259,7 +260,7 @@ namespace SoundCalcs.Report
         public readonly string[] MethodParagraphs;
         public readonly string StiBad, StiPoor, StiFair, StiGood, StiExcellent, OutsideRooms;
         /// <summary>The plan that shows whether rooms meet the criteria, and the legends of all plans.</summary>
-        public readonly string CriteriaPicture, NeedsFormat, LegendPass, LegendAllowedMiss, LegendFail, LegendMiss, LegendNotAssessed, PointsEvery;
+        public readonly string CriteriaPicture, NeedsFormat, LegendPass, LegendAllowedMiss, LegendFail, LegendMiss, LegendNotAssessed, PointsEvery, SuggestedDots;
 
         /// <summary>IEC 60268-16 category name of an STI value.</summary>
         public string StiCategory(double sti) => StiCategoryName(Report.RoomStatisticsCalculator.StiCategory(sti));

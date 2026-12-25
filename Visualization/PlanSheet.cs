@@ -35,8 +35,16 @@ namespace SoundCalcs.Visualization
 
         static double Scale(int viewScale) => Math.Max(1, viewScale);
 
-        /// <summary>The plan at 1:<paramref name="viewScale"/>. <paramref name="speakers"/> (metres) are kept clear of text.</summary>
-        public static SheetImage Plan(PlanPicture picture, PlanDisplay display, int viewScale, IEnumerable<Vec2> speakers)
+        /// <summary>A suggested speaker's dot, as in the plan viewer.</summary>
+        static readonly SKColor Dot = new SKColor(0x1F, 0x6F, 0xEB);
+        /// <summary>3 mm across on paper, with its white edge.</summary>
+        const float DotRadius = 6;
+
+        /// <summary>
+        /// The plan at 1:<paramref name="viewScale"/>. <paramref name="speakers"/> (metres) are kept clear of text;
+        /// <paramref name="suggested"/> are drawn as dots, because the model has no symbols for them.
+        /// </summary>
+        public static SheetImage Plan(PlanPicture picture, PlanDisplay display, int viewScale, IEnumerable<Vec2> speakers, IEnumerable<Vec2> suggested = null)
         {
             if (picture.Surfaces.Count == 0) return null;
             double unitM = UnitMm / 1000 * Scale(viewScale), margin = 2 * unitM;
@@ -54,6 +62,14 @@ namespace SoundCalcs.Visualization
                 return Paint(w, h, canvas =>
                 {
                     painter.DrawSurfaces(canvas, view, display, unit, Opacity);
+                    using (var dot = new SKPaint { IsAntialias = true })
+                        foreach (Vec2 p in suggested ?? new Vec2[0])
+                        {
+                            dot.Color = SKColors.White;
+                            canvas.DrawCircle(view.At(p), DotRadius * unit, dot);
+                            dot.Color = Dot;
+                            canvas.DrawCircle(view.At(p), (DotRadius - 1) * unit, dot);
+                        }
                     painter.DrawTexts(canvas, view, display, unit, clear);
                 }, x0, y0, x1 - x0, y1 - y0);
         }

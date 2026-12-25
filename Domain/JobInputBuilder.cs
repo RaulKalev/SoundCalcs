@@ -402,6 +402,24 @@ namespace SoundCalcs.Domain
             return (rooms, receivers);
         }
 
+        /// <summary>Whether an outline drawn by hand has any of the walls in it or along it (within half a metre).</summary>
+        public static bool HasWalls(RoomPolygon outline, IEnumerable<WallLineGroup> groups)
+        {
+            const double step = 0.25, beside = 0.5, enough = 1.0;
+            double length = 0;
+            foreach (WallSegment2D wall in groups.SelectMany(g => g.Segments))
+            {
+                int n = Math.Max(1, (int)Math.Ceiling(wall.Length / step));
+                for (int i = 0; i < n; i++)
+                {
+                    Vec2 p = wall.Start + (wall.End - wall.Start) * ((i + 0.5) / n);
+                    if (outline.ContainsPoint(p) || outline.DistanceToOutline(p) <= beside) length += wall.Length / n;
+                    if (length >= enough) return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>The rooms the calculation splits the boundaries into, without receivers (for the Room page).</summary>
         public static List<RoomPolygon> BuildRooms(IEnumerable<RoomPolygon> boundaries, List<WallSegment2D> enclosingSegments) =>
             boundaries.SelectMany(b => SplitBoundary(b, enclosingSegments, out _)).ToList();
@@ -416,7 +434,7 @@ namespace SoundCalcs.Domain
             var detected = (enclosingSegments != null && enclosingSegments.Count >= 3
                     ? RoomDetector.DetectRooms(enclosingSegments, boundary.FloorElevationM, out noRoom)
                     : new List<RoomPolygon>())
-                .Where(r => r.Area >= 1.0 && boundary.ContainsPoint(VertexCentroid(r)))
+                .Where(r => r.Area >= 1.0 && r.InteriorPoints(1).Any(boundary.ContainsPoint))
                 .ToList();
             noRoom.RemoveAll(r => r.Area > 0.5 * boundary.Area);   // the boundary itself, drawn that small
             RaiseFloors(detected, enclosingSegments);
@@ -497,9 +515,6 @@ namespace SoundCalcs.Domain
             return best;
         }
 
-        private static Vec2 VertexCentroid(RoomPolygon r) =>
-            new Vec2(r.Vertices.Average(v => v.X), r.Vertices.Average(v => v.Y));
-
         private static double PointSegmentDistance(Vec2 p, Vec2 a, Vec2 b)
         {
             Vec2 ab = b - a;
@@ -529,21 +544,23 @@ namespace SoundCalcs.Domain
             double totalArea = rooms.Sum(r => r.EffectiveAreaM2);
             foreach (RoomPolygon room in rooms)
             {
+                // With the walls around a closet inside the room: they are walls, not openings
+                List<(Vec2 Start, Vec2 End)> borders = room.Borders();
+                double perimeter = borders.Sum(b => Vec2.Distance(b.Start, b.End));
                 var lines = new List<(double LengthM, double[] Absorption)>();
                 double covered = 0;
                 foreach (WallLines g in wallLines.Where(g => g.Enclosing && g.Absorption != null))
                 {
-                    var probe = new RoomPolygon { Vertices = room.Vertices.ToList() };
-                    RoomDetector.ComputeEnclosureRatios(new List<RoomPolygon> { probe }, g.Segments);
-                    if (probe.WallCoverageM <= 0) continue;
-                    lines.Add((probe.WallCoverageM, g.Absorption));
-                    covered += probe.WallCoverageM;
+                    double length = RoomDetector.CoveredLength(borders, g.Segments);
+                    if (length <= 0) continue;
+                    lines.Add((length, g.Absorption));
+                    covered += length;
                 }
 
                 double h = room.CeilingHeightM > 0.5 ? room.CeilingHeightM : defaultCeilingHeightM;
                 int people = totalArea > 0 ? (int)Math.Round(occupants * room.EffectiveAreaM2 / totalArea) : 0;
                 room.RT60ByBand = Compute.RoomAcoustics.EstimateRt60FromGeometry(
-                    room.EffectiveAreaM2, room.Perimeter, h, lines, Math.Min(covered, room.Perimeter),
+                    room.EffectiveAreaM2, perimeter, h, lines, Math.Min(covered, perimeter),
                     floorAbsorption, ceilingAbsorption, people, temperatureC, relativeHumidityPct);
             }
         }

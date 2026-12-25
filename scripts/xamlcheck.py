@@ -8,6 +8,7 @@ Catches the mistakes that would otherwise only show up as a XamlParseException i
   - Style keys applied to the wrong element type
   - event handlers and x:Name fields missing from code-behind / XamlStubs.cs
   - binding paths that are not public properties of the view models / domain types
+  - radio buttons with both a GroupName and a bound IsChecked (see below)
   - palette keys missing from the light theme or from ThemeManager's high-contrast palette
 
 Icon names (PackIcon Kind="...") are written to SoundCalcs.CompileCheck/XamlIcons.g.cs as PackIconKind
@@ -150,6 +151,14 @@ for xaml, cs in VIEWS:
     for m in re.finditer(r'\b(?:' + handler_attrs + r')="(\w+)"', text):
         if not re.search(r'void\s+' + m.group(1) + r'\s*\(', code):
             problems.append(f'{name}: event handler {m.group(1)} is missing from {rel(cs)}')
+
+    # WPF keeps group names per process and tells windows apart only while they are shown: a window that was closed
+    # and the one opened after it uncheck each other's buttons through their bindings, back and forth without end.
+    # Buttons beside each other in one panel are a group without a name.
+    for m in re.finditer(r'<RadioButton\b[^>]*>', text, re.S):
+        group = re.search(r'GroupName="([^"]*)"', m.group(0))
+        if group and re.search(r'IsChecked="\{Binding', m.group(0)):
+            problems.append(f'{name}: RadioButton in group {group.group(1)} binds IsChecked: leave out the GroupName')
 
     for n in set(re.findall(r'x:Name="(\w+)"', text)):
         if re.search(r'\b' + n + r'\b', code) and not re.search(r'\b' + n + r'\b', stubs):

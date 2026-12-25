@@ -21,6 +21,8 @@ namespace SoundCalcs.Visualization
         public List<string> Notes { get; set; } = new List<string>();
         /// <summary>Text keeps clear of them (metres).</summary>
         public List<Vec2> Speakers { get; set; } = new List<Vec2>();
+        /// <summary>Suggested speakers (metres), drawn as dots: the model has no symbols for them.</summary>
+        public List<Vec2> SuggestedSpeakers { get; set; } = new List<Vec2>();
 
         /// <summary>For filled regions, where a view hides pictures.</summary>
         public AcousticJobOutput Output { get; set; }
@@ -59,11 +61,11 @@ namespace SoundCalcs.Visualization
             bool picturesHidden = IsHidden(view, BuiltInCategory.OST_RasterImages);
             if (picturesHidden && drawing.Display == PlanDisplay.Criteria)
                 throw new InvalidOperationException(
-                    "This view hides Raster Images, so the requirements would not be visible. Use 'Draw in new view', " +
+                    "This view hides Raster Images, so the requirements would not be visible. Use 'Draw in a view of its own', " +
                     "or turn Raster Images on in Visibility/Graphics (or in the view template).");
             if (picturesHidden && IsHidden(view, BuiltInCategory.OST_DetailComponents))
                 throw new InvalidOperationException(
-                    "This view hides both Raster Images and Detail Items, so a heatmap would not be visible. Use 'Draw in new view', " +
+                    "This view hides both Raster Images and Detail Items, so a heatmap would not be visible. Use 'Draw in a view of its own', " +
                     "or turn one of them on in Visibility/Graphics (or in the view template).");
 
             Stopwatch clock = Stopwatch.StartNew();
@@ -95,7 +97,7 @@ namespace SoundCalcs.Visualization
                     tx.Commit();
                     IO.FileLogger.Log($"Heatmap drawn: {drawing.Mode}, {drawing.Display}, {drawing.Output.Results.Count} points, {created} element(s), {clock.ElapsedMilliseconds} ms");
                     return picturesHidden
-                        ? "This view hides Raster Images, so only the colours are drawn. 'Draw in new view' also shows the isolines, room names and legend"
+                        ? "This view hides Raster Images, so only the colours are drawn. 'Draw in a view of its own' also shows the isolines, room names and legend"
                         : refused ? "Revit did not accept the picture, so only the colours are drawn (details in the log)" : null;
                 }
                 catch (Exception ex)
@@ -203,7 +205,7 @@ namespace SoundCalcs.Visualization
         private static int PlacePictures(Document doc, View view, PlanDrawing drawing, double zM, XYZ legendAt)
         {
             double mToFt = UnitConversion.MetersToFeet;
-            SheetImage plan = PlanSheet.Plan(drawing.Picture, drawing.Display, view.Scale, drawing.Speakers);
+            SheetImage plan = PlanSheet.Plan(drawing.Picture, drawing.Display, view.Scale, drawing.Speakers, drawing.SuggestedSpeakers);
             var corner = new XYZ(plan.X0 * mToFt, plan.Y0 * mToFt, zM * mToFt);
             double width = plan.Width * mToFt, height = plan.Height * mToFt;
             bool placed = TryPlace(doc, view, plan, $"{ImageTypePrefix}{drawing.Mode}_{drawing.Display}", corner, BoxPlacement.BottomLeft, image =>

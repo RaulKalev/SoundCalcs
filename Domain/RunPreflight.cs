@@ -160,7 +160,7 @@ namespace SoundCalcs.Domain
                             $"{room.Name} is not on this floor. Pick the room again, or calculate the whole floor.",
                             "Model"));
                     else
-                        items.Add(Ok("Calculating one room", $"{room.Summary}. The rest of the layout still counts.", "Model"));
+                        items.Add(Ok("Only one room", $"{room.Summary}. The rest of the layout still counts.", "Model"));
                 }
             }
 
@@ -214,7 +214,7 @@ namespace SoundCalcs.Domain
                     double delta = top.First().LevelElevationM - floor;
                     PreflightItem level = Warning(
                         $"{otherLevel.Count} speaker{Plural(otherLevel.Count)} on another level",
-                        $"Level '{top.Key}' is {delta:+0.00;-0.00} m from the floor of the walls. Detect the walls in the speakers' plan.",
+                        FormattableString.Invariant($"Level '{top.Key}' is {delta:+0.00;-0.00} m from the floor of the walls. Detect the walls in the speakers' plan."),
                         "Model");
                     level.Why = "The listeners stand on the floor of the walls, so the distances to these speakers would be wrong.";
                     items.Add(level);

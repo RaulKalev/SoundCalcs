@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using SoundCalcs.Compute;
 using SoundCalcs.Domain;
 using SoundCalcs.Report;
 using Xunit;
@@ -133,9 +134,9 @@ namespace SoundCalcs.Tests
             var c = new ReportCriteria();
             Assert.Equal("The room is fine", Build(c, 0.6).Headline);
             Assert.Equal("The room needs work", Build(c, 0.3).Headline);
-            Assert.Equal("All 2 rooms are fine", Build(c, 0.6, 0.6).Headline);
+            Assert.Equal("Both rooms are fine", Build(c, 0.6, 0.6).Headline);
             Assert.True(Build(c, 0.6, 0.6).Passed);
-            Assert.Equal("All 2 rooms need work", Build(c, 0.3, 0.3).Headline);
+            Assert.Equal("Both rooms need work", Build(c, 0.3, 0.3).Headline);
             Assert.Equal("2 of 3 rooms need work", Build(c, 0.3, 0.6, 0.3).Headline);
             Assert.Equal("No room was judged", Build(c, new double?[] { null }).Headline);
         }
@@ -162,6 +163,30 @@ namespace SoundCalcs.Tests
             Assert.Null(RoomResultList.Build(null, output, new ReportCriteria()));
             Assert.Null(RoomResultList.Build(input, null, new ReportCriteria()));
             Assert.Null(RoomResultList.Build(input, new AcousticJobOutput(), new ReportCriteria()));
+        }
+
+        [Fact]
+        public void ARoomThatEchoesTooLong_SaysSo_AndWhereThatIsSet()
+        {
+            double[] Rt(double s) => Enumerable.Repeat(s, OctaveBands.Count).ToArray();
+            // Longer reverberation, less clear speech: a dry room is fine by itself, a bare one cannot be
+            Assert.InRange(STICalculator.OfReverberation(Rt(0.4)), 0.65, 0.85);
+            Assert.InRange(STICalculator.OfReverberation(Rt(3)), 0.3, 0.45);
+
+            var (input, output) = Job(0.42, 0.42, 0.6);
+            for (int k = 0; k < 3; k++) input.Rooms[k].RT60ByBand = Rt(k == 1 ? 0.4 : 3.1);
+            RoomResultList list = RoomResultList.Build(input, output, new ReportCriteria())!;
+            Assert.Equal("The room echoes for 3.1 s: softer surfaces help, more speakers do not.", list.Rows.Single(r => r.Name == "Room 1").Advice);
+            Assert.Equal("", list.Rows.Single(r => r.Name == "Room 2").Advice);      // something else is wrong there
+            Assert.Equal("", list.Rows.Single(r => r.Name == "Room 3").Advice);      // good enough as it is
+            Assert.Equal("1 room echoes too long for clear speech. That comes from what the floor and the ceiling are made of: check it on the Room page.", list.EchoLine);
+
+            // Typed values, the same for every room
+            foreach (RoomPolygon r in input.Rooms) r.RT60ByBand = null;
+            input.Environment = new EnvironmentSettings { RT60ByBand = Rt(3) };
+            list = RoomResultList.Build(input, output, new ReportCriteria())!;
+            Assert.Equal("2 rooms echo too long for clear speech. Check the reverberation time on the Room page.", list.EchoLine);
+            Assert.Equal("", Build(new ReportCriteria(), 0.6).EchoLine);
         }
 
         [Fact]

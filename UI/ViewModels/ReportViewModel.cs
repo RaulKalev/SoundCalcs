@@ -60,7 +60,7 @@ namespace SoundCalcs.UI.ViewModels
         internal void Update(RoomStatistics stats, RoomAssessment assessment, ReportText t)
         {
             ModeStatistics sti = stats[SoundCalcs.UI.ViewModels.VisualizationMode.STI];
-            Summary = $"{stats.AreaM2:F0} m² · STI {sti?.Mean ?? double.NaN:F2}";
+            Summary = FormattableString.Invariant($"{stats.AreaM2:F0} m² · STI {sti?.Mean ?? double.NaN:F2}");
             Outcome = assessment == null ? "" : CriteriaEvaluator.OutcomeText(assessment.Outcome, t);
             Passed = assessment?.Outcome == RoomOutcome.Pass;
             Failed = assessment?.Outcome == RoomOutcome.Fail;
@@ -95,7 +95,7 @@ namespace SoundCalcs.UI.ViewModels
         public string StatusText =>
             !Data.HasResults ? "Not calculated"
             : Data.Status == AreaResultStatus.Outdated ? "Out of date"
-            : "Calculated " + Data.Output.Timestamp.ToLocalTime().ToString("d MMM HH:mm", CultureInfo.CurrentCulture) + (Data.Output.Quality == CalculationQuality.Draft ? ", quick preview" : "");
+            : "Calculated " + Data.Output.Timestamp.ToLocalTime().ToString("d MMM HH:mm", CultureInfo.InvariantCulture) + (Data.Output.Quality == CalculationQuality.Draft ? ", quick preview" : "");
 
         public ObservableCollection<ReportRoomNode> Rooms { get; } = new ObservableCollection<ReportRoomNode>();
 

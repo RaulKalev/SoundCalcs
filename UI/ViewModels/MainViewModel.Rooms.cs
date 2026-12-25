@@ -83,6 +83,10 @@ namespace SoundCalcs.UI.ViewModels
 
         public string BandsText => PageSummaries.Bands(RT60_1k, Noise_1k, AutoRt60PerRoom);
 
+        public string RoomIntro => AutoRt60PerRoom
+            ? "Set what the floor and the ceiling are made of: they decide how long a room echoes, and an echo blurs speech. The rest has good starting values."
+            : "The reverberation is the one typed under Details. Automatic works it out from the floor, the ceiling and the walls.";
+
         public string ReverberationHint => AutoRt60PerRoom
             ? "Estimated for each room from its size and surfaces"
             : "The same for every room, set under Details";
@@ -270,8 +274,8 @@ namespace SoundCalcs.UI.ViewModels
             SaveSettingsCore();
             if (quiet) return;
             int read = rows.Count(r => r.Settings.ModelHeightM.HasValue), typed = rows.Count(r => r.Settings.CeilingHeightM.HasValue);
-            StatusMessage = $"Height found in the model for {read} of {rows.Count} room(s)" +
-                (typed > 0 ? $"; {typed} typed height(s) kept" : "") + ".";
+            StatusMessage = $"Height found in the model for {read} of {PageSummaries.Count(rows.Count, "room")}" +
+                (typed > 0 ? $"; {PageSummaries.Count(typed, "typed height")} kept" : "") + ".";
         }
     }
 }

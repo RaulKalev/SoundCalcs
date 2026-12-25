@@ -881,12 +881,10 @@
                     <StackPanel Orientation="Horizontal">
                         <RadioButton
                             Content="On the ceiling"
-                            GroupName="LibraryMounting"
                             IsChecked="{Binding OnCeiling, Mode=TwoWay}"
                             Style="{StaticResource Segment}" />
                         <RadioButton
                             Content="On a wall"
-                            GroupName="LibraryMounting"
                             IsChecked="{Binding OnWall, Mode=TwoWay}"
                             Style="{StaticResource Segment}" />
                     </StackPanel>

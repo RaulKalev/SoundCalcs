@@ -151,9 +151,11 @@ namespace SoundCalcs.UI.ViewModels
             {
                 Picture = picture, Display = _selectedDisplay, Title = what,
                 Notes = new List<string> { area, string.Format(text.PointsEvery, Picture.Spacing) },
+                SuggestedSpeakers = SpeakerGroups.SelectMany(g => g.GetGroup().Instances).Where(s => s.IsSuggested).Select(s => new Vec2(s.Position.X, s.Position.Y)).ToList(),
                 Speakers = SpeakerGroups.SelectMany(g => g.GetGroup().Instances).Select(s => new Vec2(s.Position.X, s.Position.Y)).ToList(),
                 Output = _lastOutput, Mode = _selectedVisualizationMode, MinSplThreshold = SplThreshold
             };
+            if (drawing.SuggestedSpeakers.Count > 0) drawing.Notes.Add(text.SuggestedDots);
             StatusMessage = "Drawing in Revit...";
 
             _dispatcher.Enqueue(uiApp =>

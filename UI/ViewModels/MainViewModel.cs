@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
@@ -509,6 +510,7 @@ namespace SoundCalcs.UI.ViewModels
                 foreach (RoomPolygon room in a.BoundaryRooms) DetectedRooms.Add(room);
                 _boundaryLineIds = a.BoundaryLineIds ?? new List<int>();
                 _wallsDetected = a.WallsDetected;
+                WallsDetails = null;
                 SetSelectedRoom(a.SelectedRoom);
                 _roomSettings = a.RoomSettings ?? new List<RoomSettings>();
                 UpdateRoomRows();
@@ -598,7 +600,7 @@ namespace SoundCalcs.UI.ViewModels
             OnPropertyChanged(nameof(CanStartLongRun));
             OnPropertyChanged(nameof(CanDeleteArea));
             if (_runAllReturnId != null) SwitchArea(_runAllReturnId, false);
-            string msg = canceled ? $"Calculation canceled after {done} area(s)." : $"Areas calculated: {done} of {_runAllTotal}.";
+            string msg = canceled ? $"Calculation canceled after {PageSummaries.Count(done, "area")}." : $"Areas calculated: {done} of {_runAllTotal}.";
             if (_runAllSkipped.Count > 0) msg += " Skipped: " + string.Join("; ", _runAllSkipped) + ".";
             StatusMessage = msg;
             if (!canceled && done > 0) RunFinished?.Invoke();
@@ -658,7 +660,7 @@ namespace SoundCalcs.UI.ViewModels
                     });
                     bool ok = ProjectModelStorage.Write(doc, json, out string error);
                     SetStatusFromRevitThread(ok
-                        ? $"{count} area(s) stored in '{doc.Title}'. Save the model (and synchronise) so others get them; results stay on this computer."
+                        ? $"{PageSummaries.Count(count, "area")} stored in '{doc.Title}'. Save the model (and synchronise) so others get them; results stay on this computer."
                         : $"The areas could not be stored: {error}.");
                 }
                 catch (Exception ex)
@@ -711,8 +713,8 @@ namespace SoundCalcs.UI.ViewModels
             stored.ProjectName = _project.ProjectName;
             ReplaceProject(stored);
             string when = DateTime.TryParse(savedUtc, null, System.Globalization.DateTimeStyles.RoundtripKind, out DateTime t)
-                ? t.ToLocalTime().ToString("d MMM yyyy HH:mm") : "";
-            OfferUndo($"{stored.Areas.Count} area(s) loaded from the model" +
+                ? t.ToLocalTime().ToString("d MMM yyyy HH:mm", CultureInfo.InvariantCulture) : "";
+            OfferUndo($"{PageSummaries.Count(stored.Areas.Count, "area")} loaded from the model" +
                 (when.Length > 0 ? $" (stored {when}{(string.IsNullOrEmpty(savedBy) ? "" : " by " + savedBy)})" : "") + ".", "Undo", () =>
             {
                 SoundCalcsProject previous = ProjectStore.Deserialize(before);
@@ -1206,15 +1208,15 @@ namespace SoundCalcs.UI.ViewModels
                         SayProblem("The lines you drew are no longer in the model. Select them again.");
                         return;
                     }
-                    parts.Add("the lines around the floor were deleted (its outline is kept; select lines again)");
+                    parts.Add("The lines around the floor were deleted from the model, their outline is kept.");
                 }
                 else
                 {
                     int lost = _boundaryLineIds.Count - found.Count;
                     if (!_wallsDetected) ModelSync.KeepWallSettings(previous, groups);
                     ApplyBoundaryLines(groups, lineZ, found, replaceWalls: !_wallsDetected);
-                    parts.Add($"{DetectedRooms[0].Area:F0} m² from {PageSummaries.Count(found.Count, "line")}" +
-                        (lost > 0 ? $", {PageSummaries.Count(lost, "deleted line")} left out" : ""));
+                    parts.Add($"{PageSummaries.Count(found.Count, "line")} around {DetectedRooms[0].Area:F0} m²" +
+                        (lost > 0 ? $", {PageSummaries.Count(lost, "deleted line")} left out" : "") + ".");
                 }
             }
 
@@ -1228,24 +1230,25 @@ namespace SoundCalcs.UI.ViewModels
                         SayProblem($"No walls found in the models{WallFloorNote()} any more. The walls are kept as they were.");
                         return;
                     }
-                    parts.Add($"no walls found{WallFloorNote()} any more (walls kept)");
+                    parts.Add($"No walls found{WallFloorNote()} any more, the walls are kept.");
                 }
                 else
                 {
                     ModelSync.KeepWallSettings(previous, groups);
                     SetWalls(groups.Select(g => new WallLineGroupViewModel(g)));
-                    parts.Add(DetectionSummary(groups));
-                    if (ApplyWallBoundary(groups)) parts.Add($"the floor is {DetectedRooms[0].Area:F0} m²");
+                    parts.Add(WallsFound(groups));
+                    ApplyWallBoundary(groups);
+                    RaiseWallTexts();
                 }
             }
 
             string roomNote = RefreshSelectedRoom(doc, wallsChangedOnly: false);
-            if (roomNote != null) parts.Add(roomNote);
+            if (roomNote != null) parts.Add(roomNote + ".");
 
             SaveSettingsCore();
             RefreshPreflight();
             ReadRoomsFromModel(quiet: true);
-            OfferUndo("Refreshed from the model: " + string.Join("; ", parts) + ". Wall types kept.", "Undo", () =>
+            OfferUndo("Refreshed. " + string.Join(" ", parts), "Undo", () =>
             {
                 SetWalls(walls);
                 DetectedRooms.Clear();
@@ -1393,14 +1396,14 @@ namespace SoundCalcs.UI.ViewModels
             FileLogger.Log($"Calculation room: '{room.Name}' ({room.Source}, id {room.ElementId}, link {room.LinkInstanceId}), " +
                 $"{room.Polygon.Area:F1} m², picked at ({point.X:F2}, {point.Y:F2})");
 
-            OfferUndo($"Calculating only in {room.Summary}" +
+            OfferUndo($"Results only for {room.Summary}" +
                 (room.Source == RoomSelectionSource.Walls ? " (found from the walls)" : "") + ".", "Undo", () =>
             {
                 if (boundaryAdded) DetectedRooms.Clear();
                 SetSelectedRoom(previous);
                 SaveSettingsCore();
                 RefreshPreflight();
-                StatusMessage = previous == null ? "Calculating the whole floor again." : $"Calculating only in {previous.Summary}.";
+                StatusMessage = previous == null ? "Results for the whole floor again." : $"Results only for {previous.Summary} again.";
             });
         }
 
@@ -1412,12 +1415,12 @@ namespace SoundCalcs.UI.ViewModels
             SetSelectedRoom(null);
             SaveSettingsCore();
             RefreshPreflight();
-            OfferUndo("Calculating the whole floor.", "Undo", () =>
+            OfferUndo("Results for the whole floor.", "Undo", () =>
             {
                 SetSelectedRoom(previous);
                 SaveSettingsCore();
                 RefreshPreflight();
-                StatusMessage = $"Calculating only in {previous.Summary}.";
+                StatusMessage = $"Results only for {previous.Summary} again.";
             });
         }
 
@@ -1431,7 +1434,7 @@ namespace SoundCalcs.UI.ViewModels
                 RoomPolygon walled = JobInputBuilder.RoomAtPoint(EnclosingSegments(), point, floorM);
                 if (walled != null)
                 {
-                    walled.Name = $"Room at {point.X:F1}, {point.Y:F1}";
+                    walled.Name = FormattableString.Invariant($"Room at {point.X:F1}, {point.Y:F1}");
                     room = new RoomSelection { Name = walled.Name, Source = RoomSelectionSource.Walls, Polygon = walled };
                 }
             }
@@ -1466,12 +1469,12 @@ namespace SoundCalcs.UI.ViewModels
             if (fresh == null)
                 fresh = FindRoomAt(doc, old.PickPoint, floorM);
             if (fresh == null)
-                return $"{old.Name} not found any more (last outline kept; pick the room again)";
+                return $"{old.Name} is not there any more, its last outline is kept: pick the room again";
 
             fresh.PickX = old.PickX;
             fresh.PickY = old.PickY;
             SetSelectedRoom(fresh);
-            return $"room {fresh.Summary}";
+            return $"Results only for {fresh.Summary}";
         }
 
         /// <summary>
@@ -1559,9 +1562,9 @@ namespace SoundCalcs.UI.ViewModels
             SpeakerSyncResult result = AddSpeakers(doc, pickedIds, out int skipped);
 
             int gone = result.MissingIds.Count - skipped;
-            string msg = $"{result.Added} speaker(s) added.";
-            if (skipped > 0) msg += $" {skipped} non-speaker element(s) ignored.";
-            if (gone > 0) msg += $" {gone} deleted speaker(s) removed.";
+            string msg = PageSummaries.Count(result.Added, "speaker") + " added.";
+            if (skipped > 0) msg += $" {PageSummaries.Count(skipped, "other element")} left out.";
+            if (gone > 0) msg += $" {PageSummaries.Count(gone, "deleted speaker")} removed.";
             msg += FamilyDataNote(result) + $" The list has {_pickedSpeakerIds.Count}.";
             StatusMessage = msg;
         }
@@ -1652,8 +1655,8 @@ namespace SoundCalcs.UI.ViewModels
         private static string FamilyDataNote(SpeakerSyncResult result)
         {
             string note = "";
-            if (result.FromLibrary > 0) note += $" {result.FromLibrary} type(s) filled in from the speaker library.";
-            if (result.FamilyUpdates > 0) note += $" {result.FamilyUpdates} type(s) updated from the family data.";
+            if (result.FromLibrary > 0) note += $" {PageSummaries.Count(result.FromLibrary, "type")} filled in from the speaker library.";
+            if (result.FamilyUpdates > 0) note += $" {PageSummaries.Count(result.FamilyUpdates, "type")} updated from the family data.";
             return note;
         }
 
@@ -1724,12 +1727,12 @@ namespace SoundCalcs.UI.ViewModels
             SaveSettingsCore();
             RefreshPreflight();
 
-            var parts = new List<string> { $"{fresh.Count} speaker(s) read", $"{result.Moved} moved" };
+            var parts = new List<string> { PageSummaries.Count(fresh.Count, "speaker") + " read", $"{result.Moved} moved" };
             if (result.Retyped > 0) parts.Add($"{result.Retyped} changed type");
             if (result.MissingIds.Count > 0) parts.Add($"{result.MissingIds.Count} deleted (removed)");
-            if (result.AimsKept > 0) parts.Add($"{result.AimsKept} aim correction(s) kept");
-            if (result.FromLibrary > 0) parts.Add($"{result.FromLibrary} type(s) filled in from the library");
-            if (result.FamilyUpdates > 0) parts.Add($"{result.FamilyUpdates} type(s) updated from the family data");
+            if (result.AimsKept > 0) parts.Add(PageSummaries.Count(result.AimsKept, "aim correction") + " kept");
+            if (result.FromLibrary > 0) parts.Add(PageSummaries.Count(result.FromLibrary, "type") + " filled in from the library");
+            if (result.FamilyUpdates > 0) parts.Add(PageSummaries.Count(result.FamilyUpdates, "type") + " updated from the family data");
             FileLogger.Log("RefreshSpeakersFromModel: " + string.Join(", ", parts) +
                 (result.MissingIds.Count > 0 ? $"; missing ids {string.Join(",", result.MissingIds)}" : ""));
 
@@ -1945,6 +1948,7 @@ namespace SoundCalcs.UI.ViewModels
         {
             OnPropertyChanged(nameof(BandsText));
             OnPropertyChanged(nameof(ReverberationHint));
+            OnPropertyChanged(nameof(RoomIntro));
             OnPropertyChanged(nameof(BandsHint));
         }
 
@@ -1995,7 +1999,7 @@ namespace SoundCalcs.UI.ViewModels
             double open = Math.Max(0, perimeter - covered);
             FileLogger.Log($"RT60 estimated (Eyring): {floorArea:F0} m² × {ceilingH:F1} m = {floorArea * ceilingH:F0} m³, " +
                 $"{open:F0} m of open boundary, {Occupants} people. 500 Hz RT60 = {rt60[2]:F2} s");
-            StatusMessage = $"Reverberation estimated: {rt60[2]:F1} s at 500 Hz, for {floorArea * ceilingH:F0} m³ and {PageSummaries.Count(Occupants, "person", "people")}.";
+            StatusMessage = FormattableString.Invariant($"Reverberation estimated: {rt60[2]:F1} s at 500 Hz, for {floorArea * ceilingH:F0} m³ and {PageSummaries.Count(Occupants, "person", "people")}.");
         }
 
         private void LoadOctaveBandSettings(AnalysisSettings s)

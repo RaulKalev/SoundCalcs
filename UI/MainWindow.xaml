@@ -599,7 +599,7 @@
                                         Foreground="{DynamicResource Status.Ok}"
                                         Kind="CheckCircle"
                                         Visibility="{Binding HasWalls, Converter={StaticResource BoolToVis}}" />
-                                    <StackPanel Style="{StaticResource SettingText}">
+                                    <StackPanel Style="{StaticResource SettingText}" ToolTip="{Binding WallsDetails}">
                                         <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding WallsSummary.Title}" />
                                         <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding WallsSummary.Detail}" TextWrapping="Wrap" />
                                     </StackPanel>
@@ -731,13 +731,11 @@
                                     <StackPanel Orientation="Horizontal">
                                         <RadioButton
                                             Content="{Binding WallsToCheckText}"
-                                            GroupName="WallsShown"
                                             IsChecked="{Binding ShowsWallsToCheck, Mode=TwoWay}"
                                             Style="{StaticResource Segment}"
                                             ToolTip="Wall types that are only a guess" />
                                         <RadioButton
                                             Content="{Binding AllWallsText}"
-                                            GroupName="WallsShown"
                                             IsChecked="{Binding ShowsAllWalls, Mode=TwoWay}"
                                             Style="{StaticResource Segment}"
                                             ToolTip="Every wall type, with doors, windows and columns" />
@@ -1329,19 +1327,16 @@
                                             <StackPanel Orientation="Horizontal">
                                                 <RadioButton
                                                     Content="Ceiling"
-                                                    GroupName="Mounting"
                                                     IsChecked="{Binding SelectedSpeakerGroup.IsCeilingMounted, Mode=TwoWay}"
                                                     Style="{StaticResource Segment}"
                                                     ToolTip="Points straight down. How wide it sounds comes from its coverage angles" />
                                                 <RadioButton
                                                     Content="Wall"
-                                                    GroupName="Mounting"
                                                     IsChecked="{Binding SelectedSpeakerGroup.IsWallMounted, Mode=TwoWay}"
                                                     Style="{StaticResource Segment}"
                                                     ToolTip="Points the way the family faces in the model. Turn it on the plan by dragging" />
                                                 <RadioButton
                                                     Content="All directions"
-                                                    GroupName="Mounting"
                                                     IsChecked="{Binding SelectedSpeakerGroup.IsAllDirections, Mode=TwoWay}"
                                                     Style="{StaticResource Segment}"
                                                     ToolTip="Sounds the same all around, without coverage angles (omnidirectional)" />
@@ -1675,7 +1670,8 @@
                         <TextBlock
                             Margin="4,0,0,0"
                             Style="{StaticResource Type.Secondary}"
-                            Text="Good starting values are filled in. Change only what you know." />
+                            Text="{Binding RoomIntro}"
+                            TextWrapping="Wrap" />
 
                         <TextBlock
                             Margin="4,14,0,8"
@@ -1692,13 +1688,11 @@
                                         <StackPanel Orientation="Horizontal">
                                             <RadioButton
                                                 Content="Automatic"
-                                                GroupName="Reverberation"
                                                 IsChecked="{Binding AutoRt60PerRoom, Mode=TwoWay}"
                                                 Style="{StaticResource Segment}"
                                                 ToolTip="Each room's reverberation time (RT60) is estimated from its own size, walls, floor, ceiling and people when the calculation runs (Eyring)" />
                                             <RadioButton
                                                 Content="Own values"
-                                                GroupName="Reverberation"
                                                 IsChecked="{Binding AutoRt60PerRoom, Mode=TwoWay, Converter={StaticResource Not}}"
                                                 Style="{StaticResource Segment}"
                                                 ToolTip="One set of reverberation times (RT60) for every room, for example measured ones" />
@@ -2486,19 +2480,16 @@
                                             <StackPanel Orientation="Horizontal">
                                                 <RadioButton
                                                     Content="All"
-                                                    GroupName="SpeakerLine"
                                                     IsChecked="{Binding FilterBoth, Mode=TwoWay}"
                                                     Style="{StaticResource Segment}"
                                                     ToolTip="Calculate with all speakers (A and B lines)" />
                                                 <RadioButton
                                                     Content="A line"
-                                                    GroupName="SpeakerLine"
                                                     IsChecked="{Binding FilterALine, Mode=TwoWay}"
                                                     Style="{StaticResource Segment}"
                                                     ToolTip="Calculate with A line speakers only" />
                                                 <RadioButton
                                                     Content="B line"
-                                                    GroupName="SpeakerLine"
                                                     IsChecked="{Binding FilterBLine, Mode=TwoWay}"
                                                     Style="{StaticResource Segment}"
                                                     ToolTip="Calculate with B line speakers only" />
@@ -2666,6 +2657,34 @@
                                                     Visibility="{Binding RoomResults.SuggestionLine, Converter={StaticResource NotEmptyToVis}}" />
                                             </StackPanel>
                                         </DockPanel>
+                                        <!--  Why, when more speakers would not help, and where that is set  -->
+                                        <StackPanel Visibility="{Binding RoomResults.EchoLine, Converter={StaticResource NotEmptyToVis}}">
+                                            <Rectangle Style="{StaticResource Hairline}" />
+                                            <DockPanel Margin="14,8,14,8">
+                                                <Button
+                                                    Margin="16,0,0,0"
+                                                    VerticalAlignment="Center"
+                                                    Click="GoToRoom_Click"
+                                                    DockPanel.Dock="Right"
+                                                    Style="{StaticResource Button.Secondary}"
+                                                    ToolTip="Open the page with the floor, the ceiling and the reverberation">
+                                                    Open Room
+                                                </Button>
+                                                <materialDesign:PackIcon
+                                                    Width="16"
+                                                    Height="16"
+                                                    Margin="6,0,16,0"
+                                                    VerticalAlignment="Center"
+                                                    DockPanel.Dock="Left"
+                                                    Foreground="{DynamicResource Status.Warning}"
+                                                    Kind="AlertCircle" />
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    Style="{StaticResource Type.Secondary}"
+                                                    Text="{Binding RoomResults.EchoLine}"
+                                                    TextWrapping="Wrap" />
+                                            </DockPanel>
+                                        </StackPanel>
                                         <ItemsControl AutomationProperties.Name="Rooms" ItemsSource="{Binding RoomResults.Rows}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
@@ -2709,6 +2728,10 @@
                                                                     Style="{StaticResource Type.RowHint}"
                                                                     Text="{Binding Values}"
                                                                     Visibility="{Binding Values, Converter={StaticResource NotEmptyToVis}}" />
+                                                                <TextBlock
+                                                                    Style="{StaticResource Type.RowHint}"
+                                                                    Text="{Binding Advice}"
+                                                                    Visibility="{Binding Advice, Converter={StaticResource NotEmptyToVis}}" />
                                                                 <TextBlock
                                                                     Style="{StaticResource Type.RowHint}"
                                                                     Text="{Binding Suggestion}"
@@ -2849,7 +2872,7 @@
                                             <DockPanel Style="{StaticResource SettingRow}">
                                                 <Button
                                                     VerticalAlignment="Center"
-                                                    AutomationProperties.Name="Draw in new view"
+                                                    AutomationProperties.Name="Draw in a view of its own"
                                                     Click="VisualizeInOwnView_Click"
                                                     DockPanel.Dock="Right"
                                                     Style="{StaticResource Button.Secondary}"
@@ -2943,19 +2966,16 @@
                                                         <StackPanel Orientation="Horizontal">
                                                             <RadioButton
                                                                 Content="This area"
-                                                                GroupName="PlanView"
                                                                 IsChecked="{Binding ShowThisArea, Mode=TwoWay}"
                                                                 Style="{StaticResource Segment}"
                                                                 ToolTip="This area's heatmap on its own" />
                                                             <RadioButton
                                                                 Content="Side by side"
-                                                                GroupName="PlanView"
                                                                 IsChecked="{Binding ShowSideBySide, Mode=TwoWay}"
                                                                 Style="{StaticResource Segment}"
                                                                 ToolTip="Both heatmaps in the same colour range" />
                                                             <RadioButton
                                                                 Content="Difference"
-                                                                GroupName="PlanView"
                                                                 IsChecked="{Binding ShowDifference, Mode=TwoWay}"
                                                                 IsEnabled="{Binding CanShowDifference}"
                                                                 Style="{StaticResource Segment}"
@@ -3427,5 +3447,41 @@
                 </StackPanel>
             </DockPanel>
         </Grid>
+
+        <!--  Over the whole window while Revit reads the model: nothing moves until it is done, so say so first  -->
+        <Border
+            x:Name="BusyCover"
+            Grid.ColumnSpan="2"
+            Background="{DynamicResource Scrim}"
+            Visibility="Collapsed">
+            <Border
+                MaxWidth="420"
+                Padding="24,18"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Style="{StaticResource Floating}">
+                <DockPanel>
+                    <materialDesign:PackIcon
+                        Width="24"
+                        Height="24"
+                        Margin="0,0,16,0"
+                        VerticalAlignment="Center"
+                        DockPanel.Dock="Left"
+                        Foreground="{DynamicResource Accent.Text}"
+                        Kind="TimerSand" />
+                    <StackPanel>
+                        <TextBlock
+                            x:Name="BusyText"
+                            AutomationProperties.LiveSetting="Assertive"
+                            Style="{StaticResource Type.Section}"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            x:Name="BusyHint"
+                            Style="{StaticResource Type.RowHint}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </Border>
     </Grid>
 </Window>

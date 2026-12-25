@@ -1291,7 +1291,7 @@ namespace SoundCalcs.Harness
                         Speakers = new List<SpeakerInstance> { new SpeakerInstance { Position = new Vec3(5, 4, 3) } },
                         IncludedSpeakers = new List<SpeakerInstance> { new SpeakerInstance { Position = new Vec3(5, 4, 3) } }
                     });
-                    ctx.Assert("the Run checklist says one room is calculated", pre.Any(i => i.IsOk && i.Title == "Calculating one room"),
+                    ctx.Assert("the Run checklist says one room is calculated", pre.Any(i => i.IsOk && i.Title == "Only one room"),
                         string.Join("; ", pre.Select(i => i.Title)));
                 }
             };

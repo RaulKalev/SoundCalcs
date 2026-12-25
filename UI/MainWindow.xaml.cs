@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using Autodesk.Revit.UI;
 using SoundCalcs.UI.Shortcuts;
 using SoundCalcs.UI.ViewModels;
@@ -104,8 +105,12 @@ namespace SoundCalcs.UI
         {
             // The new page slides in from the direction of travel in the sidebar: moving down the list it rises
             // from below, moving up it comes down from above (Motion falls back to a fade with reduced motion).
+            // It starts at its top: what is asked or answered first is there.
             if (page != _page)
+            {
                 Motion.SetFromY(PageElement(page), page > _page ? 8.0 : -8.0);
+                PageElement(page).ScrollToTop();
+            }
             if (page == SoundCalcsPage.Run) _vm?.RefreshPreflight();
             if (page == SoundCalcsPage.Model) _vm?.RefreshWallRows();
 
@@ -144,7 +149,7 @@ namespace SoundCalcs.UI
             }
         }
 
-        private FrameworkElement PageElement(SoundCalcsPage page)
+        private ScrollViewer PageElement(SoundCalcsPage page)
         {
             switch (page)
             {
@@ -181,6 +186,8 @@ namespace SoundCalcs.UI
 
         private void GoToRun_Click(object sender, RoutedEventArgs e) => ShowPage(SoundCalcsPage.Run);
 
+        private void GoToRoom_Click(object sender, RoutedEventArgs e) => ShowPage(SoundCalcsPage.Room);
+
         private void Next_Click(object sender, RoutedEventArgs e) => ShowPage(_page + 1);
 
         // A checklist item's button: reads the ceiling heights, or goes to the page that fixes it and for a speaker type without data on to the library.
@@ -192,7 +199,7 @@ namespace SoundCalcs.UI
         private void Fix(SoundCalcs.Domain.PreflightItem item)
         {
             if (!Enum.TryParse(item.FixPage, out SoundCalcsPage page)) return;
-            if (item.ReadsCeilings) { _vm.ReadRoomsFromModel(); return; }   // no need to leave the page for it
+            if (item.ReadsCeilings) { ReadCeilings(); return; }   // no need to leave the page for it
             ShowPage(page);
             if (item.SpeakerTypeKey != null && _vm.SelectSpeakerType(item.SpeakerTypeKey) is SpeakerGroupViewModel type) OpenLibrary(type);
         }
@@ -391,7 +398,7 @@ namespace SoundCalcs.UI
 
         private void AutoDetectWalls_Click(object sender, RoutedEventArgs e)
         {
-            WithWaitCursor(_vm.AutoDetectWalls);
+            WhileBusy("Reading the walls from the model", "The first time can take a minute. Revit waits meanwhile.", _vm.AutoDetectWalls);
         }
 
         private void ClearWalls_Click(object sender, RoutedEventArgs e)
@@ -401,15 +408,65 @@ namespace SoundCalcs.UI
 
         private void RefreshLayout_Click(object sender, RoutedEventArgs e)
         {
-            WithWaitCursor(_vm.RefreshLayoutFromModel);
+            WhileBusy("Reading the walls again", "The first time can take a minute. Revit waits meanwhile.", _vm.RefreshLayoutFromModel);
         }
 
-        // Reading several large models takes a few seconds, and Revit waits meanwhile
-        private static void WithWaitCursor(Action work)
+        /// <summary>
+        /// Work in the model that can take long. It runs on the thread that draws this window, so what is going on is said
+        /// and drawn before it starts.
+        /// </summary>
+        private void WhileBusy(string what, string hint, Action work)
         {
+            if (_busy) return;   // the wait below lets keys through
+            _busy = true;
+            BusyText.Text = what;
+            BusyHint.Text = hint;
+            BusyCover.Visibility = Visibility.Visible;
             Mouse.OverrideCursor = Cursors.Wait;
-            try { work(); }
-            finally { Mouse.OverrideCursor = null; }
+            try
+            {
+                WaitUntilDrawn();
+                work();
+            }
+            finally
+            {
+                BusyCover.Visibility = Visibility.Collapsed;
+                Mouse.OverrideCursor = null;
+                _busy = false;
+            }
+        }
+
+        private bool _busy;
+
+        /// <summary>
+        /// Returns once what was just changed is on the screen. An empty Dispatcher.Invoke is not enough: while something
+        /// is animated, such as the button under the mouse, WPF puts the next frame off and the invoke comes back first.
+        /// </summary>
+        private static void WaitUntilDrawn()
+        {
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            var limit = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Send)
+                { Interval = TimeSpan.FromMilliseconds(300) };
+            limit.Tick += (s, e) => frame.Continue = false;
+            TimeSpan last = TimeSpan.MinValue;
+            int frames = 0;
+            EventHandler rendering = (s, e) =>
+            {
+                TimeSpan time = ((RenderingEventArgs)e).RenderingTime;   // can be raised more than once for a frame
+                if (time != last && ++frames > 2) frame.Continue = false;
+                last = time;
+            };
+            CompositionTarget.Rendering += rendering;
+            limit.Start();
+            try
+            {
+                System.Windows.Threading.Dispatcher.PushFrame(frame);
+            }
+            finally
+            {
+                limit.Stop();
+                CompositionTarget.Rendering -= rendering;
+            }
         }
 
         private void StoreAreasInModel_Click(object sender, RoutedEventArgs e) => _vm.StoreAreasInModel();
@@ -510,8 +567,10 @@ namespace SoundCalcs.UI
 
         private void ReadRooms_Click(object sender, RoutedEventArgs e)
         {
-            _vm.ReadRoomsFromModel();
+            ReadCeilings();
         }
+
+        private void ReadCeilings() => WhileBusy("Reading the ceiling heights", "Revit waits meanwhile.", () => _vm.ReadRoomsFromModel());
 
         // ============ Run page ============
 

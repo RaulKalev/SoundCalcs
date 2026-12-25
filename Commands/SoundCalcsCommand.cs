@@ -38,8 +38,8 @@ namespace SoundCalcs.Commands
                 UIApplication uiApp = commandData.Application;
 
                 _window = new UI.MainWindow(uiApp);
-                IntPtr owner = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
-                new System.Windows.Interop.WindowInteropHelper(_window) { Owner = owner };
+                // Not Process.MainWindowHandle: that is any window without an owner, and SoundCalcs would go when that one closes
+                new System.Windows.Interop.WindowInteropHelper(_window) { Owner = uiApp.MainWindowHandle };
 
                 _window.Closed += (s, e) => { _window = null; };
                 _window.Show();
@@ -48,6 +48,8 @@ namespace SoundCalcs.Commands
             }
             catch (Exception ex)
             {
+                IO.FileLogger.Log($"The window could not be opened: {ex}");
+                _window = null;
                 message = ex.Message;
                 return Result.Failed;
             }
