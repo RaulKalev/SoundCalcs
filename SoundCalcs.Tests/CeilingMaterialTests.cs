@@ -160,6 +160,27 @@ namespace SoundCalcs.Tests
             Assert.Equal(name, CeilingMaterialEstimator.CleanName(CeilingMaterialEstimator.NameInIfc(typeName, ifcName)));
 
         [Fact]
+        public void AShaftBesideTheRoomsMiddleDoesNotMakeItAHall()
+        {
+            // As on a real floor: tiles at 4.39 m over the middle, and along the walls more than half of the room is open up to 30 m
+            var room = new RoomPolygon { Vertices = new List<Vec2> { new Vec2(0, 0), new Vec2(8, 0), new Vec2(8, 5), new Vec2(0, 5) } };
+            bool Middle(Vec2 p) => p.X > 1.2 && p.X < 6.8 && p.Y > 0.9 && p.Y < 4.1;
+            CeilingHit Met(Vec2 p) => Middle(p) ? At(4.39, true, "Ecophon Focus") : At(30.04, false, "Generic 350mm");
+
+            Assert.True(room.EvenPoints(36).Count(Middle) < 18);
+            var info = new ModelRoomInfo();
+            info.LookUp(room, p => new[] { Met(p) });
+            Assert.Equal(36, info.RayCount);
+            Assert.Equal((4.39, CeilingHeightSource.ModelCeiling), info.Height());
+            Assert.Equal("Ecophon Focus", info.Ceiling(false).Value.Parts.Single().Name);
+
+            // The few rays met a ceiling, the many none: then the few tell the material too
+            int cast = 0;
+            info.LookUp(room, p => new[] { ++cast <= 5 ? At(2.7, true, "Kipslagi") : At(30, false, "Generic 350mm") });
+            Assert.Equal((2.7, "Kipslagi"), (info.Height().Value.HeightM, info.Ceiling(false).Value.Parts.Single().Name));
+        }
+
+        [Fact]
         public void OneKindOfCeilingNeedsFewRays()
         {
             int cast = 0;
