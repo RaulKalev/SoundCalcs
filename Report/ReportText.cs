@@ -51,7 +51,7 @@ namespace SoundCalcs.Report
             Result = et ? "Tulemus" : "Result";
             Pass = et ? "Vastab" : "Pass";
             Fail = et ? "Ei vasta" : "Fail";
-            NotAssessed = et ? "Ei hinnatud" : "Not assessed";
+            NotAssessed = et ? "Hindamata" : "Not assessed";     // one word: two would double each row of the summary
             NoCriteria = et ? "Nõudeid pole" : "No requirements";
             StiClass = et ? "STI klass" : "STI class";
             Rt60At500 = et ? "T60 500 Hz" : "RT60 500 Hz";
@@ -70,6 +70,8 @@ namespace SoundCalcs.Report
             QualityFull = et ? "Täielik" : "Full";
             Receivers = et ? "Arvutuspunkte" : "Receiver points";
             RoomsCount = et ? "Ruume" : "Rooms";
+            CoverRooms = et ? "{0} ruumi" : "{0} rooms";
+            CoverRoom = et ? "1 ruum" : "1 room";
             SpeakerLine = et ? "Kõlariliin" : "Speaker line";
             LineBoth = et ? "Mõlemad (A ja B)" : "Both (A and B)";
             Outdated = et
@@ -258,7 +260,7 @@ namespace SoundCalcs.Report
             CheckedBy, Revision, Date, Description, Model, AreasInReport, CoverNote;
         public readonly string Summary, SummaryIntro, Area, Room, FloorArea, Volume, Speakers, Points, Mean, Min, Max, Spread,
             P10, P90, Result, Pass, Fail, NotAssessed, NoCriteria, StiClass, Rt60At500, AreaSummaryLine, AreaSummaryLineOne;
-        public readonly string AreaHeading, Level, Calculated, Quality, QualityDraft, QualityFull, Receivers, RoomsCount,
+        public readonly string AreaHeading, Level, Calculated, Quality, QualityDraft, QualityFull, Receivers, RoomsCount, CoverRooms, CoverRoom,
             SpeakerLine, LineBoth, Outdated, NotCalculated, Notes, PlanCaption;
         public readonly string Inputs, GridSpacing, ReceiverHeight, BoundaryOffset, Temperature, Humidity, Occupants, FloorFinish,
             CeilingFinish, Rt60Mode, Rt60PerRoom, Rt60Global, SpeechSpectrum, SpeechMale, RoomShapeModel, On, Off,
@@ -338,24 +340,19 @@ namespace SoundCalcs.Report
             return CeilingName(surface) + (used >= rooms ? "" : et ? $" ({used} ruumis {rooms}-st, teistel oma)" : $" (in {used} of {rooms} rooms, the others have their own)");
         }
 
-        public string CeilingName(WallAbsorptionPreset surface)
+        public string CeilingName(WallAbsorptionPreset surface) => Name(SurfaceMaterialCatalog.CeilingName(surface));
+
+        /// <summary>
+        /// What the program itself calls something (a wall type, a surface, a response, a data sheet), with the same Estonian word as
+        /// in the window. Not for names from the model or the user.
+        /// </summary>
+        public string Name(string english) => Language == ReportLanguage.Estonian ? UI.Language.UiText.Estonian(english) : english;
+
+        /// <summary>"Family : Type" of a speaker. The family is the model's, except for a speaker suggested from the library.</summary>
+        public string SpeakerType(string name)
         {
-            if (Language == ReportLanguage.Estonian)
-                switch (surface)
-                {
-                    case WallAbsorptionPreset.Drywall: return "Kipsplaat";
-                    case WallAbsorptionPreset.PerforatedGypsum: return "Perforeeritud kipsplaat";
-                    case WallAbsorptionPreset.Concrete: return "Betoon või krohv";
-                    case WallAbsorptionPreset.AcousticTile: return "Akustiline ripplagi";
-                    case WallAbsorptionPreset.MineralWoolTile: return "Akustiline ripplagi (A-klass)";
-                    case WallAbsorptionPreset.AcousticPanel: return "Akustikapaneelid";
-                    case WallAbsorptionPreset.WoodWool: return "TEP-plaat";
-                    case WallAbsorptionPreset.WoodWoolOnMineralWool: return "TEP-plaat mineraalvillal";
-                    case WallAbsorptionPreset.Wood: return "Puit";
-                    case WallAbsorptionPreset.WoodSlats: return "Puitliistud mineraalvilla ees";
-                    case WallAbsorptionPreset.Glass: return "Klaas";
-                }
-            return SurfaceMaterialCatalog.CeilingName(surface);
+            const string library = SpeakerLibrary.FamilyName + " : ";
+            return name.StartsWith(library, System.StringComparison.Ordinal) ? Name(SpeakerLibrary.FamilyName) + name.Substring(library.Length - 3) : name;
         }
 
         /// <summary>Name of a quantity with its unit, e.g. "SPL (dBA)".</summary>

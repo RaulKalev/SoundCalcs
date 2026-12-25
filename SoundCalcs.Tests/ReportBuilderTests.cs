@@ -150,9 +150,9 @@ namespace SoundCalcs.Tests
         }
 
         [Theory]
-        [InlineData(ReportLanguage.English, "Speaker data", "values changed in the project")]
-        [InlineData(ReportLanguage.Estonian, "Kõlarite andmed", "väärtusi on projektis muudetud")]
-        public void SpeakerData_NamesProductAndSource(ReportLanguage language, string caption, string changed)
+        [InlineData(ReportLanguage.English, "Speaker data", "Bosch data sheet V9, 15 March 2017", "values changed in the project")]
+        [InlineData(ReportLanguage.Estonian, "Kõlarite andmed", "Bosch, andmeleht V9, 15. märts 2017", "väärtusi on projektis muudetud")]
+        public void SpeakerData_NamesProductAndSource(ReportLanguage language, string caption, string source, string changed)
         {
             ReportAreaData area = Area("1");
             ReportRequest request = Request(area);
@@ -165,9 +165,45 @@ namespace SoundCalcs.Tests
             area.Input.Sources[0].Profile = m;
             List<string> row = Data().Rows.Single().Cells.ToList();
             Assert.Equal("Bosch LBC3086/41", row[1]);
-            Assert.Equal("Bosch data sheet V9, 15 March 2017", row[2]);
+            Assert.Equal(source, row[2]);
             m.SensitivityDb = 90;
             Assert.Equal($"Bosch LBC3086/41 ({changed})", Data().Rows.Single().Cells[1]);
+        }
+
+        [Fact]
+        public void TheProgramsOwnNames_AreInTheReportsLanguage()
+        {
+            ReportAreaData area = Area("1");
+            area.WallGroups = new List<WallLineGroup>
+            {
+                new WallLineGroup { LineStyleName = "Glass wall", WallType = WallTypeCatalog.All.First(w => w.DisplayName.StartsWith("200mm Concrete")) }
+            };
+            area.Input.Sources[0].TypeName = "Speaker library : Glass 5";
+            ReportRequest request = Request(area);
+            request.Options.IncludeCover = true;
+            (List<string> Cells, string Cover) Texts(ReportLanguage language)
+            {
+                request.Options.Language = language;
+                List<ReportBlock> blocks = ReportBuilder.Build(request).Document.Blocks;
+                return (blocks.OfType<TableBlock>().SelectMany(b => b.Rows).SelectMany(r => r.Cells).Concat(blocks.OfType<KeyValueBlock>().SelectMany(b => b.Items).Select(i => i.Value)).ToList(),
+                    blocks.OfType<CoverBlock>().Single().ListItems.Single());
+            }
+
+            var (english, cover) = Texts(ReportLanguage.English);
+            Assert.Equal("Area 1 – 2 rooms", cover);
+            foreach (string name in new[] { "200mm Concrete — STC 55", "Concrete", "Hard floor (concrete / tile / vinyl)", "Speaker library : Glass 5", "Flat" }) Assert.Contains(name, english);
+
+            // Names from the model and the library stay as they are
+            var (estonian, kaas) = Texts(ReportLanguage.Estonian);
+            Assert.Equal("Area 1 – 2 ruumi", kaas);
+            foreach (string name in new[] { "Glass wall", "Betoon 200 mm — STC 55", "Betoon", "Kõva (betoon / plaat / PVC)", "Kõlarite kogu : Glass 5", "Ühtlane" }) Assert.Contains(name, estonian);
+            Assert.DoesNotContain(estonian, c => c.Contains("Concrete") || c.Contains("Speaker library"));
+
+            // Every wall type, surface, floor, ceiling and response there is
+            var t = new ReportText(ReportLanguage.Estonian);
+            IEnumerable<string> all = WallTypeCatalog.All.Select(w => w.DisplayName).Concat(WallTypeCatalog.All.Select(w => HeatmapMath.WallSurfaceLabel(w.Surface)))
+                .Concat(SurfaceMaterialCatalog.FloorOptions.Concat(SurfaceMaterialCatalog.CeilingOptions).Select(o => o.DisplayName)).Concat(SpeakerResponsePresets.Names);
+            Assert.Empty(all.Where(n => t.Name(n) == n));
         }
 
         [Fact]

@@ -502,32 +502,71 @@ namespace SoundCalcs.Report.Pdf
         // ------------------------------------------------------------------ tables
 
         /// <summary>
-        /// Column widths by weight, widened where a header word would not fit (so headers wrap between words only);
-        /// the extra width comes from the columns that have room to spare.
+        /// Column widths by weight, widened where a word would not fit, so that headers and cells wrap between words only, and then
+        /// where a cell would take a second line. The extra width comes from the columns with room to spare: from what is empty beside
+        /// their longest text and, for a word, from their own lines too. Where the words of the cells do not all fit (long names
+        /// without spaces), only the headers' count.
         /// </summary>
         float[] ColumnWidths(TableBlock t)
         {
             float total = t.Columns.Sum(c => Math.Max(0.01f, c.Weight));
             float[] w = t.Columns.Select(c => ContentW * Math.Max(0.01f, c.Weight) / total).ToArray();
-            float[] min;
+            float[] header, word, line;
             using (SKPaint p = Text(_bold, 8.6f * t.TextScale, Ink))
-                min = t.Columns.Select(c => (c.Header ?? "").Split(' ').Select(word => p.MeasureText(word)).DefaultIfEmpty(0).Max() + 2 * CellPadX + 1).ToArray();
-            for (int pass = 0; pass < 4; pass++)
-            {
-                float need = 0, spare = 0;
-                for (int i = 0; i < w.Length; i++)
-                {
-                    if (w[i] < min[i]) need += min[i] - w[i];
-                    else spare += w[i] - min[i];
-                }
-                if (need <= 0.01f || spare <= 0.01f) break;
-                float k = Math.Min(1f, need / spare);
-                for (int i = 0; i < w.Length; i++)
-                    w[i] = w[i] < min[i] ? min[i] : w[i] - (w[i] - min[i]) * k;
-            }
+                header = t.Columns.Select(c => WidestWord(c.Header, p)).ToArray();
+            word = (float[])header.Clone();
+            line = (float[])header.Clone();
+            using (SKPaint regular = Text(_regular, TableTextSize(t), Ink))
+            using (SKPaint bold = Text(_bold, TableTextSize(t), Ink))
+                foreach (TableRow row in t.Rows.Where(r => !r.IsGroup))
+                    for (int i = 0; i < Math.Min(w.Length, row.Cells.Length); i++)
+                    {
+                        if (string.IsNullOrEmpty(row.Cells[i])) continue;
+                        SKPaint p = IsBold(row, i) ? bold : regular;
+                        word[i] = Math.Max(word[i], WidestWord(row.Cells[i], p));
+                        line[i] = Math.Max(line[i], p.MeasureText(row.Cells[i]) + CellMargins);
+                    }
+            if (word.Sum() > ContentW) word = header;
+            line = line.Zip(word, Math.Max).ToArray();
+            Widen(w, word, line);
+            Widen(w, word, word);
+            Widen(w, line, line);
             return w;
         }
 
+        /// <summary>Widens the columns narrower than <paramref name="need"/> with what the others have above <paramref name="keep"/>.</summary>
+        static void Widen(float[] w, float[] need, float[] keep)
+        {
+            float missing = 0, spare = 0;
+            for (int i = 0; i < w.Length; i++)
+            {
+                missing += Math.Max(0, need[i] - w[i]);
+                spare += Math.Max(0, w[i] - keep[i]);
+            }
+            float moved = Math.Min(missing, spare);
+            if (moved <= 0.01f) return;
+            for (int i = 0; i < w.Length; i++)
+                w[i] += Math.Max(0, need[i] - w[i]) * moved / missing - Math.Max(0, w[i] - keep[i]) * moved / spare;
+        }
+
+        /// <summary>The words of a table that are wider than their column and are therefore split (for the checks).</summary>
+        public List<string> SplitWords(TableBlock t)
+        {
+            float[] w = ColumnWidths(t);
+            using (SKPaint header = Text(_bold, 8.6f * t.TextScale, Ink))
+            using (SKPaint regular = Text(_regular, TableTextSize(t), Ink))
+            using (SKPaint bold = Text(_bold, TableTextSize(t), Ink))
+                return t.Columns.Where((c, i) => WidestWord(c.Header, header) > w[i] + 1).Select(c => c.Header)
+                    .Concat(t.Rows.Where(r => !r.IsGroup).SelectMany(r => r.Cells.Take(w.Length).Where((c, i) => WidestWord(c, IsBold(r, i) ? bold : regular) > w[i] + 1))).ToList();
+        }
+
+        static float WidestWord(string text, SKPaint p) =>
+            (text ?? "").Split(' ', '\n').Select(word => p.MeasureText(word)).Max() + CellMargins;
+
+        static bool IsBold(TableRow row, int column) =>
+            row.Bold || (row.Status != null && column < row.Status.Length && (row.Status[column] == CellStatus.Pass || row.Status[column] == CellStatus.Fail));
+
+        const float CellMargins = 2 * CellPadX + 1;
         const float CellPadX = 4f, CellPadY = 3f;
 
         float TableHeaderHeight(TableBlock t)
@@ -554,8 +593,7 @@ namespace SoundCalcs.Report.Pdf
                 for (int i = 0; i < t.Columns.Count; i++)
                 {
                     string text = i < row.Cells.Length ? row.Cells[i] ?? "" : "";
-                    bool isBold = row.Bold || (row.Status != null && i < row.Status.Length && (row.Status[i] == CellStatus.Pass || row.Status[i] == CellStatus.Fail));
-                    lines[i] = Wrap(text, isBold ? bold : regular, w[i] - 2 * CellPadX);
+                    lines[i] = Wrap(text, IsBold(row, i) ? bold : regular, w[i] - 2 * CellPadX);
                 }
             height = lines.Max(l => Math.Max(1, l.Count)) * TableTextSize(t) * 1.3f + 2 * CellPadY;
             return lines;

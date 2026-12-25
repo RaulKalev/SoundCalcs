@@ -141,6 +141,8 @@ namespace SoundCalcs.Harness
                     $"{headings.Count(h => !painter.AnchorPages.ContainsKey(h.Anchor))} missing");
                 var order = headings.Select(h => painter.AnchorPages[h.Anchor]).ToList();
                 ctx.Assert("report: headings appear in order", order.Zip(order.Skip(1), (a, b) => a <= b).All(x => x), string.Join(",", order));
+                List<string> split = doc.Blocks.OfType<TableBlock>().SelectMany(painter.SplitWords).Distinct().ToList();
+                ctx.Assert("report: no table splits a word", split.Count == 0, string.Join(", ", split.Take(5)));
                 List<string> alone = HeadingsAlone(doc, painter);
                 ctx.Assert("report: no heading stays alone at the foot of a page", alone.Count == 0, string.Join(", ", alone));
                 for (int i = 0; i < painter.PageCount; i++)

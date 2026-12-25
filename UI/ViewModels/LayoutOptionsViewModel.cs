@@ -81,7 +81,7 @@ namespace SoundCalcs.UI.ViewModels
         /// <summary>Rooms under this size (shafts, cupboards) are not ticked by themselves.</summary>
         public const double SmallRoomM2 = 4;
 
-        public const string LibraryFamily = "Speaker library";
+        public const string LibraryFamily = SpeakerLibrary.FamilyName;
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         private readonly Action _criteriaChanged;

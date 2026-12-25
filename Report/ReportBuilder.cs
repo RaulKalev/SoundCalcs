@@ -184,7 +184,7 @@ namespace SoundCalcs.Report
             F(t.Date, req.Date.ToString("yyyy-MM-dd", Inv));
             F(t.Model, req.ModelName);
             foreach (AreaAnalysis a in areas)
-                cover.ListItems.Add(a.Area.AreaName + " – " + a.Rooms.Count.ToString(Inv) + " " + t.RoomsCount.ToLowerInvariant());
+                cover.ListItems.Add(a.Area.AreaName + " – " + (a.Rooms.Count == 1 ? t.CoverRoom : string.Format(Inv, t.CoverRooms, a.Rooms.Count)));
             b.Add(cover);
         }
 
@@ -323,7 +323,7 @@ namespace SoundCalcs.Report
             KV(t.Temperature, e.TemperatureC.ToString("0.#", Inv) + " °C");
             KV(t.Humidity, e.RelativeHumidityPct.ToString("0", Inv) + " %");
             KV(t.Occupants, s != null ? s.Occupants.ToString(Inv) : "–");
-            KV(t.FloorFinish, SurfaceMaterialCatalog.Find(SurfaceMaterialCatalog.FloorOptions, e.FloorSurface)?.DisplayName ?? e.FloorSurface.ToString());
+            KV(t.FloorFinish, t.Name(SurfaceMaterialCatalog.Find(SurfaceMaterialCatalog.FloorOptions, e.FloorSurface).DisplayName));
             KV(t.CeilingFinish, t.AreaCeiling(e.CeilingSurface, rooms.Count(r => r.CeilingParts == null || r.CeilingParts.Any(p => p.Surface == null)), rooms.Count));
             bool perRoom = s?.AutoRt60PerRoom ?? rooms.Any(r => r.RT60ByBand != null);
             KV(t.Rt60Mode, perRoom ? t.Rt60PerRoom : t.Rt60Global);
@@ -368,8 +368,8 @@ namespace SoundCalcs.Report
             {
                 WallTypeInfo wt = g.WallType ?? WallTypeCatalog.Default;
                 table.AddRow(g.LineStyleName + (g.IsObstacle ? " (" + t.Obstacle + ")" : ""),
-                    g.HasOwnInsulation ? t.OwnInsulation : wt.DisplayName, g.RatingText,
-                    HeatmapMath.WallSurfaceLabel(wt.Surface), g.HeightM > 0 ? g.HeightM.ToString("0.0#", Inv) + " m" : t.FullHeight,
+                    g.HasOwnInsulation ? t.OwnInsulation : t.Name(wt.DisplayName), g.RatingText,
+                    t.Name(HeatmapMath.WallSurfaceLabel(wt.Surface)), g.HeightM > 0 ? g.HeightM.ToString("0.0#", Inv) + " m" : t.FullHeight,
                     g.SegmentCount.ToString(Inv), g.TotalLengthM.ToString("0.0", Inv) + " m");
             }
             b.Add(table);
@@ -379,7 +379,7 @@ namespace SoundCalcs.Report
             bands.Columns.Add(new TableColumn(t.Band, 3.4f));
             foreach (string l in OctaveBands.Labels) bands.Columns.Add(new TableColumn(l + " Hz", 1f, CellAlign.Right));
             foreach (var row in area.WallGroups.Where(g => g.Rating > 0)
-                .Select(g => (Name: g.HasOwnInsulation ? g.LineStyleName + " (" + t.OwnInsulation + ")" : g.WallType.DisplayName, R: g.EffectiveInsulation))
+                .Select(g => (Name: g.HasOwnInsulation ? g.LineStyleName + " (" + t.OwnInsulation + ")" : t.Name(g.WallType.DisplayName), R: g.EffectiveInsulation))
                 .GroupBy(x => x.Name).Select(x => x.First()))
                 bands.AddRow(new[] { row.Name }.Concat(row.R.Select(v => v.ToString("0.#", Inv))).ToArray());
             if (bands.Rows.Count > 0) b.Add(bands);
@@ -420,8 +420,8 @@ namespace SoundCalcs.Report
             foreach (var r in rows)
             {
                 SpeakerProfileMapping m = r.Map ?? new SpeakerProfileMapping();
-                types.AddRow(r.Name, r.Count.ToString(Inv), ProfileText(m, t), m.OnAxisSplDb.ToString("0.#", Inv) + " dB",
-                    CoverageText(m, t), SpeakerResponsePresets.NameFor(m.SpectrumShapeByBand));
+                types.AddRow(t.SpeakerType(r.Name), r.Count.ToString(Inv), ProfileText(m, t), m.OnAxisSplDb.ToString("0.#", Inv) + " dB",
+                    CoverageText(m, t), t.Name(SpeakerResponsePresets.NameFor(m.SpectrumShapeByBand)));
             }
             b.Add(types);
 
@@ -436,8 +436,8 @@ namespace SoundCalcs.Report
                 foreach (var r in rows)
                 {
                     SpeakerProfileMapping m = r.Map;
-                    if (string.IsNullOrEmpty(m?.Product)) data.AddRow(r.Name, "– (" + t.NoProduct + ")", "–");
-                    else data.AddRow(r.Name, m.Product + (SpeakerLibrary.HasProductData(m) ? "" : " (" + t.ValuesChanged + ")"), FirstNonEmpty(m.ProductSource, "–"));
+                    if (string.IsNullOrEmpty(m?.Product)) data.AddRow(t.SpeakerType(r.Name), "– (" + t.NoProduct + ")", "–");
+                    else data.AddRow(t.SpeakerType(r.Name), m.Product + (SpeakerLibrary.HasProductData(m) ? "" : " (" + t.ValuesChanged + ")"), FirstNonEmpty(t.Name(m.ProductSource), "–"));
                 }
                 b.Add(data);
             }
@@ -464,7 +464,7 @@ namespace SoundCalcs.Report
                 string aim = Math.Sqrt(hx * hx + hy * hy) > 0.01
                     ? ((Math.Atan2(hy, hx) * 180 / Math.PI + 360) % 360).ToString("0", Inv) + "°" + TiltText(s.FacingDirection, t) : t.Down;
                 pos.AddRow(PlanFigureBuilder.SpeakerLabel(i), s.ElementId > 0 ? s.ElementId.ToString(Inv) : "–",
-                    FirstNonEmpty(s.TypeName, s.Profile?.TypeKey, "–"),
+                    t.SpeakerType(FirstNonEmpty(s.TypeName, s.Profile?.TypeKey, "–")),
                     s.Position.X.ToString("0.00", Inv), s.Position.Y.ToString("0.00", Inv),
                     (inst != null ? inst.ElevationFromLevelM : s.Position.Z).ToString("0.00", Inv),
                     inst?.LevelName ?? "", aim, inst?.AbLine ?? "");
@@ -638,7 +638,7 @@ namespace SoundCalcs.Report
                         }
                     };
                     foreach (SpeakerContribution c in rc.Items.Take(8))
-                        table.AddRow(c.Label, FirstNonEmpty(c.TypeName, "–"), c.DistanceM.ToString("0.0", Inv) + " m",
+                        table.AddRow(c.Label, t.SpeakerType(FirstNonEmpty(c.TypeName, "–")), c.DistanceM.ToString("0.0", Inv) + " m",
                             c.LevelDbA.ToString("0.0", Inv), (c.Share * 100).ToString("0", Inv) + " %");
                     b.Add(table);
                     b.Add(new ParagraphBlock

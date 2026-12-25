@@ -73,6 +73,9 @@ namespace SoundCalcs.Domain
     /// <summary>Finding, using and storing library entries (the file itself: <c>IO/SpeakerLibraryStore</c>).</summary>
     public static class SpeakerLibrary
     {
+        /// <summary>Stands for the family in the type name of a speaker suggested straight from the library.</summary>
+        public const string FamilyName = "Speaker library";
+
         /// <summary>The user's own speakers and, after them, the products that come with SoundCalcs whose names are not among them.</summary>
         public static List<SpeakerLibraryEntry> WithCatalogue(IEnumerable<SpeakerLibraryEntry> own)
         {
