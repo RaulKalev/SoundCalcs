@@ -172,7 +172,7 @@ namespace SoundCalcs.UI.ViewModels
         }
 
         /// <summary>Areas can be switched, added and deleted while nothing is being calculated, or only a run that started by itself (it gives way).</summary>
-        public bool CanEditAreas => !IsUserRun && _runQueue == null;
+        public bool CanEditAreas => !IsUserRun && _runQueue == null && !_placing;
 
         /// <summary>Run all areas and Suggest layout: nothing is being calculated, not even by itself.</summary>
         public bool CanStartLongRun => !_isRunning && CanEditAreas;
@@ -831,6 +831,7 @@ namespace SoundCalcs.UI.ViewModels
 
             PreflightItems = items;
             RefreshLayoutOptions();
+            RefreshPlaceOptions();
             RunBlockedReason = RunPreflight.BlockReason(items);
             OnPropertyChanged(nameof(CanRun));
             OnPropertyChanged(nameof(ModelStep));
@@ -2044,7 +2045,7 @@ namespace SoundCalcs.UI.ViewModels
         }
 
         /// <summary>Run is possible when nothing is running and the checklist has no blocker (see <see cref="RunBlockedReason"/>).</summary>
-        public bool CanRun => !_isRunning && _runBlockedReason == null;
+        public bool CanRun => !_isRunning && !_placing && _runBlockedReason == null;
 
         private SpeakerLineFilterType _speakerLineFilter = SpeakerLineFilterType.Both;
         public SpeakerLineFilterType SpeakerLineFilter
@@ -2342,7 +2343,7 @@ namespace SoundCalcs.UI.ViewModels
         /// <param name="automatic">Started by a change and not by the user: it gives way to the next change.</param>
         public void StartJob(CalculationQuality quality = CalculationQuality.Full, bool automatic = false)
         {
-            if (IsRunning) return;
+            if (IsRunning || _placing) return;
 
             Document doc = _uiApp.ActiveUIDocument?.Document;
             if (doc == null) { SayProblem(NoModel); return; }
