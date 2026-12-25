@@ -100,11 +100,15 @@ namespace SoundCalcs.Tests
                 Assert.Equal(7, p.Count);
                 Assert.All(p, v => Assert.True(r.ContainsPoint(v)));
                 Assert.Equal(7, p.Distinct().Count());
+                List<Vec2> even = r.EvenPoints(36);
+                Assert.Equal(36, even.Distinct().Count());
+                Assert.All(even, v => Assert.True(r.ContainsPoint(v)));
             }
             Vec2 middle = Room().InteriorPoints(1).Single();
             Assert.InRange(middle.X, 3.5, 6.5);
             Assert.InRange(middle.Y, 3.5, 4.5);
             Assert.Empty(new RoomPolygon().InteriorPoints(3));
+            Assert.Empty(new RoomPolygon().EvenPoints(3));
         }
 
         [Fact]

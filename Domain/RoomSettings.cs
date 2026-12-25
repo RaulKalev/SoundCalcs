@@ -104,6 +104,28 @@ namespace SoundCalcs.Domain
         public const double SameCeilingM = 0.05;
 
         /// <summary>
+        /// Looks up from points spread over the room: a few, and where they meet several kinds, many that each stand for a like
+        /// part of the room, so that the shares are right.
+        /// </summary>
+        /// <param name="ray">What a ray from a point meets, see <see cref="Add"/>; empty for nothing.</param>
+        public void LookUp(RoomPolygon room, Func<Vec2, IEnumerable<CeilingHit>> ray)
+        {
+            // More in a large room: its ceiling can be made up of several kinds
+            Look(room.InteriorPoints(Math.Max(7, Math.Min(19, (int)(5 + room.EffectiveAreaM2 / 50)))), ray);
+            if (Hits.Select(h => (h.IsCeiling, CeilingMaterialEstimator.CleanName(h.TypeName).ToLowerInvariant())).Distinct().Count() > 1)
+                Look(room.EvenPoints(MixedRays), ray);
+        }
+
+        private const int MixedRays = 36;
+
+        private void Look(List<Vec2> points, Func<Vec2, IEnumerable<CeilingHit>> ray)
+        {
+            Hits.Clear();
+            RayCount = points.Count;
+            foreach (Vec2 p in points) Add(ray(p));
+        }
+
+        /// <summary>
         /// Adds what one ray met, lowest first: the lowest counts. When its material is unknown, another of the same kind
         /// at the same height tells it (the architect's model has the shape, the interior designer's the finish).
         /// </summary>

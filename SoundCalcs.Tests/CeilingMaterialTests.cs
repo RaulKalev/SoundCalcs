@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using SoundCalcs.Domain;
@@ -127,6 +128,45 @@ namespace SoundCalcs.Tests
             Assert.Equal(CeilingSurfaceSource.ModelCeiling, plain.Ceiling(false).Value.Source);
             Assert.Null(plain.Ceiling(false).Value.Parts.Single().Surface);
             Assert.Null(new ModelRoomInfo { RayCount = 5 }.Ceiling(true));
+        }
+
+        [Theory]
+        [InlineData(5, 5, 0.5)]
+        [InlineData(12, 4, 0.25)]
+        [InlineData(10, 8, 0.7)]
+        public void TwoCeilingsCountByTheirShareAlsoInATurnedRoom(double w, double d, double share)
+        {
+            for (int deg = 0; deg < 90; deg += 5)
+            {
+                double cos = Math.Cos(deg * Math.PI / 180), sin = Math.Sin(deg * Math.PI / 180);
+                Vec2 Turn(double x, double y) => new Vec2(30 + x * cos - y * sin, -7 + x * sin + y * cos);
+                var room = new RoomPolygon { Vertices = new List<Vec2> { Turn(0, 0), Turn(w, 0), Turn(w, d), Turn(0, d) } };
+                double Along(Vec2 p) => (p.X - 30) * cos + (p.Y + 7) * sin;
+
+                var info = new ModelRoomInfo();
+                info.LookUp(room, p => new[] { At(2.7, true, Along(p) < share * w ? "Ecophon Focus" : "Kipslagi") });
+                Assert.InRange(info.Ceiling(false).Value.Parts.Single(p => p.Surface == P.MineralWoolTile).Share, share - 0.09, share + 0.09);
+            }
+        }
+
+        [Theory]
+        [InlineData("Compound Ceiling-L-3.2 puitliist ripplagi 2", "Compound Ceiling:L-3.2 puitliist ripplagi 2:2917", "L-3.2 puitliist ripplagi 2")]
+        [InlineData("Compound Ceiling-L-9.1", "Compound Ceiling:L-9.1:123456", "L-9.1")]
+        [InlineData("Floor-VL-05 õõnespaneel 220", "Floor:VL-05 õõnespaneel 220:2823", "VL-05 õõnespaneel 220")]
+        [InlineData("Ripplagi 600x600", "Lagi 3:12345", "Ripplagi 600x600")]   // another program's: the element's name is its own
+        [InlineData("L-3", "Lagi-012", "L-3")]
+        [InlineData("L-3", "", "L-3")]
+        public void ACeilingInAnIfcIsCalledAsInTheRevitModel(string typeName, string ifcName, string name) =>
+            Assert.Equal(name, CeilingMaterialEstimator.CleanName(CeilingMaterialEstimator.NameInIfc(typeName, ifcName)));
+
+        [Fact]
+        public void OneKindOfCeilingNeedsFewRays()
+        {
+            int cast = 0;
+            var info = new ModelRoomInfo();
+            info.LookUp(new RoomPolygon { Vertices = new List<Vec2> { new Vec2(0, 0), new Vec2(6, 0), new Vec2(6, 5), new Vec2(0, 5) } },
+                p => { cast++; return cast == 3 ? Enumerable.Empty<CeilingHit>() : new[] { At(2.7, true, "Kipslagi") }; });
+            Assert.Equal((7, 7, 6), (cast, info.RayCount, info.Hits.Count));
         }
 
         [Fact]

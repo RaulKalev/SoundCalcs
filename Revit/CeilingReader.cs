@@ -48,7 +48,9 @@ namespace SoundCalcs.Revit
         private static CeilingHit About(Document doc, Element e)
         {
             Element type = doc.GetElement(e.GetTypeId());
-            var about = new CeilingHit { TypeName = e is DirectShape ? ModelWallReader.IfcGroupName(doc, e) : type?.Name ?? e.Name ?? "" };
+            var about = new CeilingHit { TypeName = e is DirectShape
+                ? CeilingMaterialEstimator.NameInIfc(ModelWallReader.IfcGroupName(doc, e), ModelWallReader.ParamString(e, "IfcName"))
+                : type?.Name ?? e.Name ?? "" };
             try
             {
                 about.Notes = string.Join(", ", Notes(type).Concat(Notes(e)).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct());

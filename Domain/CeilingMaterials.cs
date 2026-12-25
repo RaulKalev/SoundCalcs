@@ -271,6 +271,18 @@ namespace SoundCalcs.Domain
             return (colon >= 0 && colon < n.Length - 1 ? n.Substring(colon + 1) : n).Trim();
         }
 
+        /// <summary>
+        /// The type's name of a ceiling in a linked IFC. Revit names the type it makes "Compound Ceiling-L-9.1", because a type's
+        /// name can't have a colon; the element's own IFC name still tells the family and the type apart ("Compound Ceiling:L-9.1:2947"),
+        /// so the ceiling is called the same as in the Revit model.
+        /// </summary>
+        public static string NameInIfc(string typeName, string ifcName)
+        {
+            string own = Regex.Replace((ifcName ?? "").Trim(), @":\d{3,}$", "");
+            string Plain(string s) => Regex.Replace(s ?? "", @"[^\p{L}\p{N}]+", "-").Trim('-').ToLowerInvariant();
+            return own.Contains(":") && Plain(own) == Plain(typeName) ? own : typeName ?? "";
+        }
+
         // "SA_kipslagi" and "*AB-Gypsum board" are words of their own; fibreglass is wool, not glass
         private static string Clean(string text) =>
             Regex.Replace(Regex.Replace((text ?? "").ToLowerInvariant(), @"fib(?:er|re)\s*glass|glass\s*wool", "mineral wool"), @"[\s_*]+", " ").Trim();

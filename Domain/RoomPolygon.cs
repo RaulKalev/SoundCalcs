@@ -295,6 +295,26 @@ namespace SoundCalcs.Domain
             return result;
         }
 
+        /// <summary>
+        /// Up to <paramref name="count"/> points that each stand for a like part of the room's area, unlike
+        /// <see cref="InteriorPoints"/>, which keeps clear of the walls: how many of them lie under something tells its share
+        /// (within about 0.05 for 36 points). Always the same ones for a room.
+        /// </summary>
+        public List<Vec2> EvenPoints(int count)
+        {
+            var result = new List<Vec2>();
+            if (Vertices.Count < 3) return result;
+            Vec2 min = BoundsMin, max = BoundsMax;
+            // The R2 sequence: evenly spread at any count, and in line with no wall
+            const double stepX = 0.7548776662466927, stepY = 0.5698402909980532;
+            for (int i = 1; result.Count < count && i <= count * 50; i++)
+            {
+                var p = new Vec2(min.X + (max.X - min.X) * ((0.5 + i * stepX) % 1), min.Y + (max.Y - min.Y) * ((0.5 + i * stepY) % 1));
+                if (ContainsPoint(p)) result.Add(p);
+            }
+            return result;
+        }
+
         /// <summary>Metres to the nearest edge of the outline or of a hole.</summary>
         public double DistanceToOutline(Vec2 p)
         {
