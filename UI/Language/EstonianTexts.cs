@@ -31,7 +31,7 @@ namespace SoundCalcs.UI.Language
             ["The results are up to date"] = "Tulemused on ajakohased",
             ["Something changed after the last run: run it again"] = "Pärast viimast arvutust on midagi muutunud: arvuta uuesti",
             ["Settings"] = "Seaded",
-            ["Appearance and keyboard shortcuts"] = "Keel, välimus ja kiirklahvid",
+            ["Language, appearance and keyboard shortcuts"] = "Keel, välimus ja kiirklahvid",
             ["Language, appearance and keyboard shortcuts"] = "Keel, välimus ja kiirklahvid",
             ["Minimize"] = "Minimeeri",
             ["Maximize"] = "Maksimeeri",
