@@ -1881,7 +1881,7 @@
                                                             ElementStyle="{StaticResource Grid.ReadOnlyText}"
                                                             Header="Area"
                                                             IsReadOnly="True" />
-                                                        <DataGridTemplateColumn Width="206" Header="Made of">
+                                                        <DataGridTemplateColumn Width="224" Header="Made of">
                                                             <DataGridTemplateColumn.CellTemplate>
                                                                 <DataTemplate>
                                                                     <ComboBox
