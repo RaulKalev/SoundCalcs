@@ -1307,7 +1307,7 @@ namespace SoundCalcs.UI
             WallLineGroup g = _selWall.GetGroup();
             WallTypeInfo type = g.WallType ?? WallTypeCatalog.Default;
 
-            WallCardTitle.Text = string.IsNullOrWhiteSpace(g.LineStyleName) ? UiText.T("Wall") : g.LineStyleName;
+            WallCardTitle.Text = string.IsNullOrWhiteSpace(g.LineStyleName) ? UiText.T("Wall") : g.ShownName(UiText.T);
             WallCardTitle.ToolTip = WallCardTitle.Text;
             WallCardSubtitle.Text = UiText.T(g.NeedsCheck ? "Wall type guessed" : "Wall type");
             WallCardType.Text = UiText.T(type.DisplayName);

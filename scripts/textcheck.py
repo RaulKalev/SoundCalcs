@@ -55,7 +55,7 @@ DEVELOPER_TEXT = re.compile(r'(Ctrl|Alt|Shift)\+|(Left|Right|Up|Down|Home|End|In
                             r'(concrete|cmu|brick|stud|metal|glass|door|partition|curtain)_\w+$')
 
 # What a binding shows as it is: numbers with their units, names the user or a maker gave, files. Everything else goes through Tr.
-DATA = {'ProgressPercent', 'Name', 'Path', 'LineStyleName', 'SelectedWallGroup.LineStyleName', 'LengthText', 'RowName', 'DisplayName', 'SelectedSpeakerGroup.TypeName',
+DATA = {'ProgressPercent', 'Name', 'Path', 'ShownName', 'SelectedWallGroup.ShownName', 'LengthText', 'RowName', 'DisplayName', 'SelectedSpeakerGroup.TypeName',
         'SelectedSpeakerGroup.ConeFullAngleText', 'LevelAt1mText', 'RoomName', 'FloorAreaText', 'CeilingText', 'Selected.Name', 'Selected.SourceUrl', 'LogoPath',
         'Draft.DirectivityFilePath', 'Number', 'Count', 'LastOutput.ReceiverCount', 'AnglesText', 'NameTip'}
 DATA_PATH = re.compile(r'\w+Step\.IsToDo$|.*\[\d+\]$')

@@ -273,6 +273,7 @@ window's language. A text without a translation shows in English.
 
 - XAML: `Text="{t:T 'Read rooms'}"`. The markup compiler refuses an apostrophe inside it, so write `’`; `TExtension` turns
   it back. Bindings of messages: `Converter={StaticResource Tr}`; bindings of room names: `TrRoom`.
+  A wall's name is shown with `WallLineGroup.ShownName` ("Door SU" is "Uks SU"); `LineStyleName` is stored and compared.
 - C#: messages stay plain English when a binding with `Tr` shows them; otherwise `UiText.T("…")`.
 - What stands in quotes ('…' or “…”) is a name the user gave and is never translated. For a name without quotes write `{0:n}`
   in the translation.

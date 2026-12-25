@@ -756,7 +756,7 @@
                                             Width="*"
                                             Header="{t:T 'Wall in the model'}"
                                             IsReadOnly="True"
-                                            SortMemberPath="LineStyleName">
+                                            SortMemberPath="ShownName">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <DockPanel>
@@ -778,7 +778,7 @@
                                                                 </Style>
                                                             </materialDesign:PackIcon.Style>
                                                         </materialDesign:PackIcon>
-                                                        <TextBlock Style="{StaticResource Grid.EditableText}" Text="{Binding LineStyleName}" ToolTip="{Binding SourceTip, Converter={StaticResource Tr}}" />
+                                                        <TextBlock Style="{StaticResource Grid.EditableText}" Text="{Binding ShownName}" ToolTip="{Binding SourceTip, Converter={StaticResource Tr}}" />
                                                     </DockPanel>
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
@@ -849,10 +849,10 @@
                                                 <StackPanel Style="{StaticResource SettingText}">
                                                     <TextBlock
                                                         Style="{StaticResource Type.RowLabel}"
-                                                        Text="{Binding SelectedWallGroup.LineStyleName, Converter={StaticResource Tr}, ConverterParameter='Height of {0}'}"
+                                                        Text="{Binding SelectedWallGroup.ShownName, Converter={StaticResource Tr}, ConverterParameter='Height of {0}'}"
                                                         TextTrimming="CharacterEllipsis"
                                                         TextWrapping="NoWrap"
-                                                        ToolTip="{Binding SelectedWallGroup.LineStyleName}" />
+                                                        ToolTip="{Binding SelectedWallGroup.ShownName}" />
                                                     <TextBlock
                                                         ui:FieldHint.For="{Binding ElementName=WallHeightBox}"
                                                         Style="{StaticResource Type.RowHint}"

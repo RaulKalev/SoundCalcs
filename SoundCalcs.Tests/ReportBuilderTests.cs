@@ -206,6 +206,26 @@ namespace SoundCalcs.Tests
             Assert.Empty(all.Where(n => t.Name(n) == n));
         }
 
+        [Theory]
+        [InlineData("Door SU (IFC)", "Uks SU (IFC)")]
+        [InlineData("Window KFA", "Aken KFA")]
+        [InlineData("Doors (IFC)", "Uksed (IFC)")]
+        [InlineData("Column Betoon 500 x 500 (IFC)", "Post Betoon 500 x 500 (IFC)")]
+        [InlineData("Opening (no door)", "Ava (ukseta)")]
+        [InlineData("Glass wall 100, low (IFC)", "Glass wall 100, madal (IFC)")]
+        // Names of the model's own stay
+        [InlineData("Glass", "Glass")]
+        [InlineData("Door panel 20", "Door panel 20")]
+        [InlineData("Window", "Window")]
+        public void WallNames_OnlyWhatSoundCalcsAddedIsTranslated(string name, string estonian)
+        {
+            var g = new WallLineGroup { LineStyleName = name, IsObstacle = name.StartsWith("Column"), Models = new List<string>() };
+            Assert.Equal(name, g.ShownName(new ReportText(ReportLanguage.English).Name));
+            Assert.Equal(estonian, g.ShownName(new ReportText(ReportLanguage.Estonian).Name));
+            g.Models = null;                                         // a drawn line's style is a name too
+            Assert.Equal(name.EndsWith("(IFC)") ? estonian : name, g.ShownName(new ReportText(ReportLanguage.Estonian).Name));
+        }
+
         [Fact]
         public void Criteria_PassFailAndNotAssessed()
         {

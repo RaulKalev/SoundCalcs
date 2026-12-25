@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 
 namespace SoundCalcs.Domain
@@ -132,6 +133,35 @@ namespace SoundCalcs.Domain
 
         /// <summary>Name of the Revit line style (e.g. "Lines", "Wide Lines", custom styles).</summary>
         public string LineStyleName { get; set; } = "";
+
+        // What ModelWallBuilder puts before a mark ("Door SU"), or alone where the model gives none
+        private static readonly Regex Opening = new Regex(@"^(?:Doors|Windows)$|^(?:Door|Window)(?= \p{Lu}{1,8}$)", RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// <see cref="LineStyleName"/> as the window and the report show it: what SoundCalcs itself added to a name read from a
+        /// model ("Door SU", "Column 500 x 500", ", low") in their language, the model's own name as it is.
+        /// </summary>
+        public string ShownName(Func<string, string> translate)
+        {
+            string name = LineStyleName ?? "", end = "";
+            if (name.EndsWith(ModelWallBuilder.GroupSuffix, StringComparison.Ordinal)) end = ModelWallBuilder.GroupSuffix;
+            else if (Models == null) return name;   // a drawn line's style; walls stored by older versions name no models, but end so
+            if (name == ModelWallBuilder.EmptyOpeningGroup) return translate(name);
+            name = name.Substring(0, name.Length - end.Length);
+            if (name.EndsWith(ModelWallBuilder.LowSuffix, StringComparison.Ordinal))
+            {
+                name = name.Substring(0, name.Length - ModelWallBuilder.LowSuffix.Length);
+                end = ", " + translate("low") + end;
+            }
+            const string column = "Column", building = "Column (building)";   // "Column" alone is a speaker
+            if (IsObstacle && name.StartsWith(column + " ", StringComparison.Ordinal))
+            {
+                string post = translate(building);
+                return (post == building ? column : post) + name.Substring(column.Length) + end;
+            }
+            Match m = Opening.Match(name);
+            return (m.Success ? translate(m.Value) + name.Substring(m.Length) : name) + end;
+        }
 
         /// <summary>Number of detail line segments with this style.</summary>
         public int SegmentCount { get; set; }

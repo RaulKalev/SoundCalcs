@@ -1125,6 +1125,14 @@ namespace SoundCalcs.UI.Language
             ["Pin {0}"] = "Punkt {0}",
             ["No value here"] = "Siin väärtust pole",
 
+            // What stands before the model's own name of a wall ("low" after it is among the speakers' texts)
+            ["Door"] = "Uks",
+            ["Doors"] = "Uksed",
+            ["Window"] = "Aken",
+            ["Windows"] = "Aknad",
+            ["Column (building)"] = "Post",
+            ["Opening (no door)"] = "Ava (ukseta)",
+
             // What a wall's surface is; "Open" is also a button, and Ava means both
             ["Drywall"] = "Kipsplaat",
             ["Concrete"] = "Betoon",

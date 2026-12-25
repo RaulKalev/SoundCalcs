@@ -1059,14 +1059,14 @@ namespace SoundCalcs.UI.ViewModels
             if (row == null) return;
             double[] bands = WallInsulation.Parse(text, out string error);
             if (bands == null) { SayProblem(error); return; }
-            ChangeWallInsulation(row, bands, $"'{row.LineStyleName}' takes the pasted values: Rw {WallInsulation.Rating(bands)}.");
+            ChangeWallInsulation(row, bands, $"'{row.ShownName}' takes the pasted values: Rw {WallInsulation.Rating(bands)}.");
         }
 
         /// <summary>Gives the selected walls their wall type's values again.</summary>
         public void ResetWallInsulation()
         {
             if (SelectedWallGroup != null)
-                ChangeWallInsulation(SelectedWallGroup, null, $"'{SelectedWallGroup.LineStyleName}' uses its wall type's values again.");
+                ChangeWallInsulation(SelectedWallGroup, null, $"'{SelectedWallGroup.ShownName}' uses its wall type's values again.");
         }
 
         private void ChangeWallInsulation(WallLineGroupViewModel row, double[] bands, string message)
