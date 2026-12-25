@@ -80,6 +80,7 @@
 
     <!-- The Run page's layout card and what it reads (no WPF imports) -->
     <Compile Include="../UI/ViewModels/LayoutOptionsViewModel.cs" />
+    <Compile Include="../UI/ViewModels/PlaceOptionsViewModel.cs" />
     <Compile Include="../UI/ViewModels/RoomRowViewModel.cs" />
     <Compile Include="../UI/ViewModels/BandFields.cs" />
     <Compile Include="../UI/ViewModels/SpeakerGroupViewModel.cs" />

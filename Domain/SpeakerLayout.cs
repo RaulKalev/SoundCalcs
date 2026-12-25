@@ -398,6 +398,9 @@ namespace SoundCalcs.Domain
 
         // ---- Cutting a room into rectangles ----
 
+        /// <summary>The direction most of the room's walls run in (or stand across), as a unit vector.</summary>
+        public static Vec2 WallDirection(RoomPolygon room) => new Frame(room).X;
+
         /// <summary>Axes along the room's walls (the direction most of the outline runs in).</summary>
         class Frame
         {

@@ -2659,13 +2659,137 @@
                                                     Style="{StaticResource Type.RowHint}"
                                                     Text="{Binding RoomResults.CriteriaLine}"
                                                     TextWrapping="Wrap" />
-                                                <TextBlock
-                                                    Style="{StaticResource Type.RowHint}"
-                                                    Text="{Binding RoomResults.SuggestionLine}"
-                                                    TextWrapping="Wrap"
-                                                    Visibility="{Binding RoomResults.SuggestionLine, Converter={StaticResource NotEmptyToVis}}" />
                                             </StackPanel>
                                         </DockPanel>
+                                        <!--  Suggested speakers become real ones of the model  -->
+                                        <StackPanel Visibility="{Binding PlaceOptions.HasSuggested, Converter={StaticResource BoolToVis}}">
+                                            <Rectangle Style="{StaticResource Hairline}" />
+                                            <DockPanel Margin="14,8,14,8">
+                                                <Button
+                                                    Margin="16,0,0,0"
+                                                    VerticalAlignment="Center"
+                                                    Click="PlaceSuggested_Click"
+                                                    DockPanel.Dock="Right"
+                                                    IsEnabled="{Binding CanEditAreas}"
+                                                    Style="{StaticResource Button.Secondary}"
+                                                    ToolTip="Place these speakers in the open model as real speaker families. One Undo in Revit takes them all back.">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <materialDesign:PackIcon Kind="MapMarkerPlusOutline" Style="{StaticResource ButtonIconLabel}" />
+                                                        <TextBlock Text="Place in Revit" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <materialDesign:PackIcon
+                                                    Width="16"
+                                                    Height="16"
+                                                    Margin="6,0,16,0"
+                                                    VerticalAlignment="Center"
+                                                    DockPanel.Dock="Left"
+                                                    Foreground="{DynamicResource Accent}"
+                                                    Kind="LightbulbOutline" />
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    Style="{StaticResource Type.Secondary}"
+                                                    Text="{Binding PlaceOptions.Line}"
+                                                    TextWrapping="Wrap" />
+                                            </DockPanel>
+                                            <Rectangle Style="{StaticResource Hairline}" />
+                                            <Expander
+                                                Header="How they are placed"
+                                                IsExpanded="{Binding PlaceOptions.IsOpen, Mode=TwoWay}"
+                                                Style="{StaticResource Fold}"
+                                                Tag="{Binding PlaceOptions.Summary}">
+                                                <StackPanel>
+                                                    <ItemsControl AutomationProperties.Name="Family types to place" ItemsSource="{Binding PlaceOptions.Types}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <StackPanel>
+                                                                    <DockPanel Style="{StaticResource SettingRow}">
+                                                                        <ComboBox
+                                                                            Width="220"
+                                                                            VerticalAlignment="Center"
+                                                                            AutomationProperties.Name="{Binding Label}"
+                                                                            DisplayMemberPath="Name"
+                                                                            DockPanel.Dock="Right"
+                                                                            ItemsSource="{Binding Choices}"
+                                                                            SelectedItem="{Binding Choice}"
+                                                                            Style="{StaticResource Input.Combo}" />
+                                                                        <StackPanel Style="{StaticResource SettingText}">
+                                                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding Label}" />
+                                                                            <TextBlock Text="{Binding Detail}" TextWrapping="Wrap">
+                                                                                <TextBlock.Style>
+                                                                                    <Style BasedOn="{StaticResource Type.RowHint}" TargetType="{x:Type TextBlock}">
+                                                                                        <Style.Triggers>
+                                                                                            <DataTrigger Binding="{Binding NeedsCare}" Value="True">
+                                                                                                <Setter Property="Foreground" Value="{DynamicResource Status.Warning}" />
+                                                                                            </DataTrigger>
+                                                                                        </Style.Triggers>
+                                                                                    </Style>
+                                                                                </TextBlock.Style>
+                                                                            </TextBlock>
+                                                                        </StackPanel>
+                                                                    </DockPanel>
+                                                                    <Rectangle Style="{StaticResource Hairline}" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <DockPanel Style="{StaticResource SettingRow}" Visibility="{Binding PlaceOptions.HasCeilingSpeakers, Converter={StaticResource BoolToVis}}">
+                                                        <Button
+                                                            Margin="16,0,0,0"
+                                                            VerticalAlignment="Center"
+                                                            Click="ShowTile_Click"
+                                                            DockPanel.Dock="Right"
+                                                            Style="{StaticResource Button.Secondary}"
+                                                            ToolTip="Click two opposite corners of one ceiling tile in the plan, in each room that needs it">
+                                                            Show a tile…
+                                                        </Button>
+                                                        <StackPanel Style="{StaticResource SettingText}">
+                                                            <CheckBox
+                                                                Content="In the middle of ceiling tiles"
+                                                                IsChecked="{Binding PlaceOptions.InTiles}"
+                                                                Style="{StaticResource Input.Check}" />
+                                                            <TextBlock
+                                                                Margin="24,2,0,0"
+                                                                Style="{StaticResource Type.RowHint}"
+                                                                Text="{Binding PlaceOptions.TilesHint}"
+                                                                TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                    <StackPanel Visibility="{Binding PlaceOptions.HasOld, Converter={StaticResource BoolToVis}}">
+                                                        <Rectangle Style="{StaticResource Hairline}" />
+                                                        <StackPanel Margin="14,10,14,10">
+                                                            <CheckBox
+                                                                Content="Delete the speakers that are there now"
+                                                                IsChecked="{Binding PlaceOptions.ReplacesOld}"
+                                                                Style="{StaticResource Input.Check}" />
+                                                            <TextBlock
+                                                                Margin="24,2,0,0"
+                                                                Style="{StaticResource Type.RowHint}"
+                                                                Text="{Binding PlaceOptions.OldHint}"
+                                                                TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Expander>
+                                        </StackPanel>
+                                        <StackPanel Visibility="{Binding PlacedText, Converter={StaticResource NotEmptyToVis}}">
+                                            <Rectangle Style="{StaticResource Hairline}" />
+                                            <DockPanel Margin="14,8,14,8">
+                                                <materialDesign:PackIcon
+                                                    Width="16"
+                                                    Height="16"
+                                                    Margin="6,0,16,0"
+                                                    VerticalAlignment="Center"
+                                                    DockPanel.Dock="Left"
+                                                    Foreground="{DynamicResource Status.Ok}"
+                                                    Kind="CheckCircle" />
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    Style="{StaticResource Type.Secondary}"
+                                                    Text="{Binding PlacedText}"
+                                                    TextWrapping="Wrap" />
+                                            </DockPanel>
+                                        </StackPanel>
                                         <!--  Why, when more speakers would not help, and where that is set  -->
                                         <StackPanel Visibility="{Binding RoomResults.EchoLine, Converter={StaticResource NotEmptyToVis}}">
                                             <Rectangle Style="{StaticResource Hairline}" />

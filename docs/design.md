@@ -190,6 +190,13 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   suggestion and the Results page disagree. Its button is secondary, *Calculate* stays the page's one primary action.
   The result is always a new area, so nothing has to be confirmed or undone; Results says under each room what was
   suggested and what is in the way of the targets, and once above the rooms that these speakers are not in the model.
+- **Place in Revit** (Results, beside that line; secondary, *Draw in Revit* stays the page's primary action) makes real
+  speakers of the suggested ones. The same type is chosen by itself, so usually one click is enough; *How they are
+  placed* (folded, its caption says what will happen) holds the family type, *In the middle of ceiling tiles* with
+  *Show a tile…*, and *Delete the speakers that are there now*, which is never ticked by itself. What is missing opens
+  the fold and says so. Afterwards a green line says what was placed and what did not go as asked, the area is
+  calculated again from where the speakers really stand, and *Remove them* in the status line takes them out of the
+  model again. When old speakers were deleted, only Revit's own Undo can bring them back, and the line says so.
 - **Report dialog** (Results → *Create PDF report…*, a window of its own with the same palette and styles): areas and
   their rooms on the left as a checklist (an area's glyph and caption say whether its results are current; areas
   without results cannot be ticked; each room shows its area, mean STI and pass/fail in the status colours), with

@@ -278,6 +278,13 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
                                 report.Images.Add(Rel(outDir, file));
                             }
 
+                        if (sc.ExtraImage != null)
+                        {
+                            string file = Path.Combine(dir, sc.ExtraImage.Value.Name + ".png");
+                            sc.ExtraImage.Value.Draw(run, file);
+                            report.Images.Add(Rel(outDir, file));
+                        }
+
                         // The other displays, of the first quantity
                         if (sc.ViewerModes.Length > 0)
                         {

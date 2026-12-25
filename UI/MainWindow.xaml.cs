@@ -65,6 +65,7 @@ namespace SoundCalcs.UI
             {
                 _vm.CheckActiveDocument();
                 _vm.UpdateLinks();
+                _vm.ReadPlaceOptions();     // a family loaded or speakers deleted meanwhile
             };
 
             // Wire speaker rotation: viewer drag → ViewModel → Revit ExtensibleStorage
@@ -599,6 +600,15 @@ namespace SoundCalcs.UI
         private void TickNoRooms_Click(object sender, RoutedEventArgs e) => _vm.LayoutOptions.TickAll(false);
 
         // ============ Results page ============
+
+        private void PlaceSuggested_Click(object sender, RoutedEventArgs e) => _vm.PlaceSuggested();
+
+        private void ShowTile_Click(object sender, RoutedEventArgs e)
+        {
+            _vm.ShowTile(
+                hideWindow: () => this.Hide(),
+                showWindow: () => { this.Show(); this.Activate(); });
+        }
 
         private void Visualize_Click(object sender, RoutedEventArgs e)
         {
